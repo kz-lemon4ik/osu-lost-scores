@@ -1,0 +1,41 @@
+name: Map table
+
+on:
+  schedule:
+    - cron: "0 6 12 * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - name: Latest dump
+        id: dump
+        run: |
+          name="$(curl -fsSL https://data.ppy.sh/ | grep -o '[0-9]\{4\}_[0-9]\{2\}_[0-9]\{2\}_performance_osu_random_10000\.tar\.bz2' | sort -u | tail -1)"
+          test -n "$name"
+          echo "name=$name" >> "$GITHUB_OUTPUT"
+          echo "date=$(echo "$name" | cut -c1-10 | tr _ -)" >> "$GITHUB_OUTPUT"
+      - name: Unpack the beatmap tables
+        env:
+          DUMP: ${{ steps.dump.outputs.name }}
+        run: |
+          curl -fsSL -o "$RUNNER_TEMP/dump.tar.bz2" "https://data.ppy.sh/$DUMP"
+          tar -xjf "$RUNNER_TEMP/dump.tar.bz2" -C "$RUNNER_TEMP" --wildcards '*/osu_beatmaps.sql' '*/osu_beatmapsets.sql'
+      - name: Build the table
+        env:
+          DUMP_DATE: ${{ steps.dump.outputs.date }}
+        run: |
+          dir="$(find "$RUNNER_TEMP" -name osu_beatmaps.sql -printf '%h\n' | head -1)"
+          cargo run --locked --release -p map-table -- "$dir/osu_beatmaps.sql" "$dir/osu_beatmapsets.sql" "$RUNNER_TEMP/osu-maps.bin" "$DUMP_DATE"
+      - name: Upload to the release mirror
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: npx --yes wrangler@4 r2 object put lost-scores-releases/maps/osu-maps.bin --file "$RUNNER_TEMP/osu-maps.bin" --content-type application/octet-stream --remote
