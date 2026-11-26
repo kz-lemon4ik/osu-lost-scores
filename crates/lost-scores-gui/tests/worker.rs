@@ -192,6 +192,7 @@ fn job(root: &Path) -> Job {
             check_missing: false,
             maps: Some(root.join("maps.json")),
             stop_on_lookup_error: true,
+            map_table: None,
         },
         scans_dir: root.join("scans"),
         include_all: true,

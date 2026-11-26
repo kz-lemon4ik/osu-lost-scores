@@ -5,6 +5,7 @@ pub mod formulas;
 pub mod history;
 pub mod keys;
 pub mod login;
+pub mod map_table;
 pub mod online;
 pub mod overweighted;
 pub mod pipeline;

@@ -14,6 +14,7 @@ use lost_scores_app::rows::{Hits, LostRow, OnlineRow};
 use lost_scores_app::setup;
 use lost_scores_app::timings::Timings;
 use lost_scores_core::grade::Grade;
+use lost_scores_core::map_table::{MapTable, TableMap, parse_md5};
 use lost_scores_core::maps::{FetchedMap, MapCatalog, MapInfo, MapSource, MapStatus};
 use lost_scores_core::missing::OsuFiles;
 use osu_api::{ApiError, Score, ScoreBeatmap, ScoreBeatmapset, ScoreStatistics};
@@ -211,6 +212,7 @@ fn source(dir: &Path, maps: Option<PathBuf>) -> Source {
         check_missing: false,
         maps,
         stop_on_lookup_error: false,
+        map_table: None,
     }
 }
 
@@ -551,6 +553,95 @@ fn a_lost_play_on_a_loved_map_counts_only_with_unranked() {
     assert_eq!(unranked.lost_in_top, 1);
     assert!(unranked.pp > result.potential_pp);
     assert!(unranked.rows.iter().any(|row| row.lost));
+}
+
+fn map_table(dir: &Path, status: MapStatus, ranked_at: Option<i64>) -> PathBuf {
+    let path = dir.join("osu-maps.bin");
+    let table = MapTable::new(
+        1_793_836_800,
+        vec![TableMap {
+            md5: parse_md5(SAMPLE_MD5).unwrap(),
+            beatmap_id: 7,
+            beatmapset_id: 8,
+            status,
+            ranked_at,
+        }],
+    );
+    fs::write(&path, table.to_bytes()).unwrap();
+    path
+}
+
+#[test]
+fn the_map_table_gives_statuses_and_ranking_dates_over_osu_db() {
+    let osu = osu_folder();
+    let dir = osu.path();
+    write(dir, "osu!.db", &common::osu_db(&[(SAMPLE_MD5, 2, 7, 8)]));
+    let work = tempfile::tempdir().unwrap();
+    let mut source = source(dir, None);
+    source.map_table = Some(map_table(
+        work.path(),
+        MapStatus::Ranked,
+        Some(1_600_000_000),
+    ));
+    let mut events = Vec::new();
+    let mut timings = Timings::new();
+    let read = read(&source, None, "", &mut timings, &mut collect(&mut events)).unwrap();
+    let info = read.local.get(SAMPLE_MD5).unwrap();
+    assert_eq!(info.status, MapStatus::Ranked);
+    assert_eq!(info.ranked_at, Some(1_600_000_000));
+    assert_eq!((info.beatmap_id, info.beatmapset_id), (Some(7), Some(8)));
+    assert!(log_lines(&events).contains(&"the map table knows 1 of the maps you played"));
+    assert_eq!(timings.count("map table"), 1);
+}
+
+#[test]
+fn without_a_map_table_the_statuses_come_from_osu_db() {
+    let osu = osu_folder();
+    let dir = osu.path();
+    write(dir, "osu!.db", &common::osu_db(&[(SAMPLE_MD5, 2, 7, 8)]));
+    let work = tempfile::tempdir().unwrap();
+    let mut source = source(dir, None);
+    source.map_table = Some(work.path().join("missing.bin"));
+    let mut events = Vec::new();
+    let read = read(
+        &source,
+        None,
+        "",
+        &mut Timings::new(),
+        &mut collect(&mut events),
+    )
+    .unwrap();
+    assert_eq!(
+        read.local.get(SAMPLE_MD5).unwrap().status,
+        MapStatus::Graveyard
+    );
+    assert!(
+        log_lines(&events)
+            .iter()
+            .all(|line| !line.contains("map table"))
+    );
+}
+
+#[test]
+fn a_play_made_before_its_map_was_ranked_stays_out_of_the_history() {
+    let osu = osu_folder();
+    let dir = osu.path();
+    let work = tempfile::tempdir().unwrap();
+    let history_with = |ranked_at: i64| {
+        let mut source = source(dir, None);
+        source.map_table = Some(map_table(work.path(), MapStatus::Ranked, Some(ranked_at)));
+        let mut timings = Timings::new();
+        let read = read(&source, None, "", &mut timings, &mut |_| {}).unwrap();
+        lost_scores_app::pipeline::history(
+            &read.osu_dir,
+            &read.scan.replays,
+            &read.local,
+            &mut timings,
+            &mut |_| {},
+        )
+    };
+    assert!(history_with(1_600_000_000).is_some());
+    assert!(history_with(1_800_000_000).is_none());
 }
 
 #[test]

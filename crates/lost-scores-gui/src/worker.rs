@@ -8,6 +8,7 @@ use std::time::{Duration, Instant};
 use anyhow::{Result, anyhow};
 use lost_scores_app::cache;
 use lost_scores_app::history::{self, SavedScan};
+use lost_scores_app::map_table;
 use lost_scores_app::online::Player;
 use lost_scores_app::pipeline::{
     self, Api, Event, PlayerLookup, Source, Step, find, load_catalog, lost, read, refresh_statuses,
@@ -120,6 +121,14 @@ fn execute(job: &Job, api: &mut dyn Api, sink: &dyn Sink) -> Result<Outcome> {
         }
     };
     let mut timings = Timings::new();
+    if let Some(path) = &job.source.map_table {
+        let refreshed = timings.time("map table update", || {
+            map_table::update(path, pipeline::unix_now())
+        });
+        if let Some(line) = map_table::note(&refreshed) {
+            events(Event::Log(line));
+        }
+    }
     macro_rules! proceed {
         () => {
             if !open.get() || !sink.is_open() {

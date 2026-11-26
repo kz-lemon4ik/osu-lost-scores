@@ -14,6 +14,7 @@ use clap::{Args, Parser, Subcommand, ValueEnum};
 use lost_scores_app::history::{self, SavedScan, Sent};
 use lost_scores_app::keys;
 use lost_scores_app::login;
+use lost_scores_app::map_table;
 use lost_scores_app::online::{Online, USER_AGENT};
 use lost_scores_app::pipeline::{self, Api, Event};
 use lost_scores_app::replays;
@@ -336,6 +337,16 @@ fn client(
     (Some(Box::new(api)), OFFLINE_HINT)
 }
 
+fn table_for(source: &Source, events: &mut dyn FnMut(Event)) -> Option<PathBuf> {
+    let path = map_table::table_file()?;
+    if !source.offline
+        && let Some(line) = map_table::note(&map_table::update(&path, pipeline::unix_now()))
+    {
+        events(Event::Log(line));
+    }
+    Some(path)
+}
+
 fn pipeline_source(source: &Source, maps: Option<&Path>) -> pipeline::Source {
     pipeline::Source {
         osu_dir: source.osu_dir.clone(),
@@ -344,6 +355,7 @@ fn pipeline_source(source: &Source, maps: Option<&Path>) -> pipeline::Source {
         check_missing: source.check_missing,
         maps: maps.map(Path::to_path_buf),
         stop_on_lookup_error: false,
+        map_table: None,
     }
 }
 
@@ -462,8 +474,10 @@ fn show_potential(
 ) -> Result<()> {
     let (api, hint) = connect(source, notes);
     let mut api = api.with_context(|| format!("the potential top needs the osu! API: {hint}"))?;
+    let mut from = pipeline_source(source, maps);
+    from.map_table = table_for(source, events);
     let read = pipeline::read(
-        &pipeline_source(source, maps),
+        &from,
         Some(api.as_mut() as &mut dyn Api),
         hint,
         timings,
@@ -539,7 +553,8 @@ fn submit(
     let scans_dir = history::scans_dir().context("cannot find a folder for the scans")?;
     let (api, hint) = connect(source, notes);
     let mut api = api.with_context(|| format!("sending a scan needs the osu! API: {hint}"))?;
-    let from = pipeline_source(source, None);
+    let mut from = pipeline_source(source, None);
+    from.map_table = table_for(source, events);
     let read = pipeline::read(
         &from,
         Some(api.as_mut() as &mut dyn Api),

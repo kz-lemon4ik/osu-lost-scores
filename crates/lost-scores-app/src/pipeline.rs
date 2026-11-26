@@ -62,6 +62,7 @@ pub struct Source {
     pub check_missing: bool,
     pub maps: Option<PathBuf>,
     pub stop_on_lookup_error: bool,
+    pub map_table: Option<PathBuf>,
 }
 
 #[derive(Debug)]
@@ -248,7 +249,10 @@ pub fn read(
             "{pp_failed} beatmaps could not be loaded for pp"
         )));
     }
-    let local = timings.time("osu!.db", || local_maps(&osu_dir, events));
+    let mut local = timings.time("osu!.db", || local_maps(&osu_dir, events));
+    if let Some(path) = &source.map_table {
+        local = timings.time("map table", || with_table(path, &scan, local, events));
+    }
     Ok(Read {
         osu_dir,
         songs_dir,
@@ -257,6 +261,28 @@ pub fn read(
         player: found_player,
         local,
     })
+}
+
+fn with_table(
+    path: &Path,
+    scan: &Scan,
+    local: MapCatalog,
+    events: &mut dyn FnMut(Event),
+) -> MapCatalog {
+    let Some(table) = crate::map_table::load(path) else {
+        return local;
+    };
+    let played = MapCatalog::from_table(
+        &table,
+        scan.replays
+            .iter()
+            .map(|replay| replay.header.beatmap_md5.as_str()),
+    );
+    events(Event::Log(format!(
+        "the map table knows {} of the maps you played",
+        played.len()
+    )));
+    played.with_fallback(&local)
 }
 
 fn local_maps(osu_dir: &Path, events: &mut dyn FnMut(Event)) -> MapCatalog {
