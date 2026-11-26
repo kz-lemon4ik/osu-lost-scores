@@ -5,6 +5,7 @@ pub const FILE_NAME: &str = "osu-maps-v1.bin";
 const MAGIC: &[u8; 4] = b"LSMT";
 const HEADER: usize = 4 + 1 + 8 + 4;
 const ENTRY: usize = 16 + 4 + 4 + 1 + 4;
+const DOWNLOAD_DISABLED: u8 = 1;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct TableMap {
@@ -16,10 +17,16 @@ pub struct TableMap {
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
+pub struct TableSet {
+    pub title: String,
+    pub download_disabled: bool,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub struct MapTable {
     pub made_at: i64,
     maps: Vec<TableMap>,
-    titles: Vec<(u32, String)>,
+    sets: Vec<(u32, TableSet)>,
 }
 
 #[derive(Debug, PartialEq, Eq, thiserror::Error)]
@@ -44,28 +51,30 @@ impl MapTable {
         Self {
             made_at,
             maps,
-            titles: Vec::new(),
+            sets: Vec::new(),
         }
     }
 
-    pub fn with_titles(mut self, titles: impl IntoIterator<Item = (u32, String)>) -> Self {
-        let mut sets: Vec<u32> = self.maps.iter().map(|map| map.beatmapset_id).collect();
-        sets.sort_unstable();
-        sets.dedup();
-        self.titles = titles
+    pub fn with_sets(mut self, sets: impl IntoIterator<Item = (u32, TableSet)>) -> Self {
+        let mut listed: Vec<u32> = self.maps.iter().map(|map| map.beatmapset_id).collect();
+        listed.sort_unstable();
+        listed.dedup();
+        self.sets = sets
             .into_iter()
-            .filter(|(set, title)| !title.is_empty() && sets.binary_search(set).is_ok())
+            .filter(|(id, set)| {
+                (!set.title.is_empty() || set.download_disabled) && listed.binary_search(id).is_ok()
+            })
             .collect();
-        self.titles.sort_by_key(|(set, _)| *set);
-        self.titles.dedup_by_key(|(set, _)| *set);
+        self.sets.sort_by_key(|(id, _)| *id);
+        self.sets.dedup_by_key(|(id, _)| *id);
         self
     }
 
-    pub fn title(&self, set_id: u32) -> Option<&str> {
-        self.titles
-            .binary_search_by_key(&set_id, |(set, _)| *set)
+    pub fn set(&self, set_id: u32) -> Option<&TableSet> {
+        self.sets
+            .binary_search_by_key(&set_id, |(id, _)| *id)
             .ok()
-            .map(|index| self.titles[index].1.as_str())
+            .map(|index| &self.sets[index].1)
     }
 
     pub fn len(&self) -> usize {
@@ -101,10 +110,12 @@ impl MapTable {
                 .unwrap_or(0);
             out.extend_from_slice(&ranked_at.to_le_bytes());
         }
-        out.extend_from_slice(&(self.titles.len() as u32).to_le_bytes());
-        for (set, title) in &self.titles {
+        out.extend_from_slice(&(self.sets.len() as u32).to_le_bytes());
+        for (id, set) in &self.sets {
+            let title = &set.title;
             let bytes = &title.as_bytes()[..title.floor_char_boundary(usize::from(u16::MAX))];
-            out.extend_from_slice(&set.to_le_bytes());
+            out.extend_from_slice(&id.to_le_bytes());
+            out.push(u8::from(set.download_disabled) * DOWNLOAD_DISABLED);
             out.extend_from_slice(&(bytes.len() as u16).to_le_bytes());
             out.extend_from_slice(bytes);
         }
@@ -136,27 +147,33 @@ impl MapTable {
                 ranked_at: (ranked_at > 0).then_some(i64::from(ranked_at)),
             });
         }
-        let titles = read_titles(&bytes[HEADER + size..])?;
-        Ok(Self::new(made_at, maps).with_titles(titles))
+        let sets = read_sets(&bytes[HEADER + size..])?;
+        Ok(Self::new(made_at, maps).with_sets(sets))
     }
 }
 
-fn read_titles(mut rest: &[u8]) -> Result<Vec<(u32, String)>, TableError> {
+fn read_sets(mut rest: &[u8]) -> Result<Vec<(u32, TableSet)>, TableError> {
     let (count, tail) = rest.split_at_checked(4).ok_or(TableError::Truncated)?;
     let count = u32::from_le_bytes(count.try_into().expect("four bytes"));
     rest = tail;
-    let mut titles = Vec::new();
+    let mut sets = Vec::new();
     for _ in 0..count {
-        let (head, tail) = rest.split_at_checked(6).ok_or(TableError::Truncated)?;
-        let set = u32::from_le_bytes(head[..4].try_into().expect("four bytes"));
-        let length = usize::from(u16::from_le_bytes(head[4..].try_into().expect("two bytes")));
+        let (head, tail) = rest.split_at_checked(7).ok_or(TableError::Truncated)?;
+        let id = u32::from_le_bytes(head[..4].try_into().expect("four bytes"));
+        let length = usize::from(u16::from_le_bytes(head[5..].try_into().expect("two bytes")));
         let (text, tail) = tail.split_at_checked(length).ok_or(TableError::Truncated)?;
         let title = std::str::from_utf8(text).map_err(|_| TableError::Title)?;
-        titles.push((set, title.to_owned()));
+        sets.push((
+            id,
+            TableSet {
+                title: title.to_owned(),
+                download_disabled: head[4] & DOWNLOAD_DISABLED != 0,
+            },
+        ));
         rest = tail;
     }
     if rest.is_empty() {
-        Ok(titles)
+        Ok(sets)
     } else {
         Err(TableError::Truncated)
     }
@@ -195,7 +212,7 @@ fn status_of(byte: u8) -> Result<MapStatus, TableError> {
 
 #[cfg(test)]
 mod tests {
-    use super::{FILE_NAME, MapTable, TableError, TableMap, VERSION};
+    use super::{FILE_NAME, MapTable, TableError, TableMap, TableSet, VERSION};
     use crate::maps::{MapCatalog, MapStatus};
 
     fn md5(fill: u8) -> [u8; 16] {
@@ -204,6 +221,13 @@ mod tests {
 
     fn hex(fill: u8) -> String {
         format!("{fill:02x}").repeat(16)
+    }
+
+    fn set(title: &str, download_disabled: bool) -> TableSet {
+        TableSet {
+            title: title.to_owned(),
+            download_disabled,
+        }
     }
 
     fn sample() -> MapTable {
@@ -233,10 +257,10 @@ mod tests {
                 },
             ],
         )
-        .with_titles([
-            (2, "Camellia - Ghost".to_owned()),
-            (1, "Kenji Ninuma - DISCO PRINCE".to_owned()),
-            (9, "Not in the table".to_owned()),
+        .with_sets([
+            (2, set("Camellia - Ghost", false)),
+            (1, set("Kenji Ninuma - DISCO PRINCE", true)),
+            (9, set("Not in the table", false)),
         ])
     }
 
@@ -255,10 +279,10 @@ mod tests {
         assert_eq!(read.get(&hex(0xaa).to_uppercase()).unwrap().beatmap_id, 11);
         assert!(read.get(&hex(0xdd)).is_none());
         assert!(read.get("not a hash").is_none());
-        assert_eq!(read.title(1), Some("Kenji Ninuma - DISCO PRINCE"));
-        assert_eq!(read.title(2), Some("Camellia - Ghost"));
-        assert_eq!(read.title(3), None);
-        assert_eq!(read.title(9), None);
+        assert_eq!(read.set(1), Some(&set("Kenji Ninuma - DISCO PRINCE", true)));
+        assert_eq!(read.set(2), Some(&set("Camellia - Ghost", false)));
+        assert_eq!(read.set(3), None);
+        assert_eq!(read.set(9), None);
     }
 
     #[test]
