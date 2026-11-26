@@ -125,6 +125,7 @@ The program has no telemetry. It goes online for these things and nothing else:
 - with your keys these questions go to the osu! API; without them they go to the Lost Scores server at lost.lemon4ik.kz, which gets the player name and the beatmap ids and md5 hashes of the maps that can hold a lost play, and asks osu! for them. The server keeps the map statuses for everybody and the player answers for five minutes, and counts the requests of each account per day to share the queue fairly;
 - the results load the map covers from assets.ppy.sh;
 - once a day, and from Check for updates in About, the window asks GitHub for the latest release, or the mirror at lost.lemon4ik.kz/dl when GitHub does not answer, and downloads a newer signed release from there;
+- when its table of ranked and loved maps is a month old, the window and the command line download a new one from lost.lemon4ik.kz/dl/maps, at most once a day; the request carries nothing about you;
 - the Share pictures button puts the pictures of the shown scan on the Lost Scores site;
 - with the osu! login every finished scan goes to your private profile on the Lost Scores server: your player, your lost plays and the Potential Top. Only you see it until you publish it, and replays go out only when you share them. The server keeps your 20 newest private scans, and the trash button next to Share deletes a scan.
 
