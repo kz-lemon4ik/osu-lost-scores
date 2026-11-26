@@ -22,6 +22,8 @@ use crate::rows::{
 use crate::setup;
 use crate::timings::Timings;
 
+const OSU_DB_STALE_AFTER: i64 = 30 * 24 * 60 * 60;
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Step {
     Songs,
@@ -250,6 +252,9 @@ pub fn read(
         )));
     }
     let mut local = timings.time("osu!.db", || local_maps(&osu_dir, events));
+    if let Some(note) = stale_osu_db(&osu_dir, &scan) {
+        events(Event::Log(note));
+    }
     if let Some(path) = &source.map_table {
         local = timings.time("map table", || with_table(path, &scan, local, events));
     }
@@ -261,6 +266,33 @@ pub fn read(
         player: found_player,
         local,
     })
+}
+
+fn stale_osu_db(osu_dir: &Path, scan: &Scan) -> Option<String> {
+    let saved_at = std::fs::metadata(osu_dir.join("osu!.db"))
+        .and_then(|meta| meta.modified())
+        .ok()?
+        .duration_since(UNIX_EPOCH)
+        .ok()?
+        .as_secs() as i64;
+    let newest = scan
+        .replays
+        .iter()
+        .map(|replay| replay.header.unix_time())
+        .max()?;
+    if newest - saved_at <= OSU_DB_STALE_AFTER {
+        return None;
+    }
+    let day = |at: i64| {
+        jiff::Timestamp::from_second(at)
+            .map(|time| time.strftime("%Y-%m-%d").to_string())
+            .unwrap_or_default()
+    };
+    Some(format!(
+        "osu!.db was last saved on {}, long before your newest replay from {}: osu! may not be saving it (old Wine versions do this), so statuses of unranked maps may be out of date",
+        day(saved_at),
+        day(newest)
+    ))
 }
 
 fn with_table(

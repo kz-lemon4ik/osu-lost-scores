@@ -623,6 +623,43 @@ fn without_a_map_table_the_statuses_come_from_osu_db() {
 }
 
 #[test]
+fn an_osu_db_saved_long_before_the_newest_replay_is_reported() {
+    let osu = osu_folder();
+    let dir = osu.path();
+    write(dir, "osu!.db", &common::osu_db(&[(SAMPLE_MD5, 2, 7, 8)]));
+    let notes_with = |saved_at: u64| {
+        fs::File::options()
+            .write(true)
+            .open(dir.join("osu!.db"))
+            .unwrap()
+            .set_modified(std::time::UNIX_EPOCH + std::time::Duration::from_secs(saved_at))
+            .unwrap();
+        let mut events = Vec::new();
+        read(
+            &source(dir, None),
+            None,
+            "",
+            &mut Timings::new(),
+            &mut collect(&mut events),
+        )
+        .unwrap();
+        log_lines(&events)
+            .into_iter()
+            .filter(|line| line.starts_with("osu!.db was last saved"))
+            .map(str::to_owned)
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(
+        notes_with(1_650_000_000),
+        [
+            "osu!.db was last saved on 2022-04-15, long before your newest replay from 2023-11-14: osu! may not be saving it (old Wine versions do this), so statuses of unranked maps may be out of date"
+        ]
+    );
+    assert!(notes_with(1_700_000_000 - 29 * 86_400).is_empty());
+    assert!(notes_with(1_800_000_000).is_empty());
+}
+
+#[test]
 fn a_play_made_before_its_map_was_ranked_stays_out_of_the_history() {
     let osu = osu_folder();
     let dir = osu.path();
