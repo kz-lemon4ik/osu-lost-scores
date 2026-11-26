@@ -42,10 +42,19 @@ pub fn bind(window: &MainWindow) {
         }
     });
     let weak = window.as_weak();
+    let history = fullscreen.clone();
+    state.on_see_history(move || {
+        if let Some(window) = weak.upgrade() {
+            history.borrow_mut().enter(window.window());
+            window.global::<State>().set_feature(2);
+        }
+    });
+    let weak = window.as_weak();
     let leaving = fullscreen.clone();
     state.on_back(move || {
         if let Some(window) = weak.upgrade() {
             window.global::<State>().set_show_results(false);
+            window.global::<State>().set_feature(1);
             leaving.borrow_mut().leave(window.window());
         }
     });
@@ -96,6 +105,27 @@ mod tests {
         state.invoke_back();
         assert!(window.window().is_maximized());
         assert_eq!(window.window().size(), PhysicalSize::new(1400, 900));
+    }
+
+    #[test]
+    fn history_opens_maximized_and_back_returns_to_the_hub() {
+        i_slint_backend_testing::init_no_event_loop();
+        let window = MainWindow::new().unwrap();
+        window.show().unwrap();
+        window.window().set_size(LogicalSize::new(700.0, 800.0));
+        bind(&window);
+        let state = window.global::<State>();
+
+        state.invoke_see_history();
+        assert_eq!(state.get_feature(), 2);
+        assert!(!state.get_show_results());
+        assert!(window.window().is_maximized());
+        window.window().set_size(LogicalSize::new(1200.0, 900.0));
+
+        state.invoke_back();
+        assert_eq!(state.get_feature(), 1);
+        assert_eq!(window.window().size(), PhysicalSize::new(700, 800));
+        assert!(!window.window().is_maximized());
     }
 
     #[test]

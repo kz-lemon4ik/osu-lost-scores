@@ -8,6 +8,7 @@ pub mod pp;
 mod scan;
 mod songs;
 mod ticker;
+pub mod timeline;
 
 pub use scan::{
     ReplayReadError, Scan, ScanError, ScanTimings, ScannedReplay, Stage, UnreadableReplay, scan,

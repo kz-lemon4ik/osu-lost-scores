@@ -283,6 +283,18 @@ pub fn when_day(unix: i64, zone: &TimeZone) -> String {
     )
 }
 
+pub fn month_year(unix: i64, zone: &TimeZone) -> String {
+    let Ok(time) = Timestamp::from_second(unix) else {
+        return String::new();
+    };
+    let local = time.to_zoned(zone.clone());
+    format!(
+        "{} {}",
+        &MONTHS[local.month() as usize - 1][..3],
+        local.year()
+    )
+}
+
 pub fn when_short(unix: i64, zone: &TimeZone) -> String {
     let Ok(time) = Timestamp::from_second(unix) else {
         return String::new();
@@ -701,6 +713,7 @@ mod tests {
             lost_total: rows.len(),
             lost_ranked: rows.len() - 1,
             before_cutoff: None,
+            timeline: None,
             lost: rows,
             potential,
         }

@@ -70,6 +70,7 @@ mod tests {
             lost_total: 0,
             lost_ranked: 0,
             before_cutoff: None,
+            timeline: None,
             potential: None,
         }
     }

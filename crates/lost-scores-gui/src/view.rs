@@ -269,6 +269,7 @@ mod tests {
             lost_total: 0,
             lost_ranked: 0,
             before_cutoff: None,
+            timeline: None,
             potential: None,
         };
         scan.potential = Some(lost_scores_app::pipeline::PotentialResult {
@@ -402,6 +403,7 @@ mod tests {
             lost_total: 1,
             lost_ranked: 0,
             before_cutoff: None,
+            timeline: None,
             potential: None,
         };
         let table = Table::in_zone(&scan, &TimeZone::UTC);
@@ -457,6 +459,7 @@ mod tests {
             lost_total: 1,
             lost_ranked: 1,
             before_cutoff: None,
+            timeline: None,
             potential: None,
         };
         let table = Table::in_zone(&scan, &TimeZone::UTC);
@@ -491,6 +494,7 @@ mod tests {
             lost_total: 0,
             lost_ranked: 0,
             before_cutoff: None,
+            timeline: None,
             potential: None,
         };
         let table = Table::in_zone(

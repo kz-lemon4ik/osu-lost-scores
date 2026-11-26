@@ -6,6 +6,8 @@ use std::path::{Path, PathBuf};
 use serde::{Deserialize, Serialize};
 use thiserror::Error;
 
+use osu_formats::OsuDb;
+
 use crate::ScannedReplay;
 use crate::files::write_atomic;
 use crate::pp::reference_mod_bits;
@@ -36,6 +38,17 @@ impl MapStatus {
             self,
             Self::Pending | Self::Qualified | Self::Wip | Self::Graveyard
         )
+    }
+
+    pub const fn from_osu_db(status: u8) -> Self {
+        match status {
+            2 => Self::Graveyard,
+            4 => Self::Ranked,
+            5 => Self::Approved,
+            6 => Self::Qualified,
+            7 => Self::Loved,
+            _ => Self::Unknown,
+        }
     }
 
     pub fn from_name(name: &str) -> Self {
@@ -123,6 +136,40 @@ impl MapCatalog {
             source,
         })?;
         write_atomic(path, &data).map_err(io)
+    }
+
+    pub fn from_osu_db(db: &OsuDb) -> Self {
+        let mut catalog = Self::default();
+        for beatmap in db.beatmaps.iter().filter(|beatmap| !beatmap.md5.is_empty()) {
+            catalog
+                .maps
+                .entry(beatmap.md5.clone())
+                .or_insert_with(|| MapInfo {
+                    beatmap_id: (beatmap.beatmap_id > 0).then_some(beatmap.beatmap_id),
+                    beatmapset_id: (beatmap.beatmapset_id > 0).then_some(beatmap.beatmapset_id),
+                    status: MapStatus::from_osu_db(beatmap.status),
+                    ranked_at: None,
+                    outdated: false,
+                    checked_at: None,
+                });
+        }
+        catalog
+    }
+
+    pub fn with_fallback(&self, fallback: &MapCatalog) -> MapCatalog {
+        let mut known = self.clone();
+        for (md5, info) in &fallback.maps {
+            match known.maps.get_mut(md5) {
+                Some(saved) if saved.status == MapStatus::Unknown && saved.checked_at.is_none() => {
+                    *saved = info.clone();
+                }
+                Some(_) => {}
+                None => {
+                    known.maps.insert(md5.clone(), info.clone());
+                }
+            }
+        }
+        known
     }
 
     pub fn insert(&mut self, md5: String, info: MapInfo) {
@@ -397,7 +444,7 @@ mod tests {
     use std::collections::HashMap;
     use std::path::PathBuf;
 
-    use osu_formats::{BeatmapMetadata, Mods, ReplayHeader};
+    use osu_formats::{BeatmapMetadata, DbBeatmap, Mods, OsuDb, ReplayHeader};
 
     use super::{
         BATCH_SIZE, CatalogError, FetchedMap, FillReport, MapCatalog, MapInfo, MapSource,
@@ -413,6 +460,109 @@ mod tests {
             "cccc": {"beatmap_id": null, "status": "not found", "ranked_at": null}
         }
     }"#;
+
+    fn in_db(md5: &str, status: u8, beatmap_id: u32, beatmapset_id: u32) -> DbBeatmap {
+        DbBeatmap {
+            md5: md5.to_owned(),
+            status,
+            beatmap_id,
+            beatmapset_id,
+            mode: 0,
+            checked_ticks: 0,
+        }
+    }
+
+    #[test]
+    fn osu_db_statuses_become_catalog_statuses() {
+        let expected = [
+            (0, MapStatus::Unknown),
+            (1, MapStatus::Unknown),
+            (2, MapStatus::Graveyard),
+            (3, MapStatus::Unknown),
+            (4, MapStatus::Ranked),
+            (5, MapStatus::Approved),
+            (6, MapStatus::Qualified),
+            (7, MapStatus::Loved),
+        ];
+        for (byte, status) in expected {
+            assert_eq!(MapStatus::from_osu_db(byte), status, "{byte}");
+        }
+    }
+
+    #[test]
+    fn the_osu_db_gives_ids_and_statuses_but_no_ranked_date() {
+        let db = OsuDb {
+            version: 20_260_924,
+            beatmaps: vec![
+                in_db("aaaa", 4, 11, 21),
+                in_db("", 4, 12, 22),
+                in_db("bbbb", 7, 0, 0),
+            ],
+        };
+        let catalog = MapCatalog::from_osu_db(&db);
+        assert_eq!(catalog.len(), 2);
+        assert_eq!(
+            catalog.get("aaaa"),
+            Some(&MapInfo {
+                beatmap_id: Some(11),
+                beatmapset_id: Some(21),
+                status: MapStatus::Ranked,
+                ranked_at: None,
+                outdated: false,
+                checked_at: None,
+            })
+        );
+        let loved = catalog.get("bbbb").unwrap();
+        assert_eq!((loved.beatmap_id, loved.beatmapset_id), (None, None));
+        assert_eq!(loved.status, MapStatus::Loved);
+    }
+
+    #[test]
+    fn checked_maps_win_over_the_osu_db() {
+        let mut checked = MapCatalog::default();
+        checked.insert(
+            "aaaa".to_owned(),
+            MapInfo {
+                beatmap_id: Some(11),
+                beatmapset_id: Some(21),
+                status: MapStatus::Loved,
+                ranked_at: None,
+                outdated: false,
+                checked_at: Some(100),
+            },
+        );
+        let local = MapCatalog::from_osu_db(&OsuDb {
+            version: 20_260_924,
+            beatmaps: vec![in_db("aaaa", 4, 11, 21), in_db("cccc", 4, 31, 41)],
+        });
+        let known = checked.with_fallback(&local);
+        assert_eq!(known.get("aaaa"), checked.get("aaaa"));
+        assert_eq!(known.get("cccc"), local.get("cccc"));
+        assert_eq!(known.len(), 2);
+        assert_eq!(checked.len(), 1);
+    }
+
+    #[test]
+    fn only_an_unknown_status_nobody_checked_gives_way_to_the_osu_db() {
+        let unknown = |checked_at: Option<i64>| MapInfo {
+            beatmap_id: Some(11),
+            beatmapset_id: None,
+            status: MapStatus::Unknown,
+            ranked_at: None,
+            outdated: false,
+            checked_at,
+        };
+        let mut saved = MapCatalog::default();
+        saved.insert("imported".to_owned(), unknown(None));
+        saved.insert("not found".to_owned(), unknown(Some(100)));
+        let local = MapCatalog::from_osu_db(&OsuDb {
+            version: 20_260_924,
+            beatmaps: vec![in_db("imported", 4, 11, 21), in_db("not found", 4, 12, 22)],
+        });
+        let known = saved.with_fallback(&local);
+        assert_eq!(known.get("imported"), local.get("imported"));
+        assert_eq!(known.get("not found"), saved.get("not found"));
+    }
 
     #[test]
     fn loads_maps_by_md5() {

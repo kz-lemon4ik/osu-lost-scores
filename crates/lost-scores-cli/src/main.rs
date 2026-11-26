@@ -569,10 +569,12 @@ fn submit(
     )?;
     let scores = pipeline::find(&read.scan, &catalog, timings);
     let found = pipeline::lost(&read.scan, &scores, &catalog);
-    let top = pipeline::potential_top(api.as_mut(), &player, &scores, &catalog, timings, events)?;
+    let known = catalog.with_fallback(&read.local);
+    let top = pipeline::potential_top(api.as_mut(), &player, &scores, &known, timings, events)?;
     let include_all =
         setup::config_file().is_some_and(|path| setup::load_settings(&path).include_all);
-    let scan = pipeline::saved(&from, include_all, &player, found, top);
+    let mut scan = pipeline::saved(&from, include_all, &player, found, top);
+    scan.timeline = pipeline::history(&read.osu_dir, &read.scan.replays, &known, timings, events);
     let folder = history::save(&scans_dir, &scan)?;
     let mut server = Server::new(Http::new(USER_AGENT), &base).with_session(&session.token);
     let mut sent = server.submit(&submission::body(&scan)?)?;

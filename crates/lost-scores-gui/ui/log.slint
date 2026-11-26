@@ -1,25 +1,6 @@
 import { T } from "theme.slint";
 import { State } from "state.slint";
-import { HoverBox, HintArea } from "widgets.slint";
-
-export component LastLogLine inherits Rectangle {
-    property <string> message: State.log.length > 0 ? State.log[State.log.length - 1].text : "";
-    height: line.preferred-height;
-    line := Text {
-        width: parent.width;
-        text: root.message;
-        color: T.logt;
-        font-size: 12.5px;
-        font-italic: true;
-        horizontal-alignment: center;
-        overflow: elide;
-    }
-    HintArea {
-        tip: root.message;
-        anchor: root.absolute-position;
-        anchor-height: root.height;
-    }
-}
+import { HoverBox } from "widgets.slint";
 
 export component LogBox inherits HoverBox {
     min-height: 64px;

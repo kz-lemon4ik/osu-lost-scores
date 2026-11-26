@@ -1,0 +1,226 @@
+import { T } from "theme.slint";
+import { State } from "state.slint";
+
+component Tile inherits Rectangle {
+    in property <image> icon;
+    in property <string> title;
+    in property <string> value;
+    in property <string> caption;
+    in property <string> spark;
+    in property <bool> selected;
+    in property <bool> ready: true;
+    in property <bool> compact;
+    callback clicked;
+    height: root.compact ? 50px : 140px;
+    min-width: 0px;
+    preferred-width: 100px;
+    horizontal-stretch: 1;
+    border-radius: root.compact ? 12px : 14px;
+    background: ta.has-hover && root.ready ? #332f3b : T.card;
+    border-width: 2px;
+    border-color: root.selected ? #967edd : (ta.has-hover && root.ready ? #4a4556 : transparent);
+    opacity: root.ready ? 1 : 0.55;
+    animate background, border-color { duration: 150ms; }
+    ta := TouchArea {
+        accessible-role: button;
+        accessible-label: root.title;
+        mouse-cursor: root.ready ? MouseCursor.pointer : MouseCursor.default;
+        accessible-action-default => {
+            if (root.ready) {
+                root.clicked();
+            }
+        }
+        clicked => {
+            if (root.ready) {
+                root.clicked();
+            }
+        }
+    }
+    if !root.compact: VerticalLayout {
+        padding-left: 12px;
+        padding-right: 12px;
+        alignment: center;
+        spacing: 0px;
+        HorizontalLayout {
+            alignment: center;
+            Image {
+                source: root.icon;
+                width: 30px;
+                height: 30px;
+                image-fit: contain;
+                colorize: root.selected ? #967edd : T.ibicon;
+            }
+        }
+        Rectangle { height: 10px; }
+        Text {
+            accessible-role: none;
+            text: root.title;
+            color: #ffffff;
+            font-size: 16px;
+            font-weight: 600;
+            horizontal-alignment: center;
+        }
+        if root.spark != "": Rectangle { height: 8px; }
+        if root.spark != "": HorizontalLayout {
+            alignment: center;
+            Path {
+                width: 84px;
+                height: 29px;
+                viewbox-width: 100;
+                viewbox-height: 34;
+                commands: root.spark;
+                stroke: #967edd;
+                stroke-width: 2px;
+                fill: transparent;
+            }
+        }
+        if root.spark == "" && root.value != "": Rectangle { height: 6px; }
+        if root.spark == "" && root.value != "": Text {
+            text: root.value;
+            color: #ffffff;
+            font-size: 24px;
+            font-weight: 600;
+            horizontal-alignment: center;
+        }
+        if root.caption != "": Rectangle { height: 2px; }
+        if root.caption != "": Text {
+            text: root.caption;
+            color: T.k;
+            font-size: 12px;
+            horizontal-alignment: center;
+        }
+    }
+    if root.compact: HorizontalLayout {
+        padding-left: 12px;
+        padding-right: 10px;
+        spacing: 10px;
+        VerticalLayout {
+            alignment: center;
+            Image {
+                source: root.icon;
+                width: 22px;
+                height: 22px;
+                image-fit: contain;
+                colorize: root.selected ? #967edd : T.ibicon;
+            }
+        }
+        VerticalLayout {
+            alignment: center;
+            spacing: 1px;
+            Text {
+                accessible-role: none;
+                text: root.title;
+                color: #ffffff;
+                font-size: 14px;
+                font-weight: 600;
+                overflow: elide;
+            }
+            Text {
+                text: root.value != "" ? root.value + " " + root.caption : root.caption;
+                color: T.k;
+                font-size: 12px;
+                overflow: elide;
+            }
+        }
+    }
+}
+
+export component Roster inherits HorizontalLayout {
+    in property <bool> compact;
+    in property <bool> two-columns;
+    spacing: 10px;
+    Tile {
+        compact: root.compact;
+        icon: @image-url("../assets/i-chart.svg");
+        title: "History";
+        ready: State.has-results;
+        spark: State.has-results && State.history-ready ? State.tile-spark : "";
+        caption: !State.has-results ? "after a scan" : (State.history-ready ? State.tile-spark-caption : (State.history-busy ? "counting…" : ""));
+        selected: root.two-columns && State.feature == 2;
+        clicked => {
+            if (root.two-columns) {
+                State.feature = 2;
+            } else {
+                State.see-history();
+            }
+        }
+    }
+    Tile {
+        compact: root.compact;
+        icon: @image-url("../assets/i-trend-down.svg");
+        title: "Lost scores";
+        ready: State.has-results;
+        value: State.has-results ? State.tile-lost : "";
+        caption: State.has-results ? "lost plays" : "after a scan";
+        selected: root.two-columns && State.feature == 1;
+        clicked => {
+            if (root.two-columns) {
+                State.feature = 1;
+            } else {
+                State.see-full-results();
+            }
+        }
+    }
+}
+
+export component HallBanner inherits Rectangle {
+    in property <bool> compact;
+    height: root.compact ? 40px : 56px;
+    border-radius: 12px;
+    background: ta.has-hover ? #332f3b : T.card;
+    border-width: 2px;
+    border-color: ta.has-hover ? #967edd : transparent;
+    animate background, border-color { duration: 150ms; }
+    ta := TouchArea {
+        accessible-role: button;
+        accessible-label: "Hall of Copium";
+        mouse-cursor: pointer;
+        accessible-action-default => {
+            State.open-hall();
+        }
+        clicked => {
+            State.open-hall();
+        }
+    }
+    HorizontalLayout {
+        padding-left: 16px;
+        padding-right: 16px;
+        spacing: 14px;
+        VerticalLayout {
+            alignment: center;
+            spacing: 1px;
+            Text {
+                accessible-role: none;
+                text: "Hall of Copium";
+                color: #ffffff;
+                font-size: 15px;
+                font-weight: 600;
+            }
+            if !root.compact: Text {
+                text: "Everyone's lost scores, on the site";
+                color: T.k;
+                font-size: 12px;
+            }
+        }
+        Rectangle { horizontal-stretch: 1; }
+        VerticalLayout {
+            alignment: center;
+            Text {
+                text: State.sent-public ? "Published \u{2713}" : "Publish yours";
+                color: State.sent-public ? T.k : #ffffff;
+                font-size: 13px;
+                font-weight: 600;
+            }
+        }
+        VerticalLayout {
+            alignment: center;
+            Text {
+                accessible-role: none;
+                text: "\u{2197}";
+                color: T.ibicon;
+                font-size: 17px;
+                font-weight: 600;
+            }
+        }
+    }
+}

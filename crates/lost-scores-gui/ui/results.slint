@@ -475,7 +475,7 @@ component HeaderCell inherits Rectangle {
     }
 }
 
-component BackButton inherits Rectangle {
+export component BackButton inherits Rectangle {
     callback clicked;
     width: 42px;
     height: 42px;
@@ -525,7 +525,7 @@ component RowTrash inherits Rectangle {
     }
 }
 
-component ScanSelector inherits Rectangle {
+export component ScanSelector inherits Rectangle {
     width: row.preferred-width + 28px;
     height: 42px;
     border-radius: 10px;
@@ -1172,6 +1172,194 @@ component FootPair inherits HorizontalLayout {
     }
 }
 
+export component ScansMenu inherits Rectangle {
+    in property <bool> show-back;
+    TouchArea {
+        clicked => {
+            State.scans-open = false;
+        }
+    }
+    scans-menu := Rectangle {
+        property <float> shown;
+        animate shown {
+            duration: 150ms;
+            easing: ease-out;
+        }
+        init => {
+            self.shown = 1;
+        }
+        opacity: self.shown;
+        property <length> footer: (State.scans.length > 1 ? 9px + 30px : 0px) + 9px + 30px;
+        property <length> list-height: min(State.scans.length * 34px + (State.scans.length > 1 ? 26px : 0px), 380px - 16px - self.footer);
+        x: root.show-back ? 74px : 26px;
+        y: 24px + 42px + 6px - (1 - self.shown) * 6px;
+        width: 320px;
+        height: 16px + self.list-height + self.footer;
+        border-radius: 10px;
+        background: T.card;
+        border-width: 2px;
+        border-color: T.togb;
+        TouchArea { }
+        VerticalLayout {
+            padding: 8px;
+            scans-list := ListView {
+                height: scans-menu.list-height;
+                for label[i] in State.scans: VerticalLayout {
+                    if i == 1: Text {
+                        height: 26px;
+                        text: "Older scans";
+                        color: T.k;
+                        font-size: 12.5px;
+                        font-italic: true;
+                        vertical-alignment: center;
+                    }
+                    row := Rectangle {
+                        height: 34px;
+                        property <bool> trash-over;
+                        border-radius: 6px;
+                        background: ta.has-hover || row.trash-over ? T.btn : transparent;
+                        property <int> mark: State.scan-marks[i];
+                        date := Text {
+                            accessible-role: none;
+                            x: 10px;
+                            text: label;
+                            color: i == State.scan-selected ? T.acc : #ffffff;
+                            font-size: 14px;
+                            font-weight: i == State.scan-selected ? 600 : 400;
+                            vertical-alignment: center;
+                        }
+                        if row.mark > 0: Rectangle {
+                            x: date.x + date.preferred-width + 8px;
+                            width: 8px;
+                            height: 8px;
+                            border-radius: 4px;
+                            background: row.mark == 3 ? T.down : (row.mark == 2 ? T.up : T.acc);
+                        }
+                        ta := TouchArea {
+                            accessible-role: button;
+                            accessible-label: row.mark > 0 ? label + ", published" : label;
+                            accessible-action-default => {
+                                State.select-scan(i);
+                            }
+                            mouse-cursor: pointer;
+                            clicked => {
+                                State.select-scan(i);
+                            }
+                        }
+                        if i > 0: RowTrash {
+                            x: parent.width - self.width - 4px - (scans-list.content-height > scans-list.visible-height ? 16px : 0px);
+                            y: 3px;
+                            lit: ta.has-hover;
+                            over <=> row.trash-over;
+                            clicked => {
+                                State.delete-scan(i);
+                            }
+                        }
+                    }
+                }
+            }
+            if State.scans.length > 1: Rectangle {
+                height: 9px;
+                Rectangle {
+                    y: 4px;
+                    x: 4px;
+                    width: parent.width - 8px;
+                    height: 1px;
+                    background: T.togb;
+                }
+            }
+            if State.scans.length > 1: Rectangle {
+                height: 30px;
+                border-radius: 6px;
+                background: older-ta.has-hover ? T.btn : transparent;
+                HorizontalLayout {
+                    padding-left: 10px;
+                    spacing: 7px;
+                    alignment: start;
+                    VerticalLayout {
+                        alignment: center;
+                        Image {
+                            source: @image-url("../assets/i-trash.svg");
+                            width: 12px;
+                            height: 12px;
+                            image-fit: contain;
+                            colorize: older-ta.has-hover ? #ff6666 : T.k;
+                        }
+                    }
+                    Text {
+                        accessible-role: none;
+                        text: "Delete older scans";
+                        color: older-ta.has-hover ? #ff6666 : T.k;
+                        font-size: 12.5px;
+                        vertical-alignment: center;
+                    }
+                }
+                older-ta := TouchArea {
+                    accessible-role: button;
+                    accessible-label: "Delete older scans";
+                    accessible-action-default => {
+                        State.delete-older-scans();
+                    }
+                    mouse-cursor: pointer;
+                    clicked => {
+                        State.delete-older-scans();
+                    }
+                }
+            }
+            Rectangle {
+                height: 9px;
+                Rectangle {
+                    y: 4px;
+                    x: 4px;
+                    width: parent.width - 8px;
+                    height: 1px;
+                    background: T.togb;
+                }
+            }
+            Rectangle {
+                height: 30px;
+                border-radius: 6px;
+                background: folder-ta.has-hover ? T.btn : transparent;
+                HorizontalLayout {
+                    padding-left: 10px;
+                    spacing: 7px;
+                    alignment: start;
+                    VerticalLayout {
+                        alignment: center;
+                        Image {
+                            source: @image-url("../assets/i-folder.svg");
+                            width: 13px;
+                            height: 13px;
+                            image-fit: contain;
+                            colorize: T.ibicon;
+                        }
+                    }
+                    Text {
+                        accessible-role: none;
+                        text: "Open the scan folder";
+                        color: #ffffff;
+                        font-size: 13px;
+                        vertical-alignment: center;
+                    }
+                }
+                folder-ta := TouchArea {
+                    accessible-role: button;
+                    accessible-label: "Open the scan folder";
+                    accessible-action-default => {
+                        State.scans-open = false;
+                        State.open-scan-folder();
+                    }
+                    mouse-cursor: pointer;
+                    clicked => {
+                        State.scans-open = false;
+                        State.open-scan-folder();
+                    }
+                }
+            }
+        }
+    }
+}
+
 export component ResultsPanel inherits Rectangle {
     in property <bool> show-back: false;
     property <bool> narrow: true;
@@ -1498,11 +1686,6 @@ export component ResultsPanel inherits Rectangle {
             }
         }
     }
-    if State.scans-open: TouchArea {
-        clicked => {
-            State.scans-open = false;
-        }
-    }
     if State.picture-menu-index >= 0: TouchArea {
         pointer-event(event) => {
             if (event.kind == PointerEventKind.down) {
@@ -1541,184 +1724,10 @@ export component ResultsPanel inherits Rectangle {
             }
         }
     }
-    if State.scans-open: scans-menu := Rectangle {
-        property <float> shown;
-        animate shown {
-            duration: 150ms;
-            easing: ease-out;
-        }
-        init => {
-            self.shown = 1;
-        }
-        opacity: self.shown;
-        property <length> footer: (State.scans.length > 1 ? 9px + 30px : 0px) + 9px + 30px;
-        property <length> list-height: min(State.scans.length * 34px + (State.scans.length > 1 ? 26px : 0px), 380px - 16px - self.footer);
-        x: root.show-back ? 74px : 26px;
-        y: 24px + 42px + 6px - (1 - self.shown) * 6px;
-        width: 320px;
-        height: 16px + self.list-height + self.footer;
-        border-radius: 10px;
-        background: T.card;
-        border-width: 2px;
-        border-color: T.togb;
-        TouchArea { }
-        VerticalLayout {
-            padding: 8px;
-            scans-list := ListView {
-                height: scans-menu.list-height;
-                for label[i] in State.scans: VerticalLayout {
-                    if i == 1: Text {
-                        height: 26px;
-                        text: "Older scans";
-                        color: T.k;
-                        font-size: 12.5px;
-                        font-italic: true;
-                        vertical-alignment: center;
-                    }
-                    row := Rectangle {
-                        height: 34px;
-                        property <bool> trash-over;
-                        border-radius: 6px;
-                        background: ta.has-hover || row.trash-over ? T.btn : transparent;
-                        property <int> mark: State.scan-marks[i];
-                        date := Text {
-                            accessible-role: none;
-                            x: 10px;
-                            text: label;
-                            color: i == State.scan-selected ? T.acc : #ffffff;
-                            font-size: 14px;
-                            font-weight: i == State.scan-selected ? 600 : 400;
-                            vertical-alignment: center;
-                        }
-                        if row.mark > 0: Rectangle {
-                            x: date.x + date.preferred-width + 8px;
-                            width: 8px;
-                            height: 8px;
-                            border-radius: 4px;
-                            background: row.mark == 3 ? T.down : (row.mark == 2 ? T.up : T.acc);
-                        }
-                        ta := TouchArea {
-                            accessible-role: button;
-                            accessible-label: row.mark > 0 ? label + ", published" : label;
-                            accessible-action-default => {
-                                State.select-scan(i);
-                            }
-                            mouse-cursor: pointer;
-                            clicked => {
-                                State.select-scan(i);
-                            }
-                        }
-                        if i > 0: RowTrash {
-                            x: parent.width - self.width - 4px - (scans-list.content-height > scans-list.visible-height ? 16px : 0px);
-                            y: 3px;
-                            lit: ta.has-hover;
-                            over <=> row.trash-over;
-                            clicked => {
-                                State.delete-scan(i);
-                            }
-                        }
-                    }
-                }
-            }
-            if State.scans.length > 1: Rectangle {
-                height: 9px;
-                Rectangle {
-                    y: 4px;
-                    x: 4px;
-                    width: parent.width - 8px;
-                    height: 1px;
-                    background: T.togb;
-                }
-            }
-            if State.scans.length > 1: Rectangle {
-                height: 30px;
-                border-radius: 6px;
-                background: older-ta.has-hover ? T.btn : transparent;
-                HorizontalLayout {
-                    padding-left: 10px;
-                    spacing: 7px;
-                    alignment: start;
-                    VerticalLayout {
-                        alignment: center;
-                        Image {
-                            source: @image-url("../assets/i-trash.svg");
-                            width: 12px;
-                            height: 12px;
-                            image-fit: contain;
-                            colorize: older-ta.has-hover ? #ff6666 : T.k;
-                        }
-                    }
-                    Text {
-                        accessible-role: none;
-                        text: "Delete older scans";
-                        color: older-ta.has-hover ? #ff6666 : T.k;
-                        font-size: 12.5px;
-                        vertical-alignment: center;
-                    }
-                }
-                older-ta := TouchArea {
-                    accessible-role: button;
-                    accessible-label: "Delete older scans";
-                    accessible-action-default => {
-                        State.delete-older-scans();
-                    }
-                    mouse-cursor: pointer;
-                    clicked => {
-                        State.delete-older-scans();
-                    }
-                }
-            }
-            Rectangle {
-                height: 9px;
-                Rectangle {
-                    y: 4px;
-                    x: 4px;
-                    width: parent.width - 8px;
-                    height: 1px;
-                    background: T.togb;
-                }
-            }
-            Rectangle {
-                height: 30px;
-                border-radius: 6px;
-                background: folder-ta.has-hover ? T.btn : transparent;
-                HorizontalLayout {
-                    padding-left: 10px;
-                    spacing: 7px;
-                    alignment: start;
-                    VerticalLayout {
-                        alignment: center;
-                        Image {
-                            source: @image-url("../assets/i-folder.svg");
-                            width: 13px;
-                            height: 13px;
-                            image-fit: contain;
-                            colorize: T.ibicon;
-                        }
-                    }
-                    Text {
-                        accessible-role: none;
-                        text: "Open the scan folder";
-                        color: #ffffff;
-                        font-size: 13px;
-                        vertical-alignment: center;
-                    }
-                }
-                folder-ta := TouchArea {
-                    accessible-role: button;
-                    accessible-label: "Open the scan folder";
-                    accessible-action-default => {
-                        State.scans-open = false;
-                        State.open-scan-folder();
-                    }
-                    mouse-cursor: pointer;
-                    clicked => {
-                        State.scans-open = false;
-                        State.open-scan-folder();
-                    }
-                }
-            }
-        }
+    if State.scans-open: ScansMenu {
+        width: root.width;
+        height: root.height;
+        show-back: root.show-back;
     }
     if State.copied: Rectangle {
         x: (root.width - self.width) / 2;

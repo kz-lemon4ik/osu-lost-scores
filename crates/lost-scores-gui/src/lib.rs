@@ -2,6 +2,7 @@ pub mod account;
 pub mod app;
 pub mod avatar;
 pub mod clipboard;
+pub mod history_panel;
 pub mod layout;
 pub mod log;
 pub mod newest;
@@ -11,6 +12,7 @@ pub mod scans;
 pub mod send;
 pub mod share;
 pub mod table;
+pub mod timeline_view;
 pub mod update;
 pub mod view;
 pub mod worker;
@@ -41,7 +43,10 @@ mod tests {
     use slint::platform::{Key, PointerEventButton, WindowEvent};
     use slint::{ComponentHandle, LogicalPosition, LogicalSize, ModelRc, SharedString, VecModel};
 
-    use super::{FootItem, LogEntry, MainWindow, Preview, State, choose_folder};
+    use super::{
+        BarItem, ChartMedal, FirstItem, FootItem, LogEntry, MainWindow, Preview, State, TotalItem,
+        choose_folder,
+    };
 
     fn click_start_scan(window: &MainWindow) {
         ElementHandle::find_by_element_type_name(window, "StartScan")
@@ -75,38 +80,55 @@ mod tests {
     }
 
     #[test]
-    fn a_low_window_shows_the_last_log_line_under_the_status() {
-        i_slint_backend_testing::init_no_event_loop();
-        let window = MainWindow::new().unwrap();
-        window.show().unwrap();
-        window.window().set_size(LogicalSize::new(650.0, 700.0));
-        let entry = |text: &str| LogEntry {
-            time: "21:40".into(),
-            text: text.into(),
-        };
+    fn the_log_opens_from_the_icon_by_the_status() {
+        let (window, _calls) = keyboard_window();
         window
             .global::<State>()
-            .set_log(ModelRc::new(VecModel::from(vec![
-                entry("14982 replays read in 2.7 s"),
-                entry("Error: could not reach the osu! API: timeout"),
-            ])));
-        i_slint_backend_testing::mock_elapsed_time(std::time::Duration::from_millis(50));
-        let shown = |text: &str| {
-            ElementHandle::find_by_accessible_label(&window, text)
-                .next()
-                .is_some()
-        };
+            .set_log(ModelRc::new(VecModel::from(vec![LogEntry {
+                time: "21:40".into(),
+                text: "14982 replays read in 2.7 s".into(),
+            }])));
+        settle();
         let log_box = || {
             ElementHandle::find_by_element_type_name(&window, "LogBox")
                 .next()
                 .is_some()
         };
-        assert!(shown("Error: could not reach the osu! API: timeout"));
         assert!(!log_box());
-        window.window().set_size(LogicalSize::new(650.0, 800.0));
-        i_slint_backend_testing::mock_elapsed_time(std::time::Duration::from_millis(50));
+        activate(&window, "Log");
         assert!(log_box());
-        assert!(!shown("Error: could not reach the osu! API: timeout"));
+        activate(&window, "Close");
+        assert!(!log_box());
+    }
+
+    #[test]
+    fn the_tiles_open_history_and_lost_scores_without_a_mouse() {
+        let (window, calls) = keyboard_window();
+        let state = window.global::<State>();
+        let record = |name: &'static str| {
+            let calls = calls.clone();
+            move || calls.borrow_mut().push(name)
+        };
+        state.on_see_history(record("see-history"));
+        state.on_see_full_results(record("see-full-results"));
+        settle();
+        activate(&window, "History");
+        activate(&window, "Lost scores");
+        assert!(calls.borrow().is_empty());
+
+        state.set_has_results(true);
+        settle();
+        activate(&window, "History");
+        activate(&window, "Lost scores");
+        assert_eq!(*calls.borrow(), ["see-history", "see-full-results"]);
+
+        window.window().set_size(LogicalSize::new(1400.0, 800.0));
+        settle();
+        activate(&window, "History");
+        assert_eq!(state.get_feature(), 2);
+        activate(&window, "Lost scores");
+        assert_eq!(state.get_feature(), 1);
+        assert_eq!(calls.borrow().len(), 2);
     }
 
     #[test]
@@ -934,6 +956,26 @@ mod tests {
     }
 
     #[test]
+    fn escape_closes_the_scan_list_before_history_goes_back() {
+        let (window, calls) = keyboard_window();
+        let state = window.global::<State>();
+        state.set_has_results(true);
+        state.set_feature(2);
+        state.set_scans_open(true);
+        settle();
+        assert!(
+            ElementHandle::find_by_element_type_name(&window, "ScansMenu")
+                .next()
+                .is_some()
+        );
+        press(&window, Key::Escape);
+        assert!(!state.get_scans_open());
+        assert!(calls.borrow().is_empty());
+        press(&window, Key::Escape);
+        assert_eq!(*calls.borrow(), ["back"]);
+    }
+
+    #[test]
     fn escape_in_the_scores_field_cancels_the_edit_and_stays_there() {
         let (window, calls) = keyboard_window();
         let state = window.global::<State>();
@@ -1306,6 +1348,219 @@ mod tests {
             window.window().dispatch_event(event);
         }
         assert!(state.get_search_open());
+    }
+
+    fn control_f(window: &MainWindow) {
+        let control = SharedString::from(Key::Control);
+        window.window().dispatch_event(WindowEvent::KeyPressed {
+            text: control.clone(),
+        });
+        for event in [
+            WindowEvent::KeyPressed { text: "f".into() },
+            WindowEvent::KeyReleased { text: "f".into() },
+            WindowEvent::KeyReleased { text: control },
+        ] {
+            window.window().dispatch_event(event);
+        }
+    }
+
+    #[test]
+    fn control_f_leaves_history_in_the_right_column_alone() {
+        let (window, _calls) = keyboard_window();
+        let state = window.global::<State>();
+        window.window().set_size(LogicalSize::new(1400.0, 800.0));
+        state.set_has_results(true);
+        state.set_feature(2);
+        settle();
+        control_f(&window);
+        assert!(!state.get_search_open());
+        state.set_feature(1);
+        settle();
+        control_f(&window);
+        assert!(state.get_search_open());
+    }
+
+    fn history_with_one_first(state: &State<'_>) {
+        state.set_has_results(true);
+        state.set_history_ready(true);
+        state.set_chart_medals(ModelRc::new(VecModel::from(vec![ChartMedal {
+            x: 0.5,
+            y: 0.5,
+            text: "100".into(),
+            map: "Song [Insane]".into(),
+            beatmap_id: 5,
+            ..Default::default()
+        }])));
+        state.set_firsts(ModelRc::new(VecModel::from(vec![FirstItem {
+            pp: "100".into(),
+            map: "Song [Insane]".into(),
+            date: "18 Jun 2017".into(),
+            values: "100 then \u{b7} 93 now".into(),
+            beatmap_id: 5,
+            ..Default::default()
+        }])));
+    }
+
+    #[test]
+    fn the_history_switch_maps_and_medals_work_without_a_mouse() {
+        let (window, calls) = keyboard_window();
+        let state = window.global::<State>();
+        let opened = calls.clone();
+        state.on_open_map(move |id| {
+            opened
+                .borrow_mut()
+                .push(if id == 5 { "map" } else { "other map" })
+        });
+        let toggled = calls.clone();
+        state.on_firsts_toggled(move |now| {
+            toggled.borrow_mut().push(if now {
+                "today's formula"
+            } else {
+                "when you got it"
+            })
+        });
+        history_with_one_first(&state);
+        state.set_feature(2);
+        settle();
+        activate_as(&window, "Today's formula", AccessibleRole::Switch);
+        assert!(state.get_firsts_now());
+        activate(&window, "Open Song [Insane] on osu!");
+        activate(&window, "100 pp: Song [Insane]");
+        assert_eq!(*calls.borrow(), ["today's formula", "map", "map"]);
+    }
+
+    fn reveal_the_chart(window: &MainWindow) {
+        assert_eq!(
+            ElementHandle::find_by_element_type_name(window, "HistoryChart").count(),
+            1
+        );
+        i_slint_backend_testing::mock_elapsed_time(std::time::Duration::from_millis(700));
+    }
+
+    #[test]
+    fn pointing_at_a_medal_shows_its_map_card() {
+        let (window, _calls) = keyboard_window();
+        let state = window.global::<State>();
+        history_with_one_first(&state);
+        state.set_feature(2);
+        reveal_the_chart(&window);
+        let medal = ElementHandle::find_by_accessible_label(&window, "100 pp: Song [Insane]")
+            .next()
+            .unwrap();
+        let corner = medal.absolute_position();
+        let size = medal.size();
+        window.window().dispatch_event(WindowEvent::PointerMoved {
+            position: LogicalPosition::new(
+                corner.x + size.width / 2.0,
+                corner.y + size.height / 2.0,
+            ),
+        });
+        settle();
+        assert!(state.get_medal_card_show());
+        assert_eq!(state.get_medal_card_map(), "Song [Insane]");
+        window.window().dispatch_event(WindowEvent::PointerMoved {
+            position: LogicalPosition::new(1.0, 1.0),
+        });
+        settle();
+        assert!(!state.get_medal_card_show());
+    }
+
+    #[test]
+    fn history_forgets_an_old_hover_when_it_opens() {
+        let (window, _calls) = keyboard_window();
+        let state = window.global::<State>();
+        history_with_one_first(&state);
+        state.set_chart_hover_x(0.4);
+        state.set_medal_card_show(true);
+        state.set_feature(2);
+        settle();
+        assert_eq!(state.get_chart_hover_x(), -1.0);
+        assert!(!state.get_medal_card_show());
+    }
+
+    #[test]
+    fn todays_formula_retitles_both_milestone_lists() {
+        let (window, _calls) = keyboard_window();
+        let state = window.global::<State>();
+        history_with_one_first(&state);
+        state.set_totals(ModelRc::new(VecModel::from(vec![TotalItem {
+            label: "1K".into(),
+            date: "30 Apr 2017".into(),
+            ..Default::default()
+        }])));
+        state.set_feature(2);
+        settle();
+        let shown = |label: &str| ElementHandle::find_by_accessible_label(&window, label).count();
+        assert_eq!(shown("Total pp milestones, as your profile showed them"), 1);
+        assert_eq!(
+            shown("Your first 100, 200\u{2026} pp plays, as osu! rated them then"),
+            1
+        );
+        activate_as(&window, "Today's formula", AccessibleRole::Switch);
+        assert_eq!(shown("Total pp milestones by today's formula"), 1);
+        assert_eq!(
+            shown("Your first 100, 200\u{2026} pp plays by today's formula"),
+            1
+        );
+        assert_eq!(shown("Total pp milestones, as your profile showed them"), 0);
+    }
+
+    #[test]
+    fn marked_firsts_are_named_in_words() {
+        let (window, _calls) = keyboard_window();
+        let state = window.global::<State>();
+        history_with_one_first(&state);
+        state.set_feature(2);
+        settle();
+        let shown = |label: &str| ElementHandle::find_by_accessible_label(&window, label).count();
+        assert_eq!(shown("deleted by osu!") + shown("overweighted map"), 0);
+        state.set_firsts(ModelRc::new(VecModel::from(vec![
+            FirstItem {
+                pp: "100".into(),
+                map: "Song [Insane]".into(),
+                deleted: true,
+                beatmap_id: 5,
+                ..Default::default()
+            },
+            FirstItem {
+                pp: "500".into(),
+                map: "Hidamari no Uta [Expert]".into(),
+                overweighted: true,
+                beatmap_id: 1_945_175,
+                ..Default::default()
+            },
+        ])));
+        state.set_firsts_have_deleted(true);
+        state.set_firsts_have_overweighted(true);
+        settle();
+        assert_eq!(shown("deleted by osu!"), 1);
+        assert_eq!(shown("overweighted map"), 1);
+        assert_eq!(shown("\u{b7}  deleted by osu!"), 1);
+        assert_eq!(shown("\u{b7}  overweighted map"), 1);
+    }
+
+    #[test]
+    fn history_hides_sections_with_nothing_to_show() {
+        let (window, _calls) = keyboard_window();
+        let state = window.global::<State>();
+        state.set_has_results(true);
+        state.set_history_ready(true);
+        state.set_rework_title("Reworks gave you 0 pp".into());
+        state.set_feature(2);
+        settle();
+        let shown = |label: &str| {
+            ElementHandle::find_by_accessible_label(&window, label)
+                .next()
+                .is_some()
+        };
+        assert!(!shown("Reworks gave you 0 pp"));
+        assert!(!shown("Total pp milestones, as your profile showed them"));
+        state.set_rework_bars(ModelRc::new(VecModel::from(vec![BarItem {
+            label: "Nov 2021 \u{b7} The big rework".into(),
+            ..Default::default()
+        }])));
+        settle();
+        assert!(shown("Reworks gave you 0 pp"));
     }
 
     #[test]

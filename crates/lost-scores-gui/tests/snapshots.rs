@@ -524,6 +524,7 @@ fn fake_scan(unicode: bool) -> SavedScan {
         lost_total: lost.len(),
         lost_ranked: lost.len() - 3,
         before_cutoff: None,
+        timeline: None,
         lost,
         potential: Some(PotentialResult {
             current_pp: 8557.4,

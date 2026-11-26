@@ -84,3 +84,59 @@ pub fn isolated_home() -> std::path::PathBuf {
     let config = std::env::var_os("XDG_CONFIG_HOME").unwrap();
     Path::new(&config).parent().unwrap().to_path_buf()
 }
+
+fn db_string(out: &mut Vec<u8>, text: &str) {
+    if text.is_empty() {
+        out.push(0x00);
+        return;
+    }
+    out.push(0x0b);
+    out.push(u8::try_from(text.len()).unwrap());
+    out.extend(text.as_bytes());
+}
+
+#[allow(dead_code)]
+pub fn osu_db(maps: &[(&str, u8, i32, i32)]) -> Vec<u8> {
+    let mut out = Vec::new();
+    out.extend(20_260_924u32.to_le_bytes());
+    out.extend(1i32.to_le_bytes());
+    out.push(1);
+    out.extend(0i64.to_le_bytes());
+    db_string(&mut out, "Lemon");
+    out.extend(i32::try_from(maps.len()).unwrap().to_le_bytes());
+    for (md5, status, beatmap_id, beatmapset_id) in maps {
+        for text in [
+            "Artist",
+            "Artist",
+            "Title",
+            "Title",
+            "Mapper",
+            "Insane",
+            "audio.mp3",
+            md5,
+            "map.osu",
+        ] {
+            db_string(&mut out, text);
+        }
+        out.push(*status);
+        out.extend([0u8; 6 + 8 + 16 + 8]);
+        for _ in 0..4 {
+            out.extend(0i32.to_le_bytes());
+        }
+        out.extend([0u8; 12]);
+        out.extend(0i32.to_le_bytes());
+        out.extend(beatmap_id.to_le_bytes());
+        out.extend(beatmapset_id.to_le_bytes());
+        out.extend([0u8; 4 + 4 + 2 + 4]);
+        out.push(0);
+        db_string(&mut out, "");
+        db_string(&mut out, "");
+        out.extend([0u8; 2]);
+        db_string(&mut out, "");
+        out.extend([0u8; 1 + 8 + 1]);
+        db_string(&mut out, "1 Artist - Title");
+        out.extend([0u8; 8 + 5 + 4 + 1]);
+    }
+    out.extend(0i32.to_le_bytes());
+    out
+}

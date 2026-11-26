@@ -1,3 +1,7 @@
+#[allow(dead_code)]
+#[path = "../../lost-scores-app/tests/common/mod.rs"]
+mod common;
+
 use std::cell::{Cell, RefCell};
 use std::fs;
 use std::path::Path;
@@ -8,10 +12,11 @@ use lost_scores_app::history::{self, SavedScan};
 use lost_scores_app::online::Player;
 use lost_scores_app::pipeline::{Api, Event, Source};
 use lost_scores_app::rows::{Hits, LostRow};
+use lost_scores_app::timeline::{SavedFirst, SavedTimeline};
 use lost_scores_core::grade::Grade;
 use lost_scores_core::maps::{FetchedMap, MapCatalog, MapInfo, MapSource, MapStatus};
 use lost_scores_core::missing::OsuFiles;
-use lost_scores_gui::share::rasters::Fetch;
+use lost_scores_gui::share::rasters::{Fetch, cover_url};
 use lost_scores_gui::worker::{Job, Message, Outcome, Sink, create_images, render_command, run};
 use osu_api::{ApiError, Score};
 use tempfile::TempDir;
@@ -238,6 +243,119 @@ fn a_scan_of_an_empty_folder_finishes_and_is_saved() {
     assert_eq!(history::load(&done.folder).unwrap(), done.scan);
     assert_eq!(history::list(&job.scans_dir).len(), 1);
     assert!(matches!(messages.last(), Some(Message::Refreshed(None))));
+}
+
+const SAMPLE: &[u8] = include_bytes!("../../lost-scores-app/tests/fixtures/sample.osu");
+const SAMPLE_MD5: &str = "0b577cbe9bc774600d20cfa17c0aa94c";
+
+fn one_play(job: &Job) {
+    let osu = job.source.osu_dir.as_deref().unwrap();
+    common::write(osu, "Songs/1 Sample/sample.osu", SAMPLE);
+    let replay = common::Replay {
+        mode: 0,
+        player: "Lemon",
+        beatmap_md5: SAMPLE_MD5,
+        counts: [7, 0, 0, 0],
+        score: 500_000,
+        max_combo: 8,
+        mods: 0,
+        ticks: 638_355_968_000_000_000,
+    };
+    common::write(osu, "Data/r/a.osr", &replay.bytes());
+}
+
+fn one_ranked_play(job: &Job) {
+    one_play(job);
+    let mut catalog = MapCatalog::default();
+    catalog.insert(
+        SAMPLE_MD5.to_owned(),
+        MapInfo {
+            beatmap_id: Some(7),
+            beatmapset_id: Some(8),
+            status: MapStatus::Ranked,
+            ranked_at: None,
+            outdated: false,
+            checked_at: None,
+        },
+    );
+    catalog.save(job.source.maps.as_deref().unwrap()).unwrap();
+}
+
+fn scanned_with_osu_db(status: u8) -> SavedScan {
+    let _serial = serial();
+    let root = tempfile::tempdir().unwrap();
+    let job = job(root.path());
+    one_play(&job);
+    let osu = job.source.osu_dir.as_deref().unwrap();
+    common::write(
+        osu,
+        "osu!.db",
+        &common::osu_db(&[(SAMPLE_MD5, status, 7, 8)]),
+    );
+    let sink = Recorder::open();
+    let outcome = run(&job, &mut Fake::known(), &sink);
+    if let Some(Message::Failed(text)) = sink.messages.borrow().last() {
+        panic!("{text}");
+    }
+    assert!(matches!(outcome, Outcome::Finished));
+    let listed = history::list(&job.scans_dir);
+    history::load(&listed[0].folder).unwrap()
+}
+
+#[test]
+fn a_scan_takes_ranked_maps_for_its_history_from_osu_db() {
+    let saved = scanned_with_osu_db(4);
+    let timeline = saved.timeline.expect("osu!.db says the map is ranked");
+    assert!(timeline.points.iter().any(|point| point.kept > 0.0));
+}
+
+#[test]
+fn a_scan_keeps_its_pp_history() {
+    let _serial = serial();
+    let root = tempfile::tempdir().unwrap();
+    let job = job(root.path());
+    one_ranked_play(&job);
+    let sink = Recorder::open();
+    let outcome = run(&job, &mut Fake::known(), &sink);
+    if let Some(Message::Failed(text)) = sink.messages.borrow().last() {
+        panic!("{text}");
+    }
+    assert!(matches!(outcome, Outcome::Finished));
+    let listed = history::list(&job.scans_dir);
+    let saved = history::load(&listed[0].folder).unwrap();
+    let timeline = saved.timeline.expect("the scan keeps its pp history");
+    assert_eq!(timeline.systems.len(), 15);
+    assert!(timeline.points.iter().any(|point| point.kept > 0.0));
+}
+
+#[test]
+fn the_lost_plays_come_before_their_history() {
+    let _serial = serial();
+    let root = tempfile::tempdir().unwrap();
+    let job = job(root.path());
+    one_ranked_play(&job);
+    let sink = Recorder::open();
+    let outcome = run(&job, &mut Fake::known(), &sink);
+    assert!(matches!(outcome, Outcome::Finished));
+    let messages = sink.messages.borrow();
+    let finished = messages
+        .iter()
+        .position(|message| matches!(message, Message::Finished(_)))
+        .expect("no Finished message");
+    let history = messages
+        .iter()
+        .position(|message| matches!(message, Message::History(_)))
+        .expect("no History message");
+    assert!(finished < history);
+    let Message::Finished(lost) = &messages[finished] else {
+        unreachable!()
+    };
+    let Message::History(counted) = &messages[history] else {
+        unreachable!()
+    };
+    assert_eq!(lost.scan.timeline, None);
+    assert!(counted.scan.timeline.is_some());
+    assert_eq!(history::load(&counted.folder).unwrap(), counted.scan);
 }
 
 #[test]
@@ -519,6 +637,7 @@ fn one_lost_play() -> SavedScan {
         lost_total: 1,
         lost_ranked: 1,
         before_cutoff: None,
+        timeline: None,
         lost: vec![LostRow {
             pp: 400.0,
             kept_pp: 380.0,
@@ -640,6 +759,67 @@ fn a_cover_that_is_not_a_picture_is_reported_as_unusable() {
         lines.contains(&"1 of 1 covers could not be used".to_owned()),
         "{lines:?}"
     );
+}
+
+struct Pictures {
+    asked: Vec<String>,
+}
+
+impl Fetch for Pictures {
+    fn get(&mut self, url: &str) -> Result<Option<Vec<u8>>> {
+        self.asked.push(url.to_owned());
+        let picture = image::RgbImage::from_pixel(64, 18, image::Rgb([120, 90, 200]));
+        let mut jpeg = Vec::new();
+        picture.write_to(
+            &mut std::io::Cursor::new(&mut jpeg),
+            image::ImageFormat::Jpeg,
+        )?;
+        Ok(Some(jpeg))
+    }
+}
+
+#[test]
+fn history_milestones_get_their_covers_with_the_scan() {
+    let _serial = serial();
+    let root = tempfile::tempdir().unwrap();
+    let job = job(root.path());
+    let mut scan = one_lost_play();
+    let first = |beatmapset_id: u32| SavedFirst {
+        milestone: 100,
+        time: 1_500_000_000,
+        then: 100.0,
+        now: 90.0,
+        deleted: false,
+        overweighted: false,
+        title: "Synthetic Title".into(),
+        version: "Insane".into(),
+        beatmap_id: 5,
+        beatmapset_id,
+    };
+    scan.timeline = Some(SavedTimeline {
+        made_at: 1_794_649_471,
+        first_play: Some(1_500_000_000),
+        systems: Vec::new(),
+        points: Vec::new(),
+        reworks: Vec::new(),
+        firsts_then: vec![first(4242)],
+        firsts_now: vec![first(4343), first(0)],
+        totals_then: Vec::new(),
+        totals_now: Vec::new(),
+        formulas: Vec::new(),
+    });
+    let mut fetch = Pictures { asked: Vec::new() };
+    create_images(&job, &scan, root.path(), None, &mut |_| {}, &mut fetch);
+    for set_id in [101, 4242, 4343] {
+        assert!(
+            fetch.asked.contains(&cover_url(set_id)),
+            "{:?}",
+            fetch.asked
+        );
+    }
+    assert_eq!(fetch.asked.len(), 3);
+    let covers = lost_scores_app::cache::covers_dir().unwrap();
+    assert!(covers.join("4242.jpg").is_file(), "{}", covers.display());
 }
 
 #[test]

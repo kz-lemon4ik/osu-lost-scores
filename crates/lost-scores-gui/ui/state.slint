@@ -53,7 +53,121 @@ export struct Preview {
     ready: bool,
 }
 
+export struct ChartTick {
+    at: float,
+    text: string,
+}
+
+export struct ChartMark {
+    x: float,
+    up: bool,
+    text: string,
+    left: bool,
+}
+
+export struct ChartMedal {
+    x: float,
+    y: float,
+    text: string,
+    kind: int,
+    stack: int,
+    map: string,
+    when: string,
+    values: string,
+    cover: image,
+    has-cover: bool,
+    beatmap-id: int,
+}
+
+export struct KpiItem {
+    label: string,
+    value: string,
+    note: string,
+    tone: int,
+}
+
+export struct BarItem {
+    label: string,
+    value: float,
+    up: bool,
+    text: string,
+    tone: int,
+}
+
+export struct FirstItem {
+    pp: string,
+    map: string,
+    date: string,
+    values: string,
+    gap: string,
+    deleted: bool,
+    overweighted: bool,
+    beatmap-id: int,
+    cover: image,
+    has-cover: bool,
+}
+
+export struct TotalItem {
+    label: string,
+    date: string,
+    gap: string,
+}
+
 export global State {
+    in-out property <int> feature: 1;
+    in-out property <bool> history-ready;
+    in-out property <bool> history-busy;
+    in-out property <string> history-pp;
+    in-out property <string> history-lost;
+    in-out property <string> chart-kept;
+    in-out property <string> chart-area;
+    in-out property <string> chart-all;
+    in-out property <string> chart-lost-line;
+    in-out property <string> chart-lost-area;
+    in-out property <bool> chart-has-lost;
+    in-out property <string> chart-lost-now;
+    in-out property <float> chart-lost-now-y;
+    in-out property <[ChartTick]> chart-y-ticks;
+    in-out property <[ChartTick]> chart-x-ticks;
+    in-out property <[ChartMark]> chart-reworks;
+    in-out property <float> chart-cutoff;
+    in-out property <string> chart-stub;
+    in-out property <[ChartMedal]> chart-medals;
+    in-out property <bool> chart-dense;
+    in-out property <float> chart-hover-x: -1;
+    in-out property <float> chart-hover-kept;
+    in-out property <float> chart-hover-lost;
+    in-out property <string> history-hover-pp;
+    in-out property <string> history-hover-lost;
+    in-out property <string> history-hover-all;
+    in-out property <bool> medal-card-show;
+    in-out property <float> medal-card-x;
+    in-out property <float> medal-card-y;
+    in-out property <string> medal-card-map;
+    in-out property <string> medal-card-when;
+    in-out property <string> medal-card-values;
+    in-out property <image> medal-card-cover;
+    in-out property <bool> medal-card-has-cover;
+    in-out property <[KpiItem]> history-kpis;
+    in-out property <string> rework-title;
+    in-out property <string> rework-note;
+    in-out property <[BarItem]> rework-bars;
+    in-out property <string> formula-title;
+    in-out property <string> formula-note;
+    in-out property <[BarItem]> formula-bars;
+    in-out property <bool> firsts-now;
+    in-out property <[FirstItem]> firsts;
+    in-out property <[TotalItem]> totals;
+    in-out property <bool> firsts-have-deleted;
+    in-out property <bool> firsts-have-overweighted;
+    in-out property <string> tile-lost;
+    in-out property <string> tile-spark;
+    in-out property <string> tile-spark-caption;
+    in-out property <bool> log-open;
+    callback see-history();
+    callback chart-hover(float);
+    callback firsts-toggled(bool);
+    callback open-map(int);
     in-out property <int> replays-in-top;
     in-out property <bool> offer-with-replays;
     in-out property <string> osu-dir;

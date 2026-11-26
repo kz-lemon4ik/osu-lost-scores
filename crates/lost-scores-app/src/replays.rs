@@ -364,6 +364,7 @@ mod tests {
             lost_total: files.len(),
             lost_ranked: files.len(),
             before_cutoff: None,
+            timeline: None,
             potential: None,
         }
     }

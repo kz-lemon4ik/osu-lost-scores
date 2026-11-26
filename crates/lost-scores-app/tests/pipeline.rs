@@ -504,6 +504,57 @@ fn potential_merges_the_fake_online_top() {
 }
 
 #[test]
+fn a_scan_builds_its_pp_history_and_keeps_the_rated_pp_for_the_next_one() {
+    let osu = osu_folder();
+    let dir = osu.path();
+    let work = tempfile::tempdir().unwrap();
+    let maps = work.path().join("maps.json");
+    let mut timings = Timings::new();
+    let read = read(
+        &source(dir, Some(maps)),
+        None,
+        "",
+        &mut timings,
+        &mut |_| {},
+    )
+    .unwrap();
+    let mut catalog = MapCatalog::default();
+    catalog.insert(
+        SAMPLE_MD5.to_owned(),
+        MapInfo {
+            beatmap_id: Some(7),
+            beatmapset_id: Some(8),
+            status: MapStatus::Ranked,
+            ranked_at: None,
+            outdated: false,
+            checked_at: None,
+        },
+    );
+    let first = lost_scores_app::pipeline::history(
+        &read.osu_dir,
+        &read.scan.replays,
+        &catalog,
+        &mut timings,
+        &mut |_| {},
+    )
+    .unwrap();
+    assert_eq!(first.systems.len(), 15);
+    assert!(!first.points.is_empty());
+    assert_eq!(timings.count("history"), 1);
+    let kept = lost_scores_app::cache::load_rated(&lost_scores_app::cache::rated_file().unwrap());
+    assert_eq!(kept.pp.len(), 2);
+    assert!(kept.formulas.starts_with("losu-pp "), "{}", kept.formulas);
+    let again = lost_scores_app::pipeline::history(
+        &read.osu_dir,
+        &read.scan.replays,
+        &MapCatalog::default(),
+        &mut timings,
+        &mut |_| {},
+    );
+    assert_eq!(again, None);
+}
+
+#[test]
 fn refresh_is_a_separate_step() {
     let osu = osu_folder();
     let dir = osu.path();

@@ -12,10 +12,12 @@ struct Body<'a> {
 }
 
 pub fn body(scan: &SavedScan) -> Result<Vec<u8>> {
+    let mut sent = scan.clone();
+    sent.timeline = None;
     Ok(serde_json::to_vec(&Body {
         app: env!("CARGO_PKG_VERSION"),
         formula: FORMULA,
-        scan,
+        scan: &sent,
     })?)
 }
 
@@ -25,10 +27,11 @@ mod tests {
 
     use super::body;
     use crate::history::{SavedScan, VERSION};
+    use crate::pipeline::PotentialResult;
+    use crate::timeline::SavedTimeline;
 
-    #[test]
-    fn the_body_carries_the_scan_and_both_versions() {
-        let scan = SavedScan {
+    fn scan() -> SavedScan {
+        SavedScan {
             version: VERSION,
             made_at: 1_800_000_000,
             player_id: 7,
@@ -39,13 +42,51 @@ mod tests {
             lost_total: 3,
             lost_ranked: 2,
             before_cutoff: None,
+            timeline: None,
             potential: None,
-        };
+        }
+    }
+
+    #[test]
+    fn the_body_carries_the_scan_and_both_versions() {
+        let scan = scan();
         let sent: serde_json::Value = serde_json::from_slice(&body(&scan).unwrap()).unwrap();
         assert_eq!(FORMULA, "2026.1026.0");
         assert_eq!(sent["app"], env!("CARGO_PKG_VERSION"));
         assert_eq!(sent["formula"], FORMULA);
         assert_eq!(sent["scan"], serde_json::to_value(&scan).unwrap());
         assert_eq!(sent.as_object().unwrap().len(), 3);
+    }
+
+    #[test]
+    fn the_history_stays_on_the_computer() {
+        let mut kept = scan();
+        kept.timeline = Some(SavedTimeline {
+            made_at: 1_800_000_000,
+            first_play: Some(1_500_000_000),
+            systems: Vec::new(),
+            points: Vec::new(),
+            reworks: Vec::new(),
+            firsts_then: Vec::new(),
+            firsts_now: Vec::new(),
+            totals_then: Vec::new(),
+            totals_now: Vec::new(),
+            formulas: vec![8_000.0],
+        });
+        kept.potential = Some(PotentialResult {
+            current_pp: 8_000.0,
+            potential_pp: 8_100.0,
+            current_accuracy: 98.0,
+            potential_accuracy: 98.0,
+            global_rank: None,
+            lost_in_top: 1,
+            rows: Vec::new(),
+            online: Vec::new(),
+        });
+        let sent: serde_json::Value = serde_json::from_slice(&body(&kept).unwrap()).unwrap();
+        let mut expected = kept.clone();
+        expected.timeline = None;
+        assert_eq!(sent["scan"], serde_json::to_value(&expected).unwrap());
+        assert!(sent["scan"].get("timeline").is_none());
     }
 }

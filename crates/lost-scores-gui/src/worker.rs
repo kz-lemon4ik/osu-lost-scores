@@ -45,6 +45,7 @@ pub enum Message {
     Queue(u64, Option<Left>),
     Saving,
     Finished(Box<Finished>),
+    History(Box<Finished>),
     Refreshed(Option<Box<Finished>>),
     Failed(String),
     LoginExpired,
@@ -165,24 +166,42 @@ fn execute(job: &Job, api: &mut dyn Api, sink: &dyn Sink) -> Result<Outcome> {
         &mut *api,
         &mut events,
     )?;
-    let result =
-        pipeline::potential_top(api, &player, &scores, &catalog, &mut timings, &mut events)?;
+    let known = catalog.with_fallback(&read.local);
+    let result = pipeline::potential_top(api, &player, &scores, &known, &mut timings, &mut events)?;
     proceed!();
     sink.send(Message::Saving);
-    let scan = pipeline::saved(&job.source, job.include_all, &player, found, result);
+    let mut scan = pipeline::saved(&job.source, job.include_all, &player, found, result);
     let folder = history::save(&job.scans_dir, &scan)?;
-    let shown = scan.clone();
     if !sink.send(Message::Finished(Box::new(Finished {
-        scan,
+        scan: scan.clone(),
         folder: folder.clone(),
     }))) {
         return Ok(Outcome::Closed);
     }
     proceed!();
-    let local = local_covers(&read.songs_dir, &read.scan, &shown);
+    scan.timeline = pipeline::history(
+        &read.osu_dir,
+        &read.scan.replays,
+        &known,
+        &mut timings,
+        &mut events,
+    );
+    if scan.timeline.is_some()
+        && let Err(error) = history::replace(&folder, &scan)
+    {
+        events(Event::Log(format!("could not save the history: {error:#}")));
+    }
+    if !sink.send(Message::History(Box::new(Finished {
+        scan: scan.clone(),
+        folder: folder.clone(),
+    }))) {
+        return Ok(Outcome::Closed);
+    }
+    proceed!();
+    let local = local_covers(&read.songs_dir, &read.scan, &scan);
     create_images(
         job,
-        &shown,
+        &scan,
         &folder,
         Some(&local),
         &mut events,
@@ -192,6 +211,8 @@ fn execute(job: &Job, api: &mut dyn Api, sink: &dyn Sink) -> Result<Outcome> {
     let finished = Completed {
         job,
         scan: &read.scan,
+        local: &read.local,
+        osu: &read.osu_dir,
         player: &player,
         folder: &folder,
     };
@@ -204,6 +225,8 @@ fn execute(job: &Job, api: &mut dyn Api, sink: &dyn Sink) -> Result<Outcome> {
 struct Completed<'a> {
     job: &'a Job,
     scan: &'a Scan,
+    local: &'a MapCatalog,
+    osu: &'a Path,
     player: &'a Player,
     folder: &'a Path,
 }
@@ -218,6 +241,8 @@ fn refresh(
     let Completed {
         job,
         scan,
+        local,
+        osu,
         player,
         folder,
     } = *finished;
@@ -243,7 +268,8 @@ fn refresh(
     }
     let scores = find(scan, catalog, timings);
     let found = lost(scan, &scores, catalog);
-    let result = match pipeline::potential_top(api, player, &scores, catalog, timings, events) {
+    let known = catalog.with_fallback(local);
+    let result = match pipeline::potential_top(api, player, &scores, &known, timings, events) {
         Ok(result) => result,
         Err(error) if expired(&error) => return Err(error),
         Err(error) => {
@@ -253,7 +279,8 @@ fn refresh(
             return Ok(None);
         }
     };
-    let updated = pipeline::saved(&job.source, job.include_all, player, found, result);
+    let mut updated = pipeline::saved(&job.source, job.include_all, player, found, result);
+    updated.timeline = pipeline::history(osu, &scan.replays, &known, timings, events);
     match history::replace(folder, &updated) {
         Ok(()) => {
             create_images(job, &updated, folder, None, events, &mut HttpFetch::new());
@@ -329,7 +356,12 @@ pub fn create_images(
         show_lost_in_top: job.show_lost_in_top,
     };
     if let Some(dir) = cache::covers_dir() {
-        let keys = cover_keys(scan, &options);
+        let mut keys = cover_keys(scan, &options);
+        if let Some(timeline) = &scan.timeline {
+            keys.extend(crate::history_panel::cover_keys(timeline));
+            keys.sort_unstable();
+            keys.dedup();
+        }
         let attempt = panic::catch_unwind(AssertUnwindSafe(|| {
             let mut progress = |done, total| {
                 events(Event::Progress {

@@ -1,0 +1,897 @@
+import { T } from "theme.slint";
+import { State } from "state.slint";
+import { BackButton, ScanSelector, ScansMenu } from "results.slint";
+
+component Medal inherits Rectangle {
+    in property <string> pp;
+    in property <bool> lost;
+    in property <bool> overweighted;
+    width: 34px;
+    height: 34px;
+    border-radius: 17px;
+    background: root.overweighted ? #6e6978 : root.lost ? T.bg : #a28aea;
+    border-width: root.lost && !root.overweighted ? 2px : 0px;
+    border-color: #ff6b81;
+    Text {
+        text: root.pp;
+        color: root.overweighted || root.lost ? #e7e2f3 : #1d1c22;
+        font-size: 12px;
+        font-weight: 600;
+    }
+}
+
+component FirstsToggle inherits Rectangle {
+    width: 300px;
+    height: 32px;
+    border-radius: 8px;
+    background: T.card;
+    Rectangle {
+        x: State.firsts-now ? parent.width / 2 : 0px;
+        width: parent.width / 2;
+        height: parent.height;
+        border-radius: 8px;
+        background: #654ab5;
+        animate x {
+            duration: 160ms;
+            easing: ease-out;
+        }
+    }
+    HorizontalLayout {
+        Text {
+            accessible-role: none;
+            horizontal-stretch: 1;
+            text: "When you got it";
+            color: State.firsts-now ? T.k : #ffffff;
+            font-size: 13px;
+            font-weight: 600;
+            horizontal-alignment: center;
+            vertical-alignment: center;
+        }
+        Text {
+            accessible-role: none;
+            horizontal-stretch: 1;
+            text: "Today's formula";
+            color: State.firsts-now ? #ffffff : T.k;
+            font-size: 13px;
+            font-weight: 600;
+            horizontal-alignment: center;
+            vertical-alignment: center;
+        }
+    }
+    TouchArea {
+        accessible-role: switch;
+        accessible-label: "Today's formula";
+        accessible-checkable: true;
+        accessible-checked: State.firsts-now;
+        accessible-action-default => {
+            State.firsts-now = !State.firsts-now;
+            State.firsts-toggled(State.firsts-now);
+        }
+        mouse-cursor: pointer;
+        clicked => {
+            State.firsts-now = !State.firsts-now;
+            State.firsts-toggled(State.firsts-now);
+        }
+    }
+}
+
+component MarkKey inherits HorizontalLayout {
+    in property <bool> hollow;
+    in property <string> text;
+    spacing: 6px;
+    VerticalLayout {
+        alignment: center;
+        Rectangle {
+            width: 12px;
+            height: 12px;
+            border-radius: 6px;
+            background: root.hollow ? transparent : #6e6978;
+            border-width: root.hollow ? 2px : 0px;
+            border-color: #ff6b81;
+        }
+    }
+    Text {
+        text: root.text;
+        color: T.k;
+        font-size: 12px;
+        vertical-alignment: center;
+    }
+}
+
+component FirstsToggleRow inherits HorizontalLayout {
+    spacing: 16px;
+    FirstsToggle { }
+    Rectangle { horizontal-stretch: 1; }
+    if State.firsts-have-deleted: MarkKey {
+        hollow: true;
+        text: "deleted by osu!";
+    }
+    if State.firsts-have-overweighted: MarkKey {
+        hollow: false;
+        text: "overweighted map";
+    }
+}
+
+component FirstsList inherits VerticalLayout {
+    spacing: 0px;
+    for f in State.firsts: HorizontalLayout {
+        height: 56px;
+        spacing: 12px;
+        VerticalLayout {
+            alignment: center;
+            Medal {
+                pp: f.pp;
+                lost: f.deleted;
+                overweighted: f.overweighted;
+            }
+        }
+        VerticalLayout {
+            alignment: center;
+            Rectangle {
+                width: 42px;
+                height: 42px;
+                border-radius: 6px;
+                clip: true;
+                background: #2c2932;
+                if f.has-cover: Image {
+                    width: 42px;
+                    height: 42px;
+                    source: f.cover;
+                    image-fit: cover;
+                }
+            }
+        }
+        VerticalLayout {
+            alignment: center;
+            spacing: 2px;
+            horizontal-stretch: 1;
+            min-width: 0px;
+            Rectangle {
+                height: 18px;
+                Text {
+                    width: parent.width;
+                    text: f.map;
+                    color: link.has-hover && f.beatmap-id > 0 ? #a28aea : #ffffff;
+                    font-size: 14px;
+                    overflow: elide;
+                }
+                link := TouchArea {
+                    accessible-role: button;
+                    accessible-label: "Open " + f.map + " on osu!";
+                    accessible-action-default => {
+                        if (f.beatmap-id > 0) {
+                            State.open-map(f.beatmap-id);
+                        }
+                    }
+                    mouse-cursor: f.beatmap-id > 0 ? MouseCursor.pointer : MouseCursor.default;
+                    clicked => {
+                        if (f.beatmap-id > 0) {
+                            State.open-map(f.beatmap-id);
+                        }
+                    }
+                }
+            }
+            HorizontalLayout {
+                spacing: 6px;
+                alignment: start;
+                Text {
+                    text: f.date + (f.gap != "" ? "  \u{b7}  " + f.gap : "") + "  \u{b7}  " + f.values;
+                    color: T.k;
+                    font-size: 12px;
+                    overflow: elide;
+                }
+                if f.deleted: Text {
+                    text: "\u{b7}  deleted by osu!";
+                    color: #ff6b81;
+                    font-size: 12px;
+                }
+                if f.overweighted: Text {
+                    text: "\u{b7}  overweighted map";
+                    color: #b9b4c6;
+                    font-size: 12px;
+                }
+            }
+        }
+    }
+}
+
+component TotalsList inherits VerticalLayout {
+    spacing: 0px;
+    for t in State.totals: HorizontalLayout {
+        height: 26px;
+        spacing: 14px;
+        Text {
+            width: 40px;
+            text: t.label;
+            color: #ffffff;
+            font-size: 14px;
+            font-weight: 600;
+            vertical-alignment: center;
+        }
+        Text {
+            width: 104px;
+            text: t.date;
+            color: T.lbl;
+            font-size: 13px;
+            vertical-alignment: center;
+        }
+        Text {
+            text: t.gap;
+            color: T.k;
+            font-size: 12px;
+            vertical-alignment: center;
+        }
+    }
+}
+
+component HistoryChart inherits Rectangle {
+    property <length> pad: 14px;
+    property <length> stub-w: State.chart-stub != "" ? 30px : 0px;
+    property <length> axis: 46px;
+    property <length> left: root.pad + root.stub-w;
+    property <length> plot-width: root.width - root.left - root.axis;
+    property <length> top: 22px;
+    property <length> plot-height: root.plot-width * 0.35;
+    property <length> lost-top: root.top + root.plot-height + 12px;
+    property <length> lost-height: State.chart-has-lost ? root.plot-width * 0.09 : 0px;
+    property <length> bottom: State.chart-has-lost ? root.lost-top + root.lost-height : root.top + root.plot-height;
+    property <length> hx: root.left + State.chart-hover-x * root.plot-width;
+    property <float> reveal: 0;
+    animate reveal {
+        duration: 600ms;
+        easing: ease-out;
+    }
+    init => {
+        root.reveal = 1;
+    }
+    height: root.bottom + 26px;
+    for t in State.chart-y-ticks: Rectangle {
+        x: root.left;
+        y: root.top + t.at * root.plot-height;
+        width: root.plot-width;
+        height: 1px;
+        background: t.at > 0.999 ? #ffffff1f : #ffffff0d;
+    }
+    for t in State.chart-y-ticks: Text {
+        x: root.left + root.plot-width + 8px;
+        y: root.top + t.at * root.plot-height - 7px;
+        text: t.text;
+        color: T.meta;
+        font-size: 11px;
+    }
+    for m in State.chart-reworks: Rectangle {
+        x: root.left + m.x * root.plot-width;
+        y: root.top - 4px;
+        width: 1px;
+        height: root.bottom - root.top + 4px;
+        background: #e7e2f314;
+    }
+    for m in State.chart-reworks: Path {
+        x: root.left + m.x * root.plot-width - 4px;
+        y: 7px;
+        width: 8px;
+        height: 7px;
+        viewbox-width: 8;
+        viewbox-height: 7;
+        commands: m.up ? "M 0 7 L 4 0 L 8 7 Z" : "M 0 0 L 8 0 L 4 7 Z";
+        fill: m.up ? #b3ff66 : #9f9aac;
+        stroke-width: 0px;
+    }
+    for m in State.chart-reworks: Text {
+        visible: m.text != "";
+        x: root.left + m.x * root.plot-width + (m.left ? -7px - self.width : 7px);
+        y: 3px;
+        text: m.text;
+        color: T.lbl;
+        font-size: 11px;
+        font-weight: 600;
+    }
+    Rectangle {
+        x: root.left;
+        y: root.top;
+        width: root.plot-width * root.reveal;
+        height: root.plot-height;
+        clip: true;
+        Path {
+            x: 0px;
+            y: 0px;
+            width: root.plot-width;
+            height: root.plot-height;
+            viewbox-width: 1000;
+            viewbox-height: 350;
+            commands: State.chart-area;
+            fill: #967edd24;
+            stroke-width: 0px;
+        }
+        Path {
+            x: 0px;
+            y: 0px;
+            width: root.plot-width;
+            height: root.plot-height;
+            viewbox-width: 1000;
+            viewbox-height: 350;
+            commands: State.chart-kept;
+            stroke: #a28aea;
+            stroke-width: 2.5px;
+            stroke-line-join: round;
+            stroke-line-cap: round;
+            fill: transparent;
+        }
+    }
+    if State.chart-all != "": Rectangle {
+        x: root.left;
+        y: root.top;
+        width: root.plot-width * root.reveal;
+        height: root.plot-height;
+        clip: true;
+        Path {
+            x: 0px;
+            y: 0px;
+            width: root.plot-width;
+            height: root.plot-height;
+            viewbox-width: 1000;
+            viewbox-height: 350;
+            commands: State.chart-all;
+            stroke: #ff6b81bb;
+            stroke-width: 1.5px;
+            stroke-line-join: round;
+            fill: transparent;
+        }
+    }
+    if State.chart-has-lost: Rectangle {
+        x: root.left;
+        y: root.lost-top + root.lost-height;
+        width: root.plot-width;
+        height: 1px;
+        background: #ffffff1f;
+    }
+    if State.chart-has-lost: Rectangle {
+        x: root.left;
+        y: root.lost-top;
+        width: root.plot-width * root.reveal;
+        height: root.lost-height;
+        clip: true;
+        Path {
+            x: 0px;
+            y: 0px;
+            width: root.plot-width;
+            height: root.lost-height;
+            viewbox-width: 1000;
+            viewbox-height: 90;
+            commands: State.chart-lost-area;
+            fill: #ff6b812e;
+            stroke-width: 0px;
+        }
+        Path {
+            x: 0px;
+            y: 0px;
+            width: root.plot-width;
+            height: root.lost-height;
+            viewbox-width: 1000;
+            viewbox-height: 90;
+            commands: State.chart-lost-line;
+            stroke: #ff6b81;
+            stroke-width: 2px;
+            stroke-line-join: round;
+            fill: transparent;
+        }
+    }
+    if State.chart-has-lost && State.chart-cutoff > 0: Rectangle {
+        x: root.left + State.chart-cutoff * root.plot-width;
+        y: root.lost-top;
+        width: 1px;
+        height: root.lost-height;
+        background: #ff6b8166;
+    }
+    if State.chart-has-lost && State.chart-cutoff > 0 && root.plot-width >= 900px: Text {
+        x: root.left + State.chart-cutoff * root.plot-width + 5px;
+        y: root.lost-top;
+        text: "no more deletions";
+        color: T.meta;
+        font-size: 11px;
+    }
+    if State.chart-has-lost: Text {
+        x: root.left + 4px;
+        y: root.lost-top + 2px;
+        text: "lost";
+        color: T.meta;
+        font-size: 11px;
+    }
+    if State.chart-has-lost: Text {
+        x: root.left + root.plot-width + 8px;
+        y: root.lost-top + State.chart-lost-now-y * root.lost-height - 7px;
+        text: State.chart-lost-now;
+        color: T.lbl;
+        font-size: 11px;
+        font-weight: 600;
+    }
+    for t in State.chart-x-ticks: Text {
+        x: root.left + t.at * root.plot-width - 32px;
+        y: root.bottom + 7px;
+        width: 64px;
+        text: t.text;
+        color: T.meta;
+        font-size: 11px;
+        horizontal-alignment: center;
+    }
+    if State.chart-stub != "": Text {
+        x: 0px;
+        y: root.bottom + 7px;
+        width: root.pad + root.stub-w - 4px;
+        text: State.chart-stub;
+        color: T.meta;
+        font-size: 11px;
+        horizontal-alignment: center;
+    }
+    if State.chart-stub != "": Rectangle {
+        x: root.pad;
+        y: root.top + root.plot-height;
+        width: root.stub-w - 12px;
+        height: 1px;
+        background: #ffffff1f;
+    }
+    if State.chart-stub != "": Text {
+        x: root.left - 13px;
+        y: root.top + root.plot-height - 9px;
+        text: "//";
+        color: T.meta;
+        font-size: 12px;
+    }
+    TouchArea {
+        x: root.left;
+        y: root.top;
+        width: root.plot-width;
+        height: root.bottom - root.top;
+        changed mouse-x => {
+            if (self.has-hover) {
+                State.chart-hover(clamp(self.mouse-x / root.plot-width, 0, 1));
+            }
+        }
+        changed has-hover => {
+            if (!self.has-hover) {
+                State.chart-hover-x = -1;
+            }
+        }
+    }
+    for md in State.chart-medals: Rectangle {
+        x: root.left + md.x * root.plot-width - self.width / 2;
+        y: root.top + md.y * root.plot-height - self.height / 2;
+        width: 28px;
+        height: self.width;
+        border-radius: self.width / 2;
+        background: T.bg;
+        visible: root.reveal >= md.x;
+        if md.stack > 0: Rectangle {
+            x: 7px;
+            y: -5px;
+            width: parent.width - 4px;
+            height: parent.height - 4px;
+            border-radius: self.width / 2;
+            border-width: 1.5px;
+            border-color: #a28aea99;
+        }
+        if md.stack > 1: Rectangle {
+            x: 12px;
+            y: -9px;
+            width: parent.width - 4px;
+            height: parent.height - 4px;
+            border-radius: self.width / 2;
+            border-width: 1.5px;
+            border-color: #a28aea55;
+        }
+        Rectangle {
+            x: 2px;
+            y: 2px;
+            width: parent.width - 4px;
+            height: parent.height - 4px;
+            border-radius: self.width / 2;
+            background: md.kind == 1 ? T.bg : md.kind == 2 ? #6e6978 : #a28aea;
+            border-width: mta.has-hover ? 2.5px : md.kind == 1 ? 2px : 1.5px;
+            border-color: mta.has-hover ? #ffffff : md.kind == 1 ? #ff6b81 : #e7e2f3;
+            Text {
+                text: md.text;
+                color: md.kind == 0 ? #1d1c22 : #e7e2f3;
+                font-size: 9.5px;
+                font-weight: 600;
+            }
+        }
+        mta := TouchArea {
+            accessible-role: button;
+            accessible-label: md.text + " pp: " + md.map;
+            accessible-action-default => {
+                if (md.beatmap-id > 0) {
+                    State.open-map(md.beatmap-id);
+                }
+            }
+            mouse-cursor: md.beatmap-id > 0 ? MouseCursor.pointer : MouseCursor.default;
+            clicked => {
+                if (md.beatmap-id > 0) {
+                    State.open-map(md.beatmap-id);
+                }
+            }
+            changed has-hover => {
+                if (self.has-hover && md.map != "") {
+                    State.medal-card-x = md.x;
+                    State.medal-card-y = md.y;
+                    State.medal-card-map = md.map;
+                    State.medal-card-when = md.when;
+                    State.medal-card-values = md.values;
+                    State.medal-card-cover = md.cover;
+                    State.medal-card-has-cover = md.has-cover;
+                    State.medal-card-show = true;
+                } else if (!self.has-hover) {
+                    State.medal-card-show = false;
+                }
+            }
+        }
+    }
+    if State.medal-card-show: Rectangle {
+        property <length> mx: root.left + State.medal-card-x * root.plot-width;
+        property <length> my: root.top + State.medal-card-y * root.plot-height;
+        x: clamp(self.mx - self.width / 2, 0px, root.width - self.width);
+        y: self.my - self.height - 22px >= 0px ? self.my - self.height - 22px : self.my + 22px;
+        width: 290px;
+        height: 76px;
+        border-radius: 10px;
+        background: #2c2932;
+        border-width: 1px;
+        border-color: #4a4556;
+        HorizontalLayout {
+            padding: 10px;
+            spacing: 10px;
+            if State.medal-card-has-cover: Rectangle {
+                width: 56px;
+                height: 56px;
+                border-radius: 6px;
+                clip: true;
+                Image {
+                    width: 56px;
+                    height: 56px;
+                    source: State.medal-card-cover;
+                    image-fit: cover;
+                }
+            }
+            VerticalLayout {
+                alignment: center;
+                spacing: 2px;
+                Text {
+                    text: State.medal-card-map;
+                    color: #ffffff;
+                    font-size: 13px;
+                    font-weight: 600;
+                    overflow: elide;
+                }
+                Text {
+                    text: State.medal-card-when;
+                    color: T.k;
+                    font-size: 12px;
+                }
+                Text {
+                    text: State.medal-card-values;
+                    color: T.lbl;
+                    font-size: 12px;
+                }
+            }
+        }
+    }
+    if State.chart-hover-x >= 0: Rectangle {
+        x: root.hx;
+        y: root.top;
+        width: 1px;
+        height: root.bottom - root.top;
+        background: #e7e2f340;
+    }
+    if State.chart-hover-x >= 0: Rectangle {
+        x: root.hx - 6px;
+        y: root.top + State.chart-hover-kept * root.plot-height - 6px;
+        width: 12px;
+        height: 12px;
+        border-radius: 6px;
+        background: #a28aea;
+        border-width: 2px;
+        border-color: T.bg;
+    }
+    if State.chart-hover-x >= 0 && State.chart-has-lost: Rectangle {
+        x: root.hx - 5px;
+        y: root.lost-top + State.chart-hover-lost * root.lost-height - 5px;
+        width: 10px;
+        height: 10px;
+        border-radius: 5px;
+        background: #ff6b81;
+        border-width: 2px;
+        border-color: T.bg;
+    }
+}
+
+export component Headline inherits VerticalLayout {
+    in property <string> title;
+    in property <string> note;
+    spacing: 2px;
+    Text {
+        text: root.title;
+        color: #ffffff;
+        font-size: 16px;
+        font-weight: 600;
+        wrap: word-wrap;
+    }
+    if root.note != "": Text {
+        text: root.note;
+        color: T.k;
+        font-size: 12px;
+        wrap: word-wrap;
+    }
+}
+
+export component KpiRow inherits HorizontalLayout {
+    spacing: 10px;
+    for k in State.history-kpis: Rectangle {
+        horizontal-stretch: 1;
+        preferred-width: 100px;
+        min-width: 0px;
+        height: 62px;
+        border-radius: 12px;
+        background: T.card;
+        VerticalLayout {
+            padding-left: 14px;
+            padding-right: 8px;
+            padding-top: 9px;
+            spacing: 1px;
+            Text {
+                text: k.label;
+                color: T.k;
+                font-size: 12px;
+            }
+            HorizontalLayout {
+                spacing: 5px;
+                alignment: start;
+                Text {
+                    text: k.value;
+                    color: k.tone == 1 ? #b3ff66 : k.tone == 2 ? #ff6b81 : k.tone == 3 ? #f0a04b : #ffffff;
+                    font-size: 20px;
+                    font-weight: 600;
+                }
+                VerticalLayout {
+                    alignment: end;
+                    padding-bottom: 3px;
+                    Text {
+                        text: k.note;
+                        color: T.meta;
+                        font-size: 11px;
+                        overflow: elide;
+                    }
+                }
+            }
+        }
+    }
+}
+
+export component ReworkBars inherits VerticalLayout {
+    spacing: 4px;
+    for r in State.rework-bars: HorizontalLayout {
+        height: 22px;
+        spacing: 10px;
+        Text {
+            width: 210px;
+            text: r.label;
+            color: T.lbl;
+            font-size: 12px;
+            overflow: elide;
+            vertical-alignment: center;
+        }
+        Rectangle {
+            horizontal-stretch: 1;
+            property <length> half: self.width / 2;
+            property <length> room: self.half - 44px;
+            Rectangle {
+                x: parent.half;
+                width: 1px;
+                height: parent.height;
+                background: #ffffff26;
+            }
+            Rectangle {
+                x: r.up ? parent.half + 1px : parent.half - r.value * parent.room;
+                y: 5px;
+                width: max(2px, r.value * parent.room);
+                height: 12px;
+                border-radius: 3px;
+                background: r.up ? #b3ff66 : #f0a04b;
+            }
+            Text {
+                x: r.up ? parent.half + r.value * parent.room + 7px : parent.half - r.value * parent.room - 7px - self.width;
+                text: r.text;
+                color: T.lbl;
+                font-size: 12px;
+                font-weight: 600;
+                vertical-alignment: center;
+                height: parent.height;
+            }
+        }
+    }
+}
+
+export component FormulaColumns inherits Rectangle {
+    property <length> chart-height: 120px;
+    height: root.chart-height + 40px;
+    HorizontalLayout {
+        spacing: 4px;
+        for f in State.formula-bars: Rectangle {
+            horizontal-stretch: 1;
+            preferred-width: 40px;
+            min-width: 0px;
+            Rectangle {
+                x: (parent.width - self.width) / 2;
+                width: min(parent.width - 6px, 30px);
+                y: 18px + (1 - f.value) * (root.chart-height - 18px);
+                height: f.value * (root.chart-height - 18px);
+                border-radius: 4px;
+                background: f.tone == 1 ? #a28aea : f.tone == 2 ? #b3ff66 : f.tone == 3 ? #f0a04b : #4a4556;
+            }
+            Text {
+                visible: f.text != "";
+                y: 18px + (1 - f.value) * (root.chart-height - 18px) - 17px;
+                width: parent.width + 20px;
+                x: -10px;
+                horizontal-alignment: center;
+                text: f.text;
+                color: T.lbl;
+                font-size: 11px;
+                font-weight: 600;
+            }
+            Text {
+                y: root.chart-height + 6px;
+                width: parent.width + 10px;
+                x: -5px;
+                horizontal-alignment: center;
+                text: f.label;
+                color: f.tone == 1 ? T.lbl : T.meta;
+                font-size: 10px;
+            }
+        }
+    }
+}
+
+export component HistoryPanel inherits Rectangle {
+    in property <bool> show-back: false;
+    property <bool> hovering: State.chart-hover-x >= 0;
+    property <string> lost-text: root.hovering ? State.history-hover-lost : State.history-lost;
+    background: T.bg;
+    init => {
+        State.chart-hover-x = -1;
+        State.medal-card-show = false;
+    }
+    VerticalLayout {
+        padding-left: 26px;
+        padding-right: 26px;
+        padding-top: 24px;
+        spacing: 0px;
+        HorizontalLayout {
+            spacing: 6px;
+            if root.show-back: BackButton {
+                clicked => {
+                    State.back();
+                }
+            }
+            if State.has-results: ScanSelector { }
+            Rectangle { horizontal-stretch: 1; }
+        }
+        Rectangle { height: 22px; }
+        if !State.history-ready: Text {
+            vertical-stretch: 1;
+            text: State.history-busy ? "Counting your pp history…" : (State.has-results ? "Scan again to see your history" : "No analysis results found. Please run a scan first.");
+            color: T.k;
+            font-size: 16px;
+            font-italic: true;
+            horizontal-alignment: center;
+            vertical-alignment: center;
+            wrap: word-wrap;
+        }
+        if State.history-ready: flick := Flickable {
+            vertical-stretch: 1;
+            content-height: body.preferred-height + 18px;
+            body := VerticalLayout {
+                width: flick.width;
+                spacing: 0px;
+                HorizontalLayout {
+                    spacing: 16px;
+                    Text {
+                        text: "History";
+                        color: #ffffff;
+                        font-size: 20px;
+                        font-weight: 600;
+                        vertical-alignment: center;
+                    }
+                    Rectangle { horizontal-stretch: 1; }
+                    HorizontalLayout {
+                        horizontal-stretch: 0;
+                        spacing: 7px;
+                        Text {
+                            text: root.hovering ? State.history-hover-pp : State.history-pp;
+                            color: T.lbl;
+                            font-size: 13px;
+                            font-weight: 600;
+                            vertical-alignment: center;
+                        }
+                        if root.lost-text != "": Text {
+                            text: "\u{b7}";
+                            color: T.meta;
+                            font-size: 13px;
+                            vertical-alignment: center;
+                        }
+                        if root.lost-text != "": VerticalLayout {
+                            alignment: center;
+                            Rectangle {
+                                width: 7px;
+                                height: 7px;
+                                border-radius: 3.5px;
+                                background: #ff6b81;
+                            }
+                        }
+                        if root.lost-text != "": Text {
+                            text: root.lost-text;
+                            color: T.lbl;
+                            font-size: 13px;
+                            vertical-alignment: center;
+                        }
+                        if root.hovering && State.history-hover-all != "": Text {
+                            text: "\u{b7}  " + State.history-hover-all;
+                            color: T.k;
+                            font-size: 13px;
+                            vertical-alignment: center;
+                        }
+                    }
+                }
+                Rectangle { height: 8px; }
+                KpiRow { }
+                Rectangle { height: 16px; }
+                FirstsToggleRow { }
+                Rectangle { height: 4px; }
+                HistoryChart { }
+                if State.chart-dense: Text {
+                    text: "Only round milestones are on the chart; every first is in the list below";
+                    color: T.meta;
+                    font-size: 11px;
+                }
+                if State.firsts.length > 0: VerticalLayout {
+                    spacing: 0px;
+                    Rectangle { height: 18px; }
+                    Headline {
+                        title: State.firsts-now ? "Your first 100, 200\u{2026} pp plays by today's formula" : "Your first 100, 200\u{2026} pp plays, as osu! rated them then";
+                    }
+                    Rectangle { height: 4px; }
+                    FirstsList { }
+                }
+                if State.totals.length > 0: VerticalLayout {
+                    spacing: 0px;
+                    Rectangle { height: 18px; }
+                    Headline {
+                        title: State.firsts-now ? "Total pp milestones by today's formula" : "Total pp milestones, as your profile showed them";
+                    }
+                    Rectangle { height: 6px; }
+                    TotalsList { }
+                }
+                if State.rework-bars.length > 0: VerticalLayout {
+                    spacing: 0px;
+                    Rectangle { height: 18px; }
+                    Headline {
+                        title: State.rework-title;
+                        note: State.rework-note;
+                    }
+                    Rectangle { height: 8px; }
+                    ReworkBars { }
+                }
+                Rectangle { height: 18px; }
+                Headline {
+                    title: State.formula-title;
+                    note: State.formula-note;
+                }
+                Rectangle { height: 8px; }
+                FormulaColumns { }
+            }
+        }
+    }
+    if State.scans-open: ScansMenu {
+        width: root.width;
+        height: root.height;
+        show-back: root.show-back;
+    }
+}

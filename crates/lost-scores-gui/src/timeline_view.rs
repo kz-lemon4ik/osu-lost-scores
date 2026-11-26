@@ -1,0 +1,1065 @@
+use jiff::Timestamp;
+use jiff::tz::TimeZone;
+use lost_scores_app::rows::thousands;
+use lost_scores_app::timeline::{SavedFirst, SavedSystem, SavedTimeline};
+use lost_scores_core::lost::SCORE_V1_END;
+use lost_scores_core::timeline::TotalMark;
+
+use crate::table::{month_year, when_short};
+
+pub const VIEW_WIDTH: f64 = 1000.0;
+pub const CHART_HEIGHT: f64 = 350.0;
+pub const LOST_HEIGHT: f64 = 90.0;
+const PLOT_PX: f64 = 680.0;
+const YEAR: f64 = 365.25 * 86_400.0;
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct Tick {
+    pub at: f32,
+    pub text: String,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct Mark {
+    pub x: f32,
+    pub up: bool,
+    pub text: String,
+    pub left: bool,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct Medal {
+    pub x: f32,
+    pub y: f32,
+    pub text: String,
+    pub kind: i32,
+    pub stack: i32,
+    pub first: usize,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct HoverPoint {
+    pub x: f32,
+    pub kept_y: f32,
+    pub lost_y: f32,
+    pub head: String,
+    pub lost: String,
+    pub all: String,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct Kpi {
+    pub label: String,
+    pub value: String,
+    pub note: String,
+    pub tone: i32,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct Bar {
+    pub label: String,
+    pub value: f32,
+    pub up: bool,
+    pub text: String,
+    pub tone: i32,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct FirstRow {
+    pub pp: String,
+    pub map: String,
+    pub date: String,
+    pub values: String,
+    pub gap: String,
+    pub deleted: bool,
+    pub overweighted: bool,
+    pub beatmap_id: u32,
+    pub beatmapset_id: u32,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct TotalRow {
+    pub label: String,
+    pub date: String,
+    pub gap: String,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct ChartView {
+    pub kept: String,
+    pub area: String,
+    pub all: String,
+    pub lost_line: String,
+    pub lost_area: String,
+    pub has_lost: bool,
+    pub lost_now: String,
+    pub lost_now_y: f32,
+    pub y_ticks: Vec<Tick>,
+    pub x_ticks: Vec<Tick>,
+    pub reworks: Vec<Mark>,
+    pub cutoff: f32,
+    pub stub: String,
+    pub medals_then: Vec<Medal>,
+    pub medals_now: Vec<Medal>,
+    pub dense: bool,
+    pub hover: Vec<HoverPoint>,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct TimelineView {
+    pub chart: ChartView,
+    pub spark: String,
+    pub since: String,
+    pub summary_pp: String,
+    pub summary_lost: String,
+    pub kpis: Vec<Kpi>,
+    pub rework_title: String,
+    pub rework_note: String,
+    pub rework_bars: Vec<Bar>,
+    pub formula_title: String,
+    pub formula_note: String,
+    pub formula_bars: Vec<Bar>,
+    pub firsts_then: Vec<FirstRow>,
+    pub firsts_now: Vec<FirstRow>,
+    pub totals_then: Vec<TotalRow>,
+    pub totals_now: Vec<TotalRow>,
+}
+
+pub fn signed(value: f64) -> String {
+    let rounded = value.round();
+    if rounded > 0.0 {
+        format!("+{}", thousands(rounded))
+    } else if rounded < 0.0 {
+        format!("\u{2212}{}", thousands(-rounded))
+    } else {
+        "0".to_owned()
+    }
+}
+
+pub fn gap_text(previous: Option<i64>, at: i64) -> String {
+    let Some(previous) = previous else {
+        return String::new();
+    };
+    let days = (at - previous) as f64 / 86_400.0;
+    if days < 1.0 {
+        return "same day".to_owned();
+    }
+    if days < 45.0 {
+        return format!("+{days:.0} d");
+    }
+    let months = (days / 30.44).round() as i64;
+    match (months / 12, months % 12) {
+        (0, months) => format!("+{months} mo"),
+        (years, 0) => format!("+{years} y"),
+        (years, months) => format!("+{years} y {months} mo"),
+    }
+}
+
+pub fn y_axis(peak: f64, first: f64) -> (f64, f64, Vec<Tick>) {
+    let mut floor = if first > 0.35 * peak {
+        first * 0.92
+    } else {
+        0.0
+    };
+    let steps = [1.0, 2.0, 2.5, 5.0];
+    let step = (1..6)
+        .flat_map(|power| steps.iter().map(move |m| m * 10f64.powi(power)))
+        .find(|step| (peak - (floor / step).floor() * step) / step <= 3.0)
+        .unwrap_or(100_000.0);
+    floor = (floor / step).floor() * step;
+    let count = ((peak - floor) / step).ceil().max(1.0) as usize;
+    let top = floor + count as f64 * step;
+    let compact = top >= 10_000.0;
+    let label = |value: f64| {
+        if value == 0.0 {
+            "0".to_owned()
+        } else if compact {
+            let thousands_of = value / 1000.0;
+            if thousands_of.fract() == 0.0 {
+                format!("{thousands_of:.0}K")
+            } else {
+                format!("{thousands_of}K")
+            }
+        } else {
+            thousands(value)
+        }
+    };
+    let ticks = (0..=count)
+        .map(|index| Tick {
+            at: (1.0 - index as f64 / count as f64) as f32,
+            text: label(floor + index as f64 * step),
+        })
+        .collect();
+    (floor, top, ticks)
+}
+
+fn year_start(year: i64) -> i64 {
+    civil_to_unix(year, 1, 1)
+}
+
+fn civil_to_unix(year: i64, month: i64, day: i64) -> i64 {
+    let year = if month <= 2 { year - 1 } else { year };
+    let era = year.div_euclid(400);
+    let year_of_era = year - era * 400;
+    let shifted = if month > 2 { month - 3 } else { month + 9 };
+    let day_of_year = (153 * shifted + 2) / 5 + day - 1;
+    let day_of_era = year_of_era * 365 + year_of_era / 4 - year_of_era / 100 + day_of_year;
+    (era * 146_097 + day_of_era - 719_468) * 86_400
+}
+
+fn year_of(unix: i64) -> i64 {
+    Timestamp::from_second(unix).map_or(1970, |time| i64::from(time.to_zoned(TimeZone::UTC).year()))
+}
+
+pub fn x_ticks(from: i64, to: i64) -> Vec<Tick> {
+    let span = (to - from) as f64;
+    let at = |unix: i64| ((unix - from) as f64 / span) as f32;
+    let mut raw = Vec::new();
+    if span / YEAR >= 3.0 {
+        let every = if span / YEAR >= 13.0 { 2 } else { 1 };
+        let mut year = year_of(from) + 1;
+        while year_start(year) < to {
+            if year % every == 0 {
+                raw.push((at(year_start(year)), year.to_string()));
+            }
+            year += 1;
+        }
+    } else {
+        let mut year = year_of(from);
+        let mut month = 1;
+        while civil_to_unix(year, month, 1) <= from {
+            month += 1;
+            if month == 13 {
+                year += 1;
+                month = 1;
+            }
+        }
+        let mut shown_year = None;
+        while civil_to_unix(year, month, 1) < to {
+            if matches!(month, 1 | 4 | 7 | 10) {
+                let name = month_year(civil_to_unix(year, month, 1), &TimeZone::UTC);
+                let mut parts = name.split(' ');
+                let short = parts.next().unwrap_or_default().to_owned();
+                let text = if shown_year == Some(year) {
+                    short
+                } else {
+                    name
+                };
+                shown_year = Some(year);
+                raw.push((at(civil_to_unix(year, month, 1)), text));
+            }
+            month += 1;
+            if month == 13 {
+                year += 1;
+                month = 1;
+            }
+        }
+    }
+    let mut ticks: Vec<Tick> = Vec::new();
+    for (position, text) in raw {
+        if !(0.02..=0.98).contains(&position) {
+            continue;
+        }
+        if ticks
+            .last()
+            .is_some_and(|last| f64::from(position - last.at) * PLOT_PX < 56.0)
+        {
+            continue;
+        }
+        ticks.push(Tick { at: position, text });
+    }
+    ticks
+}
+
+fn path(points: &[(f64, f64)]) -> String {
+    points
+        .iter()
+        .enumerate()
+        .map(|(index, (x, y))| format!("{} {x:.1} {y:.1}", if index == 0 { "M" } else { "L" }))
+        .collect::<Vec<_>>()
+        .join(" ")
+}
+
+fn closed(points: &[(f64, f64)], bottom: f64) -> String {
+    match (points.first(), points.last()) {
+        (Some(first), Some(last)) => format!(
+            "{} L {:.1} {bottom:.1} L {:.1} {bottom:.1} Z",
+            path(points),
+            last.0,
+            first.0
+        ),
+        _ => String::new(),
+    }
+}
+
+fn approximate_at(systems: &[SavedSystem], at: i64) -> bool {
+    let index = systems
+        .iter()
+        .rposition(|system| at >= system.start)
+        .unwrap_or(0);
+    systems.get(index).is_some_and(|system| system.approximate)
+}
+
+fn about(approximate: bool) -> &'static str {
+    if approximate { "\u{2248}" } else { "" }
+}
+
+pub fn first_rows(
+    firsts: &[SavedFirst],
+    systems: &[SavedSystem],
+    zone: &TimeZone,
+) -> Vec<FirstRow> {
+    let mut previous = None;
+    firsts
+        .iter()
+        .map(|first| {
+            let row = FirstRow {
+                pp: first.milestone.to_string(),
+                map: format!("{} [{}]", first.title, first.version),
+                date: when_short(first.time, zone),
+                values: format!(
+                    "{}{} then \u{b7} {} now",
+                    about(approximate_at(systems, first.time)),
+                    thousands(first.then),
+                    thousands(first.now)
+                ),
+                gap: gap_text(previous, first.time),
+                deleted: first.deleted,
+                overweighted: first.overweighted,
+                beatmap_id: first.beatmap_id,
+                beatmapset_id: first.beatmapset_id,
+            };
+            previous = Some(first.time);
+            row
+        })
+        .collect()
+}
+
+pub fn total_rows(
+    marks: &[TotalMark],
+    approximate: &dyn Fn(i64) -> bool,
+    zone: &TimeZone,
+) -> Vec<TotalRow> {
+    let mut previous = None;
+    marks
+        .iter()
+        .map(|mark| {
+            let row = TotalRow {
+                label: format!("{}K", mark.milestone / 1000),
+                date: format!(
+                    "{}{}",
+                    about(approximate(mark.time)),
+                    when_short(mark.time, zone)
+                ),
+                gap: gap_text(previous, mark.time),
+            };
+            previous = Some(mark.time);
+            row
+        })
+        .collect()
+}
+
+pub fn medals(firsts: &[SavedFirst], place: &dyn Fn(i64) -> (f32, f32)) -> (Vec<Medal>, bool) {
+    let mut by_day: Vec<(i64, Vec<usize>)> = Vec::new();
+    for (index, first) in firsts.iter().enumerate() {
+        let day = first.time.div_euclid(86_400);
+        match by_day
+            .iter_mut()
+            .find(|(time, _)| time.div_euclid(86_400) == day)
+        {
+            Some((_, members)) => members.push(index),
+            None => by_day.push((first.time, vec![index])),
+        }
+    }
+    let dense = by_day.len() > 10;
+    let highest = firsts
+        .iter()
+        .map(|first| first.milestone)
+        .max()
+        .unwrap_or(0);
+    let mut out = Vec::new();
+    for (time, members) in by_day {
+        let Some(&top) = members.iter().max_by_key(|index| firsts[**index].milestone) else {
+            continue;
+        };
+        let first = &firsts[top];
+        if dense && !first.milestone.is_multiple_of(500) && first.milestone != highest {
+            continue;
+        }
+        let (x, y) = place(time);
+        out.push(Medal {
+            x,
+            y,
+            text: first.milestone.to_string(),
+            kind: if first.overweighted {
+                2
+            } else if first.deleted {
+                1
+            } else {
+                0
+            },
+            stack: (members.len() as i32 - 1).min(2),
+            first: top,
+        });
+    }
+    out.sort_by(|a, b| a.x.total_cmp(&b.x));
+    (out, dense)
+}
+
+pub fn view(timeline: &SavedTimeline, zone: &TimeZone) -> Option<TimelineView> {
+    let first_replay = timeline.first_play;
+    let first = timeline.points.first()?;
+    let last = timeline.points.last()?;
+    let from = first.time;
+    let to = timeline.made_at.max(last.time + 1);
+    let peak_all = timeline
+        .points
+        .iter()
+        .map(|point| point.all.max(point.kept))
+        .fold(0.0, f64::max);
+    let (floor, top, y_ticks) = y_axis(peak_all * 1.03, first.kept);
+    let fx = |unix: i64| (unix - from) as f64 / (to - from) as f64 * VIEW_WIDTH;
+    let fy = |value: f64| CHART_HEIGHT - (value - floor) / (top - floor) * CHART_HEIGHT;
+    let kept: Vec<(f64, f64)> = timeline
+        .points
+        .iter()
+        .map(|point| (fx(point.time), fy(point.kept)))
+        .collect();
+    let all: Vec<(f64, f64)> = timeline
+        .points
+        .iter()
+        .map(|point| (fx(point.time), fy(point.all)))
+        .collect();
+    let lost: Vec<(i64, f64)> = timeline
+        .points
+        .iter()
+        .map(|point| (point.time, (point.all - point.kept).max(0.0)))
+        .collect();
+    let lost_peak = lost.iter().map(|(_, value)| *value).fold(0.0, f64::max);
+    let has_lost = lost_peak > 0.5;
+    let lost_top = (lost_peak * 1.1).max(1.0);
+    let fl = |value: f64| LOST_HEIGHT - value / lost_top * (LOST_HEIGHT - 6.0);
+    let lost_points: Vec<(f64, f64)> = lost
+        .iter()
+        .map(|(time, value)| (fx(*time), fl(*value)))
+        .collect();
+    let lost_now = lost.last().map_or(0.0, |(_, value)| *value);
+    let kept_at = |unix: i64| {
+        timeline
+            .points
+            .iter()
+            .take_while(|point| point.time <= unix)
+            .last()
+            .unwrap_or(first)
+            .kept
+    };
+    let place = |unix: i64| {
+        let at = unix.max(from);
+        (
+            (fx(at) / VIEW_WIDTH) as f32,
+            (fy(kept_at(at)) / CHART_HEIGHT) as f32,
+        )
+    };
+    let (medals_then, dense_then) = medals(&timeline.firsts_then, &place);
+    let (medals_now, dense_now) = medals(&timeline.firsts_now, &place);
+    let changes: Vec<(f64, f64, bool, String, i64, bool)> = timeline
+        .reworks
+        .iter()
+        .filter(|change| (change.after - change.before).abs() >= 0.5)
+        .map(|change| {
+            let name = timeline
+                .systems
+                .get(change.system)
+                .map_or_else(String::new, |system| system.name.clone());
+            let approximate = change
+                .system
+                .checked_sub(1)
+                .and_then(|before| timeline.systems.get(before))
+                .is_some_and(|system| system.approximate);
+            (
+                fx(change.time) / VIEW_WIDTH,
+                change.after - change.before,
+                change.after > change.before,
+                name,
+                change.time,
+                approximate,
+            )
+        })
+        .collect();
+    let mut merged: Vec<(f64, f64, bool)> = Vec::new();
+    for (x, delta, up, _, _, _) in &changes {
+        match merged.last_mut() {
+            Some(last) if (x - last.0) * PLOT_PX < 8.0 => {
+                if delta.abs() > last.1.abs() {
+                    *last = (*x, *delta, *up);
+                }
+            }
+            _ => merged.push((*x, *delta, *up)),
+        }
+    }
+    let biggest = merged
+        .iter()
+        .enumerate()
+        .max_by(|a, b| a.1.1.abs().total_cmp(&b.1.1.abs()))
+        .map(|(index, _)| index);
+    let reworks = merged
+        .iter()
+        .enumerate()
+        .map(|(index, (x, delta, up))| {
+            let mut mark = Mark {
+                x: *x as f32,
+                up: *up,
+                text: String::new(),
+                left: false,
+            };
+            if Some(index) == biggest {
+                let label = signed(*delta);
+                let need = (label.chars().count() as f64 * 6.5 + 12.0) / PLOT_PX;
+                let right_free =
+                    merged.get(index + 1).is_none_or(|next| next.0 - x > need) && x + need < 1.0;
+                let left_free = (index == 0 || x - merged[index - 1].0 > need) && x - need > 0.0;
+                if right_free {
+                    mark.text = label;
+                } else if left_free {
+                    mark.text = label;
+                    mark.left = true;
+                }
+            }
+            mark
+        })
+        .collect();
+    let names: Vec<(i64, &str)> = timeline
+        .systems
+        .iter()
+        .map(|system| (system.start, system.name.as_str()))
+        .collect();
+    let hover = timeline
+        .points
+        .iter()
+        .zip(&lost)
+        .map(|(point, (_, lost_value))| {
+            let mut head = when_short(point.time, &TimeZone::UTC);
+            if let Some((_, name)) = names.iter().find(|(start, _)| *start == point.time) {
+                head = format!("{head} \u{b7} {name}");
+            }
+            let mark = about(approximate_at(&timeline.systems, point.time));
+            HoverPoint {
+                x: (fx(point.time) / VIEW_WIDTH) as f32,
+                kept_y: (fy(point.kept) / CHART_HEIGHT) as f32,
+                lost_y: (fl(*lost_value) / LOST_HEIGHT) as f32,
+                head: format!("{head} \u{b7} {mark}{} pp", thousands(point.kept)),
+                lost: if has_lost {
+                    format!("{mark}{} lost", thousands(*lost_value))
+                } else {
+                    String::new()
+                },
+                all: if has_lost {
+                    format!("without deletions {mark}{}", thousands(point.all))
+                } else {
+                    String::new()
+                },
+            }
+        })
+        .collect();
+    let stub = match first_replay {
+        Some(replay) if replay < from && year_of(replay) < year_of(from) => {
+            year_of(replay).to_string()
+        }
+        _ => String::new(),
+    };
+    let peak = timeline
+        .points
+        .iter()
+        .map(|point| point.kept)
+        .fold(0.0, f64::max);
+    let peak_at = timeline
+        .points
+        .iter()
+        .find(|point| point.kept >= peak - 0.5)
+        .map_or(last.time, |point| point.time);
+    let net: f64 = changes.iter().map(|change| change.1).sum();
+    let net_mark = about(changes.iter().any(|change| change.5));
+    let mut kpis = vec![
+        Kpi {
+            label: "Now".to_owned(),
+            value: thousands(last.kept),
+            note: "pp".to_owned(),
+            tone: 0,
+        },
+        Kpi {
+            label: "Peak".to_owned(),
+            value: format!(
+                "{}{}",
+                about(approximate_at(&timeline.systems, peak_at)),
+                thousands(peak)
+            ),
+            note: month_year(peak_at, &TimeZone::UTC),
+            tone: 0,
+        },
+        Kpi {
+            label: "Reworks".to_owned(),
+            value: format!("{net_mark}{}", signed(net)),
+            note: "pp".to_owned(),
+            tone: if net > 0.0 { 1 } else { 3 },
+        },
+    ];
+    if has_lost {
+        kpis.push(Kpi {
+            label: "Lost".to_owned(),
+            value: thousands(lost_now),
+            note: "pp".to_owned(),
+            tone: 2,
+        });
+    }
+    let largest = changes
+        .iter()
+        .map(|change| change.1.abs())
+        .fold(0.0, f64::max)
+        .max(1.0);
+    let rework_bars = changes
+        .iter()
+        .map(|(_, delta, up, name, time, approximate)| Bar {
+            label: format!("{} \u{b7} {name}", month_year(*time, &TimeZone::UTC)),
+            value: (delta.abs() / largest) as f32,
+            up: *up,
+            text: format!("{}{}", about(*approximate), signed(*delta)),
+            tone: if *up { 1 } else { 3 },
+        })
+        .collect();
+    let helped = changes.iter().filter(|change| change.2).count();
+    let worst = changes.iter().min_by(|a, b| a.1.total_cmp(&b.1));
+    let rework_title = if net < 0.0 {
+        format!("Reworks took {net_mark}{} pp from you", thousands(-net))
+    } else {
+        format!("Reworks gave you {net_mark}{} pp", thousands(net))
+    };
+    let mut rework_note = format!("{helped} helped, {} hurt", changes.len() - helped);
+    if let Some(worst) = worst.filter(|worst| worst.1 < 0.0) {
+        rework_note.push_str(&format!(
+            " \u{b7} worst: {} {}{}",
+            worst.3,
+            about(worst.5),
+            signed(worst.1)
+        ));
+    }
+    let (formula_bars, formula_title, formula_note) = formulas(timeline);
+    let spark_top = peak.max(1.0);
+    let spark_points: Vec<(f64, f64)> = timeline
+        .points
+        .iter()
+        .map(|point| {
+            (
+                (point.time - from) as f64 / (last.time - from).max(1) as f64 * 100.0,
+                32.0 - point.kept / spark_top * 30.0,
+            )
+        })
+        .collect();
+    Some(TimelineView {
+        spark: path(&spark_points),
+        since: format!(
+            "since {}",
+            year_of(first_replay.map_or(from, |replay| replay.min(from)))
+        ),
+        chart: ChartView {
+            kept: path(&kept),
+            area: closed(&kept, CHART_HEIGHT),
+            all: if has_lost { path(&all) } else { String::new() },
+            lost_line: if has_lost {
+                path(&lost_points)
+            } else {
+                String::new()
+            },
+            lost_area: if has_lost {
+                closed(&lost_points, LOST_HEIGHT)
+            } else {
+                String::new()
+            },
+            has_lost,
+            lost_now: thousands(lost_now),
+            lost_now_y: (fl(lost_now) / LOST_HEIGHT) as f32,
+            y_ticks,
+            x_ticks: x_ticks(from, to),
+            reworks,
+            cutoff: if (from..to).contains(&SCORE_V1_END) {
+                (fx(SCORE_V1_END) / VIEW_WIDTH) as f32
+            } else {
+                0.0
+            },
+            stub,
+            medals_then,
+            medals_now,
+            dense: dense_then || dense_now,
+            hover,
+        },
+        summary_pp: format!("{} pp", thousands(last.kept)),
+        summary_lost: if has_lost {
+            format!("{} lost", thousands(lost_now))
+        } else {
+            String::new()
+        },
+        kpis,
+        rework_title,
+        rework_note,
+        rework_bars,
+        formula_title,
+        formula_note,
+        formula_bars,
+        firsts_then: first_rows(&timeline.firsts_then, &timeline.systems, zone),
+        firsts_now: first_rows(&timeline.firsts_now, &timeline.systems, zone),
+        totals_then: total_rows(
+            &timeline.totals_then,
+            &|at| approximate_at(&timeline.systems, at),
+            zone,
+        ),
+        totals_now: total_rows(&timeline.totals_now, &|_| false, zone),
+    })
+}
+
+fn formulas(timeline: &SavedTimeline) -> (Vec<Bar>, String, String) {
+    let count = timeline.formulas.len().min(timeline.systems.len());
+    if count == 0 {
+        return (Vec::new(), String::new(), String::new());
+    }
+    let years: Vec<i64> = timeline
+        .systems
+        .iter()
+        .map(|system| year_of(system.start))
+        .collect();
+    let label = |index: usize| {
+        let system = &timeline.systems[index];
+        let mark = if system.approximate { "\u{2248}" } else { "" };
+        if index + 1 == count {
+            "Now".to_owned()
+        } else if years.iter().filter(|year| **year == years[index]).count() > 1 {
+            let name = month_year(system.start, &TimeZone::UTC);
+            let mut parts = name.split(' ');
+            let month = parts.next().unwrap_or_default();
+            let year = parts.next().unwrap_or_default();
+            format!("{mark}{month} {}", &year[year.len().saturating_sub(2)..])
+        } else {
+            format!("{mark}{}", years[index])
+        }
+    };
+    let exact: Vec<usize> = (0..count)
+        .filter(|index| !timeline.systems[*index].approximate)
+        .collect();
+    let largest = timeline.formulas[..count]
+        .iter()
+        .copied()
+        .fold(0.0, f64::max)
+        .max(1.0);
+    let today = count - 1;
+    let best = exact
+        .iter()
+        .copied()
+        .max_by(|a, b| timeline.formulas[*a].total_cmp(&timeline.formulas[*b]));
+    let worst = exact
+        .iter()
+        .copied()
+        .min_by(|a, b| timeline.formulas[*a].total_cmp(&timeline.formulas[*b]));
+    let bars = (0..count)
+        .map(|index| {
+            let tone = if index == today {
+                1
+            } else if Some(index) == best {
+                2
+            } else if Some(index) == worst {
+                3
+            } else {
+                0
+            };
+            Bar {
+                label: label(index),
+                value: (timeline.formulas[index] / largest) as f32,
+                up: tone == 2,
+                text: if tone == 0 {
+                    String::new()
+                } else {
+                    thousands(timeline.formulas[index])
+                },
+                tone,
+            }
+        })
+        .collect();
+    let Some(best) = best else {
+        return (bars, String::new(), String::new());
+    };
+    let title = if best == today {
+        "Today's formula is your best one".to_owned()
+    } else {
+        format!(
+            "Your plays score best under the {} formula",
+            label(best).trim_start_matches('\u{2248}')
+        )
+    };
+    let note = format!(
+        "{} pp, {} vs today",
+        thousands(timeline.formulas[best]),
+        signed(timeline.formulas[best] - timeline.formulas[today])
+    );
+    (bars, title, note)
+}
+
+#[cfg(test)]
+mod tests {
+    use jiff::tz::TimeZone;
+    use lost_scores_app::timeline::{SavedFirst, SavedSystem, SavedTimeline};
+    use lost_scores_core::timeline::{ReworkChange, TimelinePoint, TotalMark};
+
+    use super::{civil_to_unix, gap_text, medals, signed, view, x_ticks, y_axis};
+
+    const DAY: i64 = 86_400;
+
+    fn first(milestone: u32, time: i64) -> SavedFirst {
+        SavedFirst {
+            milestone,
+            time,
+            then: f64::from(milestone) + 5.0,
+            now: f64::from(milestone) - 20.0,
+            deleted: false,
+            overweighted: false,
+            title: "Map".to_owned(),
+            version: "Insane".to_owned(),
+            beatmap_id: 1,
+            beatmapset_id: 2,
+        }
+    }
+
+    fn texts(ticks: &[super::Tick]) -> Vec<&str> {
+        ticks.iter().map(|tick| tick.text.as_str()).collect()
+    }
+
+    #[test]
+    fn the_y_axis_has_three_or_four_round_ticks() {
+        assert_eq!(texts(&y_axis(8_964.0, 0.0).2), ["0", "5K", "10K"]);
+        assert_eq!(texts(&y_axis(3_090.0, 0.0).2), ["0", "2,000", "4,000"]);
+        assert_eq!(
+            texts(&y_axis(11_700.0, 7_700.0).2),
+            ["6K", "8K", "10K", "12K"]
+        );
+    }
+
+    #[test]
+    fn gaps_read_the_way_people_say_them() {
+        let start = civil_to_unix(2017, 6, 18);
+        assert_eq!(gap_text(None, start), "");
+        assert_eq!(gap_text(Some(start), start + 3_600), "same day");
+        assert_eq!(gap_text(Some(start), start + 12 * DAY), "+12 d");
+        assert_eq!(gap_text(Some(start), civil_to_unix(2018, 2, 8)), "+8 mo");
+        assert_eq!(gap_text(Some(start), civil_to_unix(2018, 6, 18)), "+1 y");
+        assert_eq!(
+            gap_text(Some(start), civil_to_unix(2018, 8, 20)),
+            "+1 y 2 mo"
+        );
+    }
+
+    #[test]
+    fn short_spans_get_months_and_long_ones_years() {
+        let months = x_ticks(civil_to_unix(2025, 8, 15), civil_to_unix(2026, 11, 24));
+        assert_eq!(texts(&months)[..2], ["Oct 2025", "Jan 2026"]);
+        let years = x_ticks(civil_to_unix(2016, 8, 1), civil_to_unix(2026, 11, 24));
+        assert_eq!(texts(&years).first(), Some(&"2017"));
+        assert_eq!(texts(&years).last(), Some(&"2026"));
+        let sparse = x_ticks(civil_to_unix(2008, 4, 20), civil_to_unix(2026, 11, 24));
+        assert!(
+            texts(&sparse)
+                .iter()
+                .all(|text| text.parse::<i64>().unwrap() % 2 == 0)
+        );
+    }
+
+    #[test]
+    fn many_firsts_keep_only_round_ones_on_the_chart() {
+        let firsts: Vec<SavedFirst> = (1..=19)
+            .map(|n| first(n * 100, i64::from(n) * 100 * DAY))
+            .collect();
+        let (placed, dense) = medals(&firsts, &|_| (0.5, 0.5));
+        assert!(dense);
+        let shown: Vec<&str> = placed.iter().map(|medal| medal.text.as_str()).collect();
+        assert_eq!(shown, ["500", "1000", "1500", "1900"]);
+    }
+
+    #[test]
+    fn firsts_on_one_day_share_a_medal() {
+        let firsts = [
+            first(100, DAY),
+            first(200, DAY + 3_600),
+            first(300, DAY + 7_200),
+            first(400, 50 * DAY),
+        ];
+        let (placed, dense) = medals(&firsts, &|_| (0.5, 0.5));
+        assert!(!dense);
+        assert_eq!(placed.len(), 2);
+        assert_eq!((placed[0].text.as_str(), placed[0].stack), ("300", 2));
+        assert_eq!((placed[1].text.as_str(), placed[1].stack), ("400", 0));
+    }
+
+    #[test]
+    fn signed_numbers_use_a_real_minus() {
+        assert_eq!(signed(-444.4), "\u{2212}444");
+        assert_eq!(signed(235.2), "+235");
+        assert_eq!(signed(0.2), "0");
+    }
+
+    fn timeline() -> SavedTimeline {
+        let system = |start: i64, name: &str, approximate: bool| SavedSystem {
+            start,
+            name: name.to_owned(),
+            approximate,
+        };
+        SavedTimeline {
+            made_at: civil_to_unix(2026, 11, 24),
+            first_play: None,
+            systems: vec![
+                system(civil_to_unix(2014, 1, 27), "ppv2 launch", true),
+                system(civil_to_unix(2018, 5, 16), "Hidden rework", false),
+                system(civil_to_unix(2019, 2, 5), "Angles and streams", false),
+                system(civil_to_unix(2021, 11, 9), "The big rework", false),
+            ],
+            points: vec![
+                TimelinePoint {
+                    time: civil_to_unix(2017, 1, 1),
+                    kept: 500.0,
+                    all: 500.0,
+                },
+                TimelinePoint {
+                    time: civil_to_unix(2019, 2, 5) - 1,
+                    kept: 5_000.0,
+                    all: 5_100.0,
+                },
+                TimelinePoint {
+                    time: civil_to_unix(2019, 2, 5),
+                    kept: 5_200.0,
+                    all: 5_300.0,
+                },
+                TimelinePoint {
+                    time: civil_to_unix(2021, 11, 9) - 1,
+                    kept: 7_100.0,
+                    all: 7_150.0,
+                },
+                TimelinePoint {
+                    time: civil_to_unix(2021, 11, 9),
+                    kept: 6_700.0,
+                    all: 6_760.0,
+                },
+                TimelinePoint {
+                    time: civil_to_unix(2026, 11, 24),
+                    kept: 8_400.0,
+                    all: 8_460.0,
+                },
+            ],
+            reworks: vec![
+                ReworkChange {
+                    system: 1,
+                    time: civil_to_unix(2018, 5, 16),
+                    before: 4_000.0,
+                    after: 4_000.0,
+                },
+                ReworkChange {
+                    system: 2,
+                    time: civil_to_unix(2019, 2, 5),
+                    before: 5_000.0,
+                    after: 5_200.0,
+                },
+                ReworkChange {
+                    system: 3,
+                    time: civil_to_unix(2021, 11, 9),
+                    before: 7_100.0,
+                    after: 6_700.0,
+                },
+            ],
+            firsts_then: vec![first(100, civil_to_unix(2017, 6, 18))],
+            firsts_now: Vec::new(),
+            totals_then: Vec::new(),
+            totals_now: Vec::new(),
+            formulas: vec![9_800.0, 8_800.0, 9_050.0, 8_460.0],
+        }
+    }
+
+    #[test]
+    fn a_saved_timeline_becomes_a_history_view() {
+        let shown = view(&timeline(), &TimeZone::UTC).unwrap();
+        let labels: Vec<&str> = shown.kpis.iter().map(|kpi| kpi.label.as_str()).collect();
+        assert_eq!(labels, ["Now", "Peak", "Reworks", "Lost"]);
+        assert_eq!(shown.kpis[2].value, "\u{2212}200");
+        assert_eq!(shown.rework_title, "Reworks took 200 pp from you");
+        assert_eq!(
+            shown.rework_bars.len(),
+            2,
+            "a rework that changed nothing is left out"
+        );
+        assert_eq!(shown.summary_pp, "8,400 pp");
+        assert_eq!(shown.summary_lost, "60 lost");
+    }
+
+    #[test]
+    fn the_best_formula_is_chosen_among_exact_ones() {
+        let shown = view(&timeline(), &TimeZone::UTC).unwrap();
+        assert_eq!(
+            shown.formula_title,
+            "Your plays score best under the 2019 formula"
+        );
+        assert_eq!(shown.formula_note, "9,050 pp, +590 vs today");
+        assert_eq!(shown.formula_bars[0].label, "\u{2248}2014");
+    }
+
+    #[test]
+    fn numbers_from_reconstructed_eras_carry_an_approximate_mark() {
+        let mut shown_timeline = timeline();
+        shown_timeline.reworks[0].after = 4_100.0;
+        shown_timeline.firsts_now = vec![first(200, civil_to_unix(2019, 3, 1))];
+        shown_timeline.totals_then = vec![
+            TotalMark {
+                milestone: 1_000,
+                time: civil_to_unix(2017, 3, 1),
+            },
+            TotalMark {
+                milestone: 2_000,
+                time: civil_to_unix(2018, 6, 1),
+            },
+        ];
+        shown_timeline.totals_now = shown_timeline.totals_then.clone();
+        let shown = view(&shown_timeline, &TimeZone::UTC).unwrap();
+        assert_eq!(
+            shown.firsts_then[0].values,
+            "\u{2248}105 then \u{b7} 80 now"
+        );
+        assert_eq!(shown.firsts_now[0].values, "205 then \u{b7} 180 now");
+        assert_eq!(shown.totals_then[0].date, "\u{2248}1 Mar 2017");
+        assert_eq!(shown.totals_then[1].date, "1 Jun 2018");
+        assert_eq!(shown.totals_now[0].date, "1 Mar 2017");
+        assert!(shown.chart.hover[0].head.ends_with("\u{2248}500 pp"));
+        assert!(!shown.chart.hover[1].head.contains('\u{2248}'));
+        assert_eq!(shown.rework_bars[0].text, "\u{2248}+100");
+        assert_eq!(shown.rework_bars[1].text, "+200");
+        assert_eq!(shown.rework_title, "Reworks took \u{2248}100 pp from you");
+    }
+
+    #[test]
+    fn era_starts_read_the_same_month_everywhere() {
+        let mut shown_timeline = timeline();
+        shown_timeline.systems[1].start = civil_to_unix(2018, 5, 1);
+        shown_timeline.reworks[0].time = civil_to_unix(2018, 5, 1);
+        shown_timeline.reworks[0].after = 4_100.0;
+        let west = TimeZone::fixed(jiff::tz::offset(-5));
+        let shown = view(&shown_timeline, &west).unwrap();
+        assert_eq!(shown.rework_bars[0].label, "May 2018 \u{b7} Hidden rework");
+        let boundary = shown_timeline.points[1].time;
+        let point = shown_timeline
+            .points
+            .iter()
+            .position(|point| point.time == boundary)
+            .unwrap();
+        assert!(shown.chart.hover[point].head.starts_with("4 Feb 2019"));
+    }
+
+    #[test]
+    fn plays_from_before_the_chart_start_leave_a_year_stub() {
+        let mut veteran = timeline();
+        veteran.first_play = Some(civil_to_unix(2008, 4, 20));
+        assert_eq!(view(&veteran, &TimeZone::UTC).unwrap().chart.stub, "2008");
+        let mut recent = timeline();
+        recent.first_play = Some(civil_to_unix(2017, 1, 1));
+        assert_eq!(view(&recent, &TimeZone::UTC).unwrap().chart.stub, "");
+    }
+}

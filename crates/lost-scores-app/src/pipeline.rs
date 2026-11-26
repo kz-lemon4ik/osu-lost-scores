@@ -9,8 +9,9 @@ use lost_scores_core::lost::LostScore;
 use lost_scores_core::maps::{self, MapCatalog, MapSource, MapStatus, Wanted};
 use lost_scores_core::missing::{MissingError, OsuFiles, fetch_missing, missing_maps};
 use lost_scores_core::potential::{self, Play};
-use lost_scores_core::{Scan, Stage, lost as find_lost, pp};
+use lost_scores_core::{Scan, ScannedReplay, Stage, lost as find_lost, pp};
 use osu_api::{ApiError, Score};
+use osu_formats::OsuDb;
 use serde::{Deserialize, Serialize};
 
 use crate::history::{self, SavedScan};
@@ -88,6 +89,7 @@ pub struct Read {
     pub scan: Scan,
     pub pp_failed: usize,
     pub player: Option<Player>,
+    pub local: MapCatalog,
 }
 
 pub struct Lost {
@@ -236,13 +238,45 @@ pub fn read(
             "{pp_failed} beatmaps could not be loaded for pp"
         )));
     }
+    let local = timings.time("osu!.db", || local_maps(&osu_dir, events));
     Ok(Read {
         osu_dir,
         songs_dir,
         scan,
         pp_failed,
         player: found_player,
+        local,
     })
+}
+
+fn local_maps(osu_dir: &Path, events: &mut dyn FnMut(Event)) -> MapCatalog {
+    let path = osu_dir.join("osu!.db");
+    let bytes = match std::fs::read(&path) {
+        Ok(bytes) => bytes,
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => return MapCatalog::default(),
+        Err(error) => {
+            events(Event::Log(format!(
+                "could not read osu!.db, so map statuses come only from the osu! API: {error}"
+            )));
+            return MapCatalog::default();
+        }
+    };
+    match OsuDb::parse(&bytes) {
+        Ok(db) => {
+            let local = MapCatalog::from_osu_db(&db);
+            events(Event::Log(format!(
+                "osu!.db knows the status of {} maps",
+                local.len()
+            )));
+            local
+        }
+        Err(error) => {
+            events(Event::Log(format!(
+                "could not read osu!.db, so map statuses come only from the osu! API: {error}"
+            )));
+            MapCatalog::default()
+        }
+    }
 }
 
 fn add_missing_maps(
@@ -481,6 +515,38 @@ pub fn fill_set_ids(
 const NO_STATISTICS: &str =
     "The osu! API sent no statistics for this player; the Potential Top is left out";
 
+pub fn history(
+    osu_dir: &Path,
+    replays: &[ScannedReplay],
+    catalog: &MapCatalog,
+    timings: &mut Timings,
+    events: &mut dyn FnMut(Event),
+) -> Option<crate::timeline::SavedTimeline> {
+    let path = crate::cache::rated_file();
+    let mut rated = path
+        .as_deref()
+        .map(crate::cache::load_rated)
+        .unwrap_or_default();
+    let built = timings.time("history", || {
+        crate::timeline::history(
+            osu_dir,
+            replays,
+            catalog,
+            &crate::formulas::Losu,
+            unix_now(),
+            &mut rated,
+        )
+    });
+    if let Some(path) = path
+        && let Err(error) = crate::cache::save_rated(&path, &rated)
+    {
+        events(Event::Log(format!(
+            "could not keep the rated pp for the next scan: {error:#}"
+        )));
+    }
+    built
+}
+
 pub fn potential_top(
     api: &mut dyn Api,
     player: &Player,
@@ -527,6 +593,7 @@ pub fn saved(
         lost_ranked: found.ranked,
         potential: top,
         before_cutoff: Some(found.before_cutoff),
+        timeline: None,
     }
 }
 

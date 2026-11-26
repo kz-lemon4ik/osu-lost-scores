@@ -11,6 +11,8 @@ use lost_scores_core::files::write_atomic;
 use osu_api::Submission;
 use serde::{Deserialize, Serialize};
 
+use crate::timeline::SavedTimeline;
+
 use crate::pipeline::PotentialResult;
 use crate::rows::LostRow;
 use crate::setup;
@@ -34,6 +36,8 @@ pub struct SavedScan {
     pub potential: Option<PotentialResult>,
     #[serde(default)]
     pub before_cutoff: Option<usize>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub timeline: Option<SavedTimeline>,
 }
 
 impl SavedScan {
@@ -368,6 +372,7 @@ mod tests {
             lost_total: 12,
             lost_ranked: 9,
             before_cutoff: None,
+            timeline: None,
             potential: None,
         }
     }

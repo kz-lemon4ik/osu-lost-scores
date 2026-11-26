@@ -311,6 +311,7 @@ mod tests {
             lost_total: lost.len(),
             lost_ranked: lost.iter().filter(|row| row.status.gives_pp()).count(),
             before_cutoff: None,
+            timeline: None,
             lost,
             potential,
         }
