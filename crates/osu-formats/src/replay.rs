@@ -4,7 +4,8 @@ use lzma_rs::decompress::{Options, UnpackedSize};
 use lzma_rs::lzma_decompress_with_options;
 use thiserror::Error;
 
-use crate::{Mods, utf8_ignoring_invalid};
+use crate::Mods;
+use crate::reader::{ReadError, Reader};
 
 const TICKS_AT_UNIX_EPOCH: i64 = 621_355_968_000_000_000;
 const TICKS_PER_SECOND: i64 = 10_000_000;
@@ -54,6 +55,16 @@ pub enum ReplayError {
     LifeBar,
     #[error("replay frames are not a whole LZMA stream of cursor frames")]
     Frames,
+}
+
+impl From<ReadError> for ReplayError {
+    fn from(error: ReadError) -> Self {
+        match error {
+            ReadError::Truncated => Self::Truncated,
+            ReadError::InvalidString { marker, offset } => Self::InvalidString { marker, offset },
+            ReadError::InvalidText { offset } => Self::InvalidText { offset },
+        }
+    }
 }
 
 impl ReplayHeader {
@@ -266,95 +277,6 @@ fn life_pairs(text: &[u8]) -> bool {
         }
     }
     true
-}
-
-struct Reader<'a> {
-    data: &'a [u8],
-    pos: usize,
-    strict: bool,
-}
-
-impl<'a> Reader<'a> {
-    fn new(data: &'a [u8], strict: bool) -> Self {
-        Self {
-            data,
-            pos: 0,
-            strict,
-        }
-    }
-
-    fn left(&self) -> usize {
-        self.data.len() - self.pos
-    }
-
-    fn take(&mut self, len: usize) -> Result<&'a [u8], ReplayError> {
-        let end = self
-            .pos
-            .checked_add(len)
-            .filter(|&end| end <= self.data.len())
-            .ok_or(ReplayError::Truncated)?;
-        let bytes = &self.data[self.pos..end];
-        self.pos = end;
-        Ok(bytes)
-    }
-
-    fn array<const N: usize>(&mut self) -> Result<[u8; N], ReplayError> {
-        let mut out = [0; N];
-        out.copy_from_slice(self.take(N)?);
-        Ok(out)
-    }
-
-    fn u8(&mut self) -> Result<u8, ReplayError> {
-        Ok(self.take(1)?[0])
-    }
-
-    fn u16(&mut self) -> Result<u16, ReplayError> {
-        self.array().map(u16::from_le_bytes)
-    }
-
-    fn u32(&mut self) -> Result<u32, ReplayError> {
-        self.array().map(u32::from_le_bytes)
-    }
-
-    fn i32(&mut self) -> Result<i32, ReplayError> {
-        self.array().map(i32::from_le_bytes)
-    }
-
-    fn i64(&mut self) -> Result<i64, ReplayError> {
-        self.array().map(i64::from_le_bytes)
-    }
-
-    fn uleb128(&mut self) -> Result<u64, ReplayError> {
-        let mut value = 0u64;
-        for shift in (0..64).step_by(7) {
-            let byte = self.u8()?;
-            value |= u64::from(byte & 0x7f) << shift;
-            if byte & 0x80 == 0 {
-                return Ok(value);
-            }
-        }
-        Err(ReplayError::Truncated)
-    }
-
-    fn string(&mut self) -> Result<String, ReplayError> {
-        let offset = self.pos;
-        match self.u8()? {
-            0x00 => Ok(String::new()),
-            0x0b => {
-                let len = usize::try_from(self.uleb128()?).map_err(|_| ReplayError::Truncated)?;
-                let at = self.pos;
-                let bytes = self.take(len)?;
-                if self.strict {
-                    std::str::from_utf8(bytes)
-                        .map(str::to_owned)
-                        .map_err(|_| ReplayError::InvalidText { offset: at })
-                } else {
-                    Ok(utf8_ignoring_invalid(bytes))
-                }
-            }
-            marker => Err(ReplayError::InvalidString { marker, offset }),
-        }
-    }
 }
 
 #[cfg(test)]

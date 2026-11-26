@@ -1,9 +1,12 @@
 mod beatmap;
 mod mods;
+mod osu_db;
+mod reader;
 mod replay;
 
 pub use beatmap::BeatmapMetadata;
 pub use mods::Mods;
+pub use osu_db::{DbBeatmap, DbError, OsuDb};
 pub use replay::{ReplayError, ReplayHeader};
 
 fn utf8_ignoring_invalid(bytes: &[u8]) -> String {
