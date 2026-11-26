@@ -1127,14 +1127,6 @@ mod tests {
                 "select-scan-other"
             })
         });
-        let toggles = calls.clone();
-        state.on_set_include_all(move |on| {
-            toggles.borrow_mut().push(if on {
-                "include-all-on"
-            } else {
-                "include-all-off"
-            })
-        });
     }
 
     #[test]
@@ -1182,22 +1174,25 @@ mod tests {
     }
 
     #[test]
-    fn start_scan_and_the_settings_toggles_work_without_a_mouse() {
+    fn start_scan_works_without_a_mouse_and_the_card_has_no_toggles() {
         let (window, calls) = keyboard_window();
         record_more(&window, &calls);
         let state = window.global::<State>();
         state.set_connected(true);
         settle();
         activate(&window, "Start Scan");
-        let toggle: Vec<_> =
-            ElementHandle::find_by_accessible_label(&window, "Include unranked and loved beatmaps")
-                .collect();
-        assert_eq!(toggle.len(), 1);
-        assert_eq!(toggle[0].accessible_role(), Some(AccessibleRole::Checkbox));
-        assert_eq!(toggle[0].accessible_checked(), Some(false));
-        toggle[0].invoke_accessible_default_action();
-        settle();
-        assert_eq!(*calls.borrow(), ["start-scan", "include-all-on"]);
+        assert_eq!(*calls.borrow(), ["start-scan"]);
+        for gone in [
+            "Include unranked and loved beatmaps",
+            "Check missing beatmap IDs (may take a long time)",
+            "Ensure at least one lost score is visible in the top plays image",
+        ] {
+            assert_eq!(
+                ElementHandle::find_by_accessible_label(&window, gone).count(),
+                0,
+                "{gone}"
+            );
+        }
     }
 
     #[test]

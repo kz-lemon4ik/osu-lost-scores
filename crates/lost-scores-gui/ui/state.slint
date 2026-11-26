@@ -195,9 +195,6 @@ export global State {
     in-out property <string> rank;
 
 
-    in-out property <bool> include-all;
-    in-out property <bool> check-missing;
-    in-out property <bool> show-lost;
     in-out property <int> scores-to-show: 10;
     in-out property <int> outside-clicks;
     in-out property <string> scores-pending;
@@ -282,9 +279,6 @@ export global State {
     callback ask-logout();
     callback cancel-logout();
     callback confirm-logout();
-    callback set-include-all(bool);
-    callback set-check-missing(bool);
-    callback set-show-lost(bool);
     callback commit-scores(string);
     callback set-tab(int);
     callback sort-by(int);

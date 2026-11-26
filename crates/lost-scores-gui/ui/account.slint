@@ -246,36 +246,6 @@ component Profile inherits HorizontalLayout {
             }
         }
         HorizontalLayout {
-            spacing: 10px;
-            Toggle {
-                icon: @image-url("../assets/i-heart.svg");
-                tip: "Include unranked and loved beatmaps";
-                on: State.include-all;
-                enabled: !State.busy;
-                toggled(value) => {
-                    State.set-include-all(value);
-                }
-            }
-            Toggle {
-                icon: @image-url("../assets/i-cloud-down.svg");
-                tip: "Check missing beatmap IDs (may take a long time)";
-                on: State.check-missing;
-                enabled: !State.busy;
-                toggled(value) => {
-                    State.set-check-missing(value);
-                }
-            }
-            Toggle {
-                icon: @image-url("../assets/i-image.svg");
-                tip: "Ensure at least one lost score is visible in the top plays image";
-                on: State.show-lost;
-                enabled: !State.busy;
-                toggled(value) => {
-                    State.set-show-lost(value);
-                }
-            }
-        }
-        HorizontalLayout {
             spacing: 8px;
             Text {
                 text: "Scores to show:";

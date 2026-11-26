@@ -226,8 +226,6 @@ fn render_snapshots() {
     state.set_acc_now("98.38%".into());
     state.set_acc_potential("97.95%".into());
     state.set_rank("#14,856".into());
-    state.set_include_all(true);
-    state.set_show_lost(true);
     state.set_status("Scan finished: 340 lost plays, 238 on ranked maps".into());
     state.set_progress(1.0);
     show_log(
@@ -834,14 +832,7 @@ fn render_walkthrough_snapshots() {
     let state = window.global::<State>();
     state.set_osu_dir("/home/player/games/osu!".into());
     connect_sample(&state);
-    state.set_include_all(false);
-    state.set_check_missing(false);
-    state.set_show_lost(false);
-    draw(&surface, &dir.join("w01-card-toggles-off.png"));
-    state.set_include_all(true);
-    state.set_check_missing(true);
-    state.set_show_lost(true);
-    draw(&surface, &dir.join("w02-card-toggles-on.png"));
+    draw(&surface, &dir.join("w01-card.png"));
 
     let scan = mods_scan();
     let results = Results::new(&scan);
@@ -904,14 +895,7 @@ fn render_walkthrough2_snapshots() {
     let state = window.global::<State>();
     state.set_osu_dir("/home/player/games/osu!".into());
     connect_sample(&state);
-    state.set_include_all(false);
-    state.set_check_missing(false);
-    state.set_show_lost(false);
-    draw(&surface, &dir.join("w14-toggle-icons-off.png"));
-    state.set_include_all(true);
-    state.set_check_missing(true);
-    state.set_show_lost(true);
-    draw(&surface, &dir.join("w15-toggle-icons-on.png"));
+    draw(&surface, &dir.join("w14-card-without-toggles.png"));
 
     let scan = fake_scan(false);
     let results = Results::new(&scan);

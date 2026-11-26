@@ -35,7 +35,7 @@ use crate::scans::{delete_folders, older_done, older_prompt, reread};
 use crate::send::{self, Call, Courier, Reply};
 use crate::share::render::{ShareImage, images_in};
 use crate::share::upload::{self, Choices, Consent};
-use crate::table::{Column, Tab, Table, anchor_index, tone, when, when_short};
+use crate::table::{Column, Tab, Table, tone, when, when_short};
 use crate::update::{self, Outcome};
 use crate::view::{RowsModel, foot, mods_width};
 use crate::worker::{self, Job, Message, Sink};
@@ -292,9 +292,6 @@ impl Session {
         *self.settings.borrow_mut() = load_settings();
         {
             let settings = self.settings.borrow();
-            state.set_include_all(settings.include_all);
-            state.set_check_missing(settings.check_missing);
-            state.set_show_lost(settings.show_lost_in_top_image);
             state.set_scores_to_show(i32::from(clamped_scores(settings.scores_to_show)));
             self.consent.set(Consent::new(settings.catbox_confirmed));
         }
@@ -488,22 +485,6 @@ impl Session {
         state.on_cancel_logout(move || session.window.global::<State>().set_confirm_open(false));
         let session = self.clone();
         state.on_confirm_logout(move || session.log_out());
-        let session = self.clone();
-        state.on_set_include_all(move |value| {
-            session.window.global::<State>().set_include_all(value);
-            session.change_settings(|settings| settings.include_all = value);
-            session.include_in_place(value);
-        });
-        let session = self.clone();
-        state.on_set_check_missing(move |value| {
-            session.window.global::<State>().set_check_missing(value);
-            session.change_settings(|settings| settings.check_missing = value);
-        });
-        let session = self.clone();
-        state.on_set_show_lost(move |value| {
-            session.window.global::<State>().set_show_lost(value);
-            session.change_settings(|settings| settings.show_lost_in_top_image = value);
-        });
         let session = self.clone();
         state.on_commit_scores(move |text| session.commit_scores(&text));
         let session = self.clone();
@@ -792,8 +773,7 @@ impl Session {
     fn show_scan(&self, index: usize, folder: Option<PathBuf>, scan: &history::SavedScan) {
         let zone = TimeZone::system();
         let state = self.window.global::<State>();
-        let mut table = Table::from_scan(scan);
-        table.set_include_all(state.get_include_all());
+        let table = Table::from_scan(scan);
         *self.table.borrow_mut() = table;
         *self.folder.borrow_mut() = folder;
         *self.top_rows.borrow_mut() = replays::in_top(scan);
@@ -1604,21 +1584,6 @@ impl Session {
             });
     }
 
-    fn include_in_place(&self, value: bool) {
-        let tab = self.tab.get();
-        let top = (-self.window.global::<State>().get_scroll_y()).max(0.0);
-        let first = (top / ROW_HEIGHT) as usize;
-        let offset = top - first as f32 * ROW_HEIGHT;
-        let before = self.table.borrow().rows(tab).to_vec();
-        self.table.borrow_mut().set_include_all(value);
-        self.show_rows(tab);
-        let anchor = anchor_index(&before, self.table.borrow().rows(tab), first);
-        match anchor {
-            Some(index) => self.jump_to(-(index as f32 * ROW_HEIGHT + offset), false),
-            None => self.jump(0, false),
-        }
-    }
-
     fn init_mode(&self) {
         self.show_picked_mode();
     }
@@ -1786,7 +1751,7 @@ impl Session {
             include_all: scan.include_all,
             renderer,
             share_count: usize::from(clamped_scores(settings.scores_to_show)),
-            show_lost_in_top: settings.show_lost_in_top_image,
+            show_lost_in_top: false,
         };
         drop(settings);
         state.set_drawing_images(true);
@@ -2190,8 +2155,7 @@ impl Session {
     }
 
     fn begin_scan(&self) {
-        let check_missing = self.settings.borrow().check_missing;
-        self.scan.borrow_mut().start(check_missing);
+        self.scan.borrow_mut().start(false);
         let showing = self.window.global::<State>().get_show_results();
         self.opens_results
             .set(!self.window.get_two_columns() && !showing);
@@ -2236,19 +2200,19 @@ impl Session {
                 osu_dir: Some(PathBuf::from(osu_dir)),
                 player: Some(state.get_user_name().to_string()),
                 songs_dir: None,
-                check_missing: settings.check_missing,
+                check_missing: false,
                 maps: None,
                 stop_on_lookup_error: true,
             },
             scans_dir,
-            include_all: settings.include_all,
+            include_all: true,
             renderer: self
                 .renderer
                 .borrow()
                 .clone()
                 .unwrap_or_else(|| std::env::current_exe().unwrap_or_default()),
             share_count: usize::from(clamped_scores(settings.scores_to_show)),
-            show_lost_in_top: settings.show_lost_in_top_image,
+            show_lost_in_top: false,
         };
         Some((job, access))
     }
@@ -4761,7 +4725,7 @@ mod tests {
     }
 
     #[test]
-    fn the_table_switch_counts_the_lost_scores_of_the_table() {
+    fn the_lost_tab_counts_plays_on_every_status() {
         use lost_scores_app::rows::{Hits, LostRow};
         use lost_scores_core::grade::Grade;
         use lost_scores_core::maps::MapStatus;
@@ -4802,10 +4766,7 @@ mod tests {
             row(13, MapStatus::Loved),
         ];
         let folder = history::save(root.path(), &scan).unwrap();
-        state.invoke_set_include_all(false);
         session.show_scan(0, Some(folder), &scan);
-        assert_eq!(state.get_lost_count(), 2);
-        state.invoke_set_include_all(true);
         assert_eq!(state.get_lost_count(), 3);
     }
 
