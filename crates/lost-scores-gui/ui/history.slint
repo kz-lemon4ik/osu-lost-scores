@@ -1,6 +1,7 @@
 import { T } from "theme.slint";
 import { State } from "state.slint";
 import { BackButton, ScanSelector, ScansMenu } from "results.slint";
+import { HintArea } from "widgets.slint";
 
 component Medal inherits Rectangle {
     in property <string> pp;
@@ -189,6 +190,20 @@ component FirstsList inherits VerticalLayout {
                     text: "\u{b7}  overweighted map";
                     color: #b9b4c6;
                     font-size: 12px;
+                }
+                if f.earlier != "": Rectangle {
+                    width: earlier-mark.preferred-width;
+                    height: earlier-mark.preferred-height;
+                    earlier-mark := Text {
+                        text: "\u{b7}  " + f.earlier;
+                        color: #b9b4c6;
+                        font-size: 12px;
+                    }
+                    HintArea {
+                        tip: f.earlier-tip;
+                        anchor: parent.absolute-position;
+                        anchor-height: parent.height;
+                    }
                 }
             }
         }

@@ -796,6 +796,7 @@ fn history_milestones_get_their_covers_with_the_scan() {
         version: "Insane".into(),
         beatmap_id: 5,
         beatmapset_id,
+        earlier: None,
     };
     scan.timeline = Some(SavedTimeline {
         made_at: 1_794_649_471,

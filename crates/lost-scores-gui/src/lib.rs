@@ -1508,7 +1508,12 @@ mod tests {
         state.set_feature(2);
         settle();
         let shown = |label: &str| ElementHandle::find_by_accessible_label(&window, label).count();
-        assert_eq!(shown("deleted by osu!") + shown("overweighted map"), 0);
+        assert_eq!(
+            shown("deleted by osu!")
+                + shown("overweighted map")
+                + shown("\u{b7}  earlier: 18 Aug 2024"),
+            0
+        );
         state.set_firsts(ModelRc::new(VecModel::from(vec![
             FirstItem {
                 pp: "100".into(),
@@ -1524,6 +1529,14 @@ mod tests {
                 beatmap_id: 1_945_175,
                 ..Default::default()
             },
+            FirstItem {
+                pp: "600".into(),
+                map: "Song [Extra]".into(),
+                earlier: "earlier: 18 Aug 2024".into(),
+                earlier_tip: "600 pp on Qualified Song [Extra] on 18 Aug 2024.".into(),
+                beatmap_id: 7,
+                ..Default::default()
+            },
         ])));
         state.set_firsts_have_deleted(true);
         state.set_firsts_have_overweighted(true);
@@ -1532,6 +1545,7 @@ mod tests {
         assert_eq!(shown("overweighted map"), 1);
         assert_eq!(shown("\u{b7}  deleted by osu!"), 1);
         assert_eq!(shown("\u{b7}  overweighted map"), 1);
+        assert_eq!(shown("\u{b7}  earlier: 18 Aug 2024"), 1);
     }
 
     #[test]

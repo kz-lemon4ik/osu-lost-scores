@@ -161,6 +161,8 @@ pub fn firsts(state: &State, view: &TimelineView, now: bool, covers: Option<&Pat
                     gap: row.gap.as_str().into(),
                     deleted: row.deleted,
                     overweighted: row.overweighted,
+                    earlier: row.earlier.as_str().into(),
+                    earlier_tip: row.earlier_tip.as_str().into(),
                     beatmap_id: row.beatmap_id as i32,
                     cover: image,
                     has_cover,

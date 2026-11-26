@@ -75,6 +75,8 @@ pub struct FirstRow {
     pub overweighted: bool,
     pub beatmap_id: u32,
     pub beatmapset_id: u32,
+    pub earlier: String,
+    pub earlier_tip: String,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -328,6 +330,18 @@ pub fn first_rows(
                 overweighted: first.overweighted,
                 beatmap_id: first.beatmap_id,
                 beatmapset_id: first.beatmapset_id,
+                earlier: first.earlier.as_ref().map_or_else(String::new, |earlier| {
+                    format!("earlier: {}", when_short(earlier.time, zone))
+                }),
+                earlier_tip: first.earlier.as_ref().map_or_else(String::new, |earlier| {
+                    format!(
+                        "{} pp on {} [{}] on {}. The map was not ranked yet, so osu! did not count it.",
+                        thousands(earlier.pp),
+                        earlier.title,
+                        earlier.version,
+                        when_short(earlier.time, zone)
+                    )
+                }),
             };
             previous = Some(first.time);
             row
@@ -803,10 +817,10 @@ fn formulas(timeline: &SavedTimeline) -> (Vec<Bar>, String, String) {
 #[cfg(test)]
 mod tests {
     use jiff::tz::TimeZone;
-    use lost_scores_app::timeline::{SavedFirst, SavedSystem, SavedTimeline};
+    use lost_scores_app::timeline::{SavedEarlier, SavedFirst, SavedSystem, SavedTimeline};
     use lost_scores_core::timeline::{ReworkChange, TimelinePoint, TotalMark};
 
-    use super::{civil_to_unix, gap_text, medals, signed, view, x_ticks, y_axis};
+    use super::{civil_to_unix, first_rows, gap_text, medals, signed, view, x_ticks, y_axis};
 
     const DAY: i64 = 86_400;
 
@@ -822,6 +836,7 @@ mod tests {
             version: "Insane".to_owned(),
             beatmap_id: 1,
             beatmapset_id: 2,
+            earlier: None,
         }
     }
 
@@ -865,6 +880,31 @@ mod tests {
             texts(&sparse)
                 .iter()
                 .all(|text| text.parse::<i64>().unwrap() % 2 == 0)
+        );
+    }
+
+    #[test]
+    fn a_first_beaten_by_a_play_before_ranking_names_it() {
+        let mut marked = first(300, civil_to_unix(2024, 8, 25));
+        marked.earlier = Some(SavedEarlier {
+            time: civil_to_unix(2024, 8, 18),
+            pp: 1_269.4,
+            title: "Qualified Song".to_owned(),
+            version: "Extra".to_owned(),
+        });
+        let rows = first_rows(
+            &[first(200, civil_to_unix(2024, 1, 2)), marked],
+            &[],
+            &TimeZone::UTC,
+        );
+        assert_eq!(
+            (rows[0].earlier.as_str(), rows[0].earlier_tip.as_str()),
+            ("", "")
+        );
+        assert_eq!(rows[1].earlier, "earlier: 18 Aug 2024");
+        assert_eq!(
+            rows[1].earlier_tip,
+            "1,269 pp on Qualified Song [Extra] on 18 Aug 2024. The map was not ranked yet, so osu! did not count it."
         );
     }
 

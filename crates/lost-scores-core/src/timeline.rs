@@ -19,6 +19,7 @@ pub struct TimelinePlay {
     pub score: u32,
     pub time: i64,
     pub pp: Vec<Option<f64>>,
+    pub early: bool,
 }
 
 pub struct Eras<'a> {
@@ -62,6 +63,15 @@ pub struct FirstPlay {
     pub then: f64,
     pub now: f64,
     pub deleted: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub earlier: Option<Earlier>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Earlier {
+    pub time: i64,
+    pub play: usize,
+    pub pp: f64,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
@@ -104,11 +114,10 @@ pub fn plays<R: Rater>(
     }
     let mut by_map: HashMap<&Path, Vec<usize>> = HashMap::new();
     for (index, replay) in replays.iter().enumerate() {
-        let time = replay.header.unix_time();
-        let gave_pp = catalog.get(&replay.header.beatmap_md5).is_some_and(|info| {
-            info.status.gives_pp() && info.ranked_at.is_none_or(|at| time >= at)
-        });
-        if let (Some(beatmap), Some(_), true) = (&replay.beatmap, replay.pp, gave_pp) {
+        let gives_pp = catalog
+            .get(&replay.header.beatmap_md5)
+            .is_some_and(|info| info.status.gives_pp());
+        if let (Some(beatmap), Some(_), true) = (&replay.beatmap, replay.pp, gives_pp) {
             by_map.entry(&beatmap.path).or_default().push(index);
         }
     }
@@ -150,13 +159,18 @@ pub fn plays<R: Rater>(
         .into_iter()
         .map(|(index, pp)| {
             let header = &replays[index].header;
+            let time = header.unix_time();
             TimelinePlay {
                 id: index,
                 md5: header.beatmap_md5.clone(),
                 group: reference_mod_bits(header.mods),
                 score: header.score,
-                time: header.unix_time(),
+                time,
                 pp,
+                early: catalog
+                    .get(&header.beatmap_md5)
+                    .and_then(|info| info.ranked_at)
+                    .is_some_and(|at| time < at),
             }
         })
         .collect()
@@ -167,7 +181,7 @@ pub fn system_at(starts: &[i64], at: i64) -> Option<usize> {
 }
 
 fn by_time(plays: &[TimelinePlay]) -> Vec<&TimelinePlay> {
-    let mut sorted: Vec<&TimelinePlay> = plays.iter().collect();
+    let mut sorted: Vec<&TimelinePlay> = plays.iter().filter(|play| !play.early).collect();
     sorted.sort_by_key(|play| (play.time, play.id));
     sorted
 }
@@ -339,6 +353,23 @@ pub fn build(plays: &[TimelinePlay], eras: &Eras, total: Total) -> Timeline {
             .filter(|value| value.is_finite())
     };
     let live_pp = |play: &TimelinePlay| rated(play, live).unwrap_or(0.0);
+    let mut early: Vec<&TimelinePlay> = plays.iter().filter(|play| play.early).collect();
+    early.sort_by_key(|play| (play.time, play.id));
+    let earlier = |before: i64, milestone: u32, value: &dyn Fn(&TimelinePlay) -> Option<f64>| {
+        early
+            .iter()
+            .take_while(|play| play.time < before)
+            .find_map(|play| {
+                value(play)
+                    .filter(|pp| *pp >= f64::from(milestone))
+                    .map(|pp| Earlier {
+                        time: play.time,
+                        play: play.id,
+                        pp,
+                    })
+            })
+    };
+    let then_pp = |play: &TimelinePlay| rated(play, system_at(eras.starts, play.time)?);
     let kept = kept_at(&sorted, eras.cutoff, eras.now);
     let mut kept_best: HashMap<&str, f64> = HashMap::new();
     for play in &kept {
@@ -387,6 +418,7 @@ pub fn build(plays: &[TimelinePlay], eras: &Eras, total: Total) -> Timeline {
                     then: value,
                     now: live_pp(play),
                     deleted: deleted(play),
+                    earlier: earlier(at, milestone, &then_pp),
                 });
             }
         }
@@ -404,6 +436,7 @@ pub fn build(plays: &[TimelinePlay], eras: &Eras, total: Total) -> Timeline {
                 then,
                 now: value,
                 deleted: deleted(play),
+                earlier: earlier(play.time, milestone, &|play| rated(play, live)),
             });
         }
     }
@@ -425,7 +458,7 @@ pub fn build(plays: &[TimelinePlay], eras: &Eras, total: Total) -> Timeline {
                 .starts
                 .get(system + 1)
                 .map_or(eras.now, |next| next - 1);
-            total(&best_per_map(plays.iter(), system), bonus_at)
+            total(&best_per_map(sorted.iter().copied(), system), bonus_at)
         })
         .collect();
     Timeline {
@@ -447,8 +480,8 @@ mod tests {
     use osu_formats::{BeatmapMetadata, Mods, ReplayHeader};
 
     use super::{
-        Eras, FirstPlay, RatedPlays, Rater, ReworkChange, TimelinePlay, TotalMark, build, plays,
-        profile_at,
+        Earlier, Eras, FirstPlay, RatedPlays, Rater, ReworkChange, TimelinePlay, TotalMark, build,
+        plays, profile_at,
     };
     use crate::maps::{MapCatalog, MapInfo, MapStatus};
     use crate::{LocalBeatmap, ScannedReplay};
@@ -522,7 +555,7 @@ mod tests {
     }
 
     #[test]
-    fn only_finished_plays_on_maps_that_gave_pp_then_are_rated() {
+    fn finished_plays_on_maps_that_give_pp_are_rated_and_plays_before_ranking_flagged() {
         let catalog = catalog(&[
             ("ranked", MapStatus::Ranked, 1_000),
             ("loved", MapStatus::Loved, 1_000),
@@ -546,11 +579,18 @@ mod tests {
             &rater,
             &mut RatedPlays::default(),
         );
-        assert_eq!(rated.iter().map(|play| play.id).collect::<Vec<_>>(), [0, 5]);
-        assert_eq!(rated[1].pp, [Some(600.0)]);
-        assert_eq!((rated[1].score, rated[1].time), (600_000, 3_000));
-        assert_eq!(rated[1].md5, "ranked");
-        assert_eq!(rater.loads.load(Ordering::Relaxed), 1);
+        assert_eq!(
+            rated.iter().map(|play| play.id).collect::<Vec<_>>(),
+            [0, 3, 5]
+        );
+        assert_eq!(
+            rated.iter().map(|play| play.early).collect::<Vec<_>>(),
+            [false, true, false]
+        );
+        assert_eq!(rated[2].pp, [Some(600.0)]);
+        assert_eq!((rated[2].score, rated[2].time), (600_000, 3_000));
+        assert_eq!(rated[2].md5, "ranked");
+        assert_eq!(rater.loads.load(Ordering::Relaxed), 2);
     }
 
     #[test]
@@ -633,6 +673,14 @@ mod tests {
             score,
             time,
             pp: pp.iter().copied().map(Some).collect(),
+            early: false,
+        }
+    }
+
+    fn before_ranking(play: TimelinePlay) -> TimelinePlay {
+        TimelinePlay {
+            early: true,
+            ..play
         }
     }
 
@@ -716,7 +764,8 @@ mod tests {
                 play: 0,
                 then: 105.0,
                 now: 105.0,
-                deleted: false
+                deleted: false,
+                earlier: None,
             }]
         );
     }
@@ -736,9 +785,39 @@ mod tests {
                 play: 1,
                 then: 80.0,
                 now: 110.0,
-                deleted: false
+                deleted: false,
+                earlier: None,
             }]
         );
+    }
+
+    #[test]
+    fn a_play_before_ranking_counts_nowhere_but_marks_the_first_it_came_before() {
+        let plays = [
+            before_ranking(play(0, "q", 0, 100, 100, &[150.0])),
+            play(1, "m", 0, 100, 200, &[120.0]),
+            before_ranking(play(2, "r", 0, 100, 300, &[170.0])),
+        ];
+        let timeline = build(&plays, &ONE, &sum);
+        let earlier = Some(Earlier {
+            time: 100,
+            play: 0,
+            pp: 150.0,
+        });
+        assert_eq!(timeline.firsts_now.len(), 1);
+        assert_eq!(
+            (timeline.firsts_now[0].play, timeline.firsts_now[0].time),
+            (1, 200)
+        );
+        assert_eq!(timeline.firsts_now[0].earlier, earlier);
+        assert_eq!(timeline.firsts_then.len(), 1);
+        assert_eq!(timeline.firsts_then[0].earlier, earlier);
+        assert!(timeline.points.iter().all(|point| point.all <= 120.0));
+        assert_eq!(timeline.formulas, [120.0]);
+        assert_eq!(profile_at(&plays, &ONE, 400, 0, 400, &sum), (120.0, 120.0));
+        let late_only = build(&plays[1..], &ONE, &sum);
+        assert_eq!(late_only.firsts_now[0].earlier, None);
+        assert!(build(&plays[2..], &ONE, &sum).points.is_empty());
     }
 
     #[test]

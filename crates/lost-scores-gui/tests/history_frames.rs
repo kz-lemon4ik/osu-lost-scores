@@ -5,7 +5,7 @@ use std::time::Duration;
 
 use image::{Rgba, RgbaImage};
 use jiff::tz::TimeZone;
-use lost_scores_app::timeline::{SavedFirst, SavedSystem, SavedTimeline};
+use lost_scores_app::timeline::{SavedEarlier, SavedFirst, SavedSystem, SavedTimeline};
 use lost_scores_core::timeline::{ReworkChange, TimelinePoint, TotalMark};
 use lost_scores_gui::avatar::render_avatar;
 use lost_scores_gui::{MainWindow, State, history_panel, timeline_view};
@@ -94,6 +94,7 @@ fn first(
         version: "Extra".to_owned(),
         beatmap_id: 1_000 + milestone,
         beatmapset_id: 2_000 + milestone,
+        earlier: None,
     }
 }
 
@@ -216,15 +217,23 @@ fn fixture() -> SavedTimeline {
                 false,
                 "Glass Garden",
             ),
-            first(
-                400,
-                day(2019, 12, 19),
-                447.3,
-                289.9,
-                false,
-                false,
-                "Spring Clover",
-            ),
+            SavedFirst {
+                earlier: Some(SavedEarlier {
+                    time: day(2019, 12, 12),
+                    pp: 412.6,
+                    title: "Velvet Dawn".to_owned(),
+                    version: "Extra".to_owned(),
+                }),
+                ..first(
+                    400,
+                    day(2019, 12, 19),
+                    447.3,
+                    289.9,
+                    false,
+                    false,
+                    "Spring Clover",
+                )
+            },
             first(
                 500,
                 day(2020, 6, 28),
@@ -297,6 +306,7 @@ fn the_fixture_makes_a_history_view() {
     let view = timeline_view::view(&fixture(), &TimeZone::UTC).unwrap();
     assert_eq!(view.kpis.len(), 4);
     assert_eq!(view.firsts_then.len(), 5);
+    assert_eq!(view.firsts_then[3].earlier, "earlier: 12 Dec 2019");
     assert_eq!(
         view.formula_title,
         "Your plays score best under the 2019 formula"

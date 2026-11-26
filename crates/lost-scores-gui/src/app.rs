@@ -3656,6 +3656,7 @@ mod tests {
                 version: "Insane".into(),
                 beatmap_id: 5,
                 beatmapset_id: 4242,
+                earlier: None,
             }],
             firsts_now: Vec::new(),
             totals_then: Vec::new(),
@@ -3677,6 +3678,7 @@ mod tests {
             version: "Hard".into(),
             beatmap_id: 6,
             beatmapset_id: 4343,
+            earlier: None,
         }];
         timeline
     }

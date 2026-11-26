@@ -28,6 +28,16 @@ pub struct SavedFirst {
     pub version: String,
     pub beatmap_id: u32,
     pub beatmapset_id: u32,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub earlier: Option<SavedEarlier>,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct SavedEarlier {
+    pub time: i64,
+    pub pp: f64,
+    pub title: String,
+    pub version: String,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -62,7 +72,7 @@ pub fn history<F: Formulas>(
     rated: &mut RatedPlays,
 ) -> Option<SavedTimeline> {
     let plays = timeline::plays(osu_dir, replays, catalog, formulas, rated);
-    if plays.is_empty() {
+    if plays.iter().all(|play| play.early) {
         return None;
     }
     let systems = formulas.systems();
@@ -101,11 +111,31 @@ pub fn history<F: Formulas>(
                 .and_then(|found| found.beatmapset_id)
                 .or(metadata.and_then(|found| found.beatmapset_id))
                 .unwrap_or(0),
+            earlier: first.earlier.map(|earlier| {
+                let metadata = replays[earlier.play]
+                    .beatmap
+                    .as_ref()
+                    .map(|beatmap| &beatmap.metadata);
+                SavedEarlier {
+                    time: earlier.time,
+                    pp: earlier.pp,
+                    title: metadata
+                        .map(|found| found.title.clone())
+                        .unwrap_or_default(),
+                    version: metadata
+                        .map(|found| found.version.clone())
+                        .unwrap_or_default(),
+                }
+            }),
         }
     };
     Some(SavedTimeline {
         made_at: now,
-        first_play: plays.iter().map(|play| play.time).min(),
+        first_play: plays
+            .iter()
+            .filter(|play| !play.early)
+            .map(|play| play.time)
+            .min(),
         systems,
         points: built.points,
         reworks: built.reworks,
@@ -134,7 +164,7 @@ mod tests {
     use lost_scores_core::{LocalBeatmap, ScannedReplay};
     use osu_formats::{BeatmapMetadata, Mods, ReplayHeader};
 
-    use super::{Formulas, SavedFirst, SavedSystem, SavedTimeline, history};
+    use super::{Formulas, SavedEarlier, SavedFirst, SavedSystem, SavedTimeline, history};
     use crate::history::SavedScan;
 
     pub(crate) fn sample() -> SavedTimeline {
@@ -187,6 +217,7 @@ mod tests {
                 version: "Fiery's Extreme".to_owned(),
                 beatmap_id: 1_860_433,
                 beatmapset_id: 889_855,
+                earlier: None,
             }],
             firsts_now: Vec::new(),
             totals_then: vec![TotalMark {
@@ -320,6 +351,61 @@ mod tests {
     }
 
     #[test]
+    fn a_milestone_names_the_earlier_play_made_before_its_map_was_ranked() {
+        let replays = [
+            played("q", 180_000, 4_000, "Qualified Song"),
+            played("m", 150_000, 5_000, "Kimi no Shiranai Monogatari"),
+        ];
+        let mut catalog = ranked("m", 11, 22);
+        catalog.insert(
+            "q".to_owned(),
+            MapInfo {
+                beatmap_id: Some(33),
+                beatmapset_id: Some(44),
+                status: MapStatus::Ranked,
+                ranked_at: Some(4_500),
+                outdated: false,
+                checked_at: None,
+            },
+        );
+        let saved = history(
+            Path::new("/osu"),
+            &replays,
+            &catalog,
+            &TwoEras,
+            20_000,
+            &mut RatedPlays::default(),
+        )
+        .unwrap();
+        assert_eq!(saved.first_play, Some(5_000));
+        assert_eq!(saved.formulas, [150.0, 75.0]);
+        assert_eq!(saved.firsts_then.len(), 1);
+        let first = &saved.firsts_then[0];
+        assert_eq!((first.milestone, first.time), (100, 5_000));
+        assert_eq!(first.title, "Kimi no Shiranai Monogatari");
+        assert_eq!(
+            first.earlier,
+            Some(SavedEarlier {
+                time: 4_000,
+                pp: 180.0,
+                title: "Qualified Song".to_owned(),
+                version: "Insane".to_owned(),
+            })
+        );
+        assert!(
+            history(
+                Path::new("/osu"),
+                &replays[..1],
+                &catalog,
+                &TwoEras,
+                20_000,
+                &mut RatedPlays::default(),
+            )
+            .is_none()
+        );
+    }
+
+    #[test]
     fn a_first_on_a_listed_map_is_marked_while_the_map_was_broken() {
         let replays = [played("h", 300_000, 1_593_302_400, "Hidamari no Uta")];
         let saved = history(
@@ -340,9 +426,11 @@ mod tests {
         let old = r#"{"milestone":500,"time":1593302400,"then":510.0,"now":300.0,"deleted":false,"abused":true,"title":"Hidamari no Uta","version":"Expert","beatmap_id":1945175,"beatmapset_id":931596}"#;
         let first: SavedFirst = serde_json::from_str(old).unwrap();
         assert!(first.overweighted);
+        assert_eq!(first.earlier, None);
         let saved = serde_json::to_value(&first).unwrap();
         assert_eq!(saved["overweighted"], true);
         assert!(saved.get("abused").is_none());
+        assert!(saved.get("earlier").is_none());
     }
 
     #[test]
