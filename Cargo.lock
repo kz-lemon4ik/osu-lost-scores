@@ -2992,6 +2992,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "map-table"
+version = "0.7.27"
+dependencies = [
+ "anyhow",
+ "lost-scores-core",
+]
+
+[[package]]
 name = "md-5"
 version = "0.11.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
