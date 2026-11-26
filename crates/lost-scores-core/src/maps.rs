@@ -156,6 +156,29 @@ impl MapCatalog {
         catalog
     }
 
+    pub fn from_table<'a>(
+        table: &crate::map_table::MapTable,
+        played: impl IntoIterator<Item = &'a str>,
+    ) -> Self {
+        let mut catalog = Self::default();
+        for md5 in played {
+            if let Some(map) = table.get(md5) {
+                catalog
+                    .maps
+                    .entry(md5.to_ascii_lowercase())
+                    .or_insert(MapInfo {
+                        beatmap_id: Some(map.beatmap_id),
+                        beatmapset_id: Some(map.beatmapset_id),
+                        status: map.status,
+                        ranked_at: map.ranked_at,
+                        outdated: false,
+                        checked_at: None,
+                    });
+            }
+        }
+        catalog
+    }
+
     pub fn with_fallback(&self, fallback: &MapCatalog) -> MapCatalog {
         let mut known = self.clone();
         for (md5, info) in &fallback.maps {

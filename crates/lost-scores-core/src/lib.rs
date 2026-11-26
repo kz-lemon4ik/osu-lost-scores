@@ -1,6 +1,7 @@
 pub mod files;
 pub mod grade;
 pub mod lost;
+pub mod map_table;
 pub mod maps;
 pub mod missing;
 pub mod potential;
