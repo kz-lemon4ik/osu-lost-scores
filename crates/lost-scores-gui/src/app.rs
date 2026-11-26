@@ -18,7 +18,7 @@ use lost_scores_app::setup::Settings;
 use lost_scores_app::shared::{self, Shared};
 use lost_scores_app::updates::latest_release;
 use lost_scores_app::{cache, history, keys, replays, setup, submission};
-use osu_api::{ApiError, Credentials, Http, Server, UserKey};
+use osu_api::{ApiError, Credentials, Http, Picture, Server, UserKey};
 use slint::{ComponentHandle, Model, ModelRc, VecModel, Weak};
 
 use crate::account::{
@@ -50,8 +50,8 @@ const SITE: &str = "https://lost.lemon4ik.kz";
 const UPDATE_TIMEOUT: Duration = Duration::from_secs(15);
 const DOWNLOAD_TIMEOUT: Duration = Duration::from_secs(600);
 const COPIED_FOR: Duration = Duration::from_secs(2);
-const CATBOX_DONE_FOR: Duration = Duration::from_secs(4);
-const CATBOX_FAILED_FOR: Duration = Duration::from_secs(6);
+const PICTURES_DONE_FOR: Duration = Duration::from_secs(4);
+const PICTURES_FAILED_FOR: Duration = Duration::from_secs(6);
 const PREVIEW_DEBOUNCE: Duration = Duration::from_millis(150);
 
 struct Session {
@@ -85,7 +85,7 @@ struct Session {
     folder: RefCell<Option<PathBuf>>,
     clipboard: RefCell<Clipboard>,
     copied: slint::Timer,
-    catbox_reset: slint::Timer,
+    pictures_reset: slint::Timer,
     consent: Cell<Consent>,
     choices: RefCell<Choices>,
     uploading: Cell<bool>,
@@ -172,7 +172,7 @@ impl Session {
             folder: RefCell::new(None),
             clipboard: RefCell::new(Clipboard::system()),
             copied: slint::Timer::default(),
-            catbox_reset: slint::Timer::default(),
+            pictures_reset: slint::Timer::default(),
             consent: Cell::new(Consent::new(false)),
             choices: RefCell::new(Choices::default()),
             uploading: Cell::new(false),
@@ -293,7 +293,7 @@ impl Session {
         {
             let settings = self.settings.borrow();
             state.set_scores_to_show(i32::from(clamped_scores(settings.scores_to_show)));
-            self.consent.set(Consent::new(settings.catbox_confirmed));
+            self.consent.set(Consent::new(settings.pictures_confirmed));
         }
         self.init_mode();
         self.bind(&state);
@@ -1298,7 +1298,7 @@ impl Session {
                 self.log("Deleted the scan from the Lost Scores server");
                 self.toast("Deleted from the server");
             }
-            Ok(Reply::Listed(_) | Reply::Replayed(_)) => {}
+            Ok(Reply::Listed(_) | Reply::Replayed(_) | Reply::Pictured(_)) => {}
             Err(error) => match error.downcast_ref::<ApiError>() {
                 Some(ApiError::LoginRequired) => {
                     self.login_expired();
@@ -1381,7 +1381,7 @@ impl Session {
     fn send_failed(&self, text: &str) {
         self.log(&format!("Sending failed: {text}"));
         self.window.global::<State>().set_status(text.into());
-        self.toast_for(text, CATBOX_FAILED_FOR);
+        self.toast_for(text, PICTURES_FAILED_FOR);
     }
 
     fn toast(&self, text: &str) {
@@ -1474,6 +1474,13 @@ impl Session {
             self.toast("An upload is already running");
             return;
         }
+        if self.sending_login().is_none() {
+            self.log(
+                "Sharing pictures needs your osu! login in Lost Scores: log in on the account card",
+            );
+            self.toast("Log in with osu! to share pictures");
+            return;
+        }
         if self.consent.get().must_ask() {
             if self.choices.borrow_mut().hold_all() {
                 state.set_upload_confirm_open(true);
@@ -1492,7 +1499,7 @@ impl Session {
         consent.accept(remember);
         self.consent.set(consent);
         if remember {
-            self.change_settings(|settings| settings.catbox_confirmed = true);
+            self.change_settings(|settings| settings.pictures_confirmed = true);
         }
         let held = self.choices.borrow_mut().release();
         if !held.is_empty() {
@@ -1506,25 +1513,26 @@ impl Session {
     }
 
     fn upload_all(self: &Rc<Self>, images: Vec<ShareImage>) {
+        let Some(login) = self.sending_login() else {
+            return;
+        };
         self.uploading.set(true);
         let total = images.len();
         let count = match total {
             1 => "1 picture".to_owned(),
             many => format!("{many} pictures"),
         };
-        self.log(&format!("Uploading {count} to catbox..."));
-        self.catbox_reset.stop();
-        self.catbox_progress(&upload::progress_label(1, total));
+        self.log(&format!("Sharing {count} on {}...", login.server));
+        self.pictures_reset.stop();
+        self.pictures_progress(&upload::progress_label(1, total));
+        let courier = self.courier.borrow().clone();
         let weak = self.weak.clone();
         thread::spawn(move || {
-            let agent = upload::agent();
             let mut results = Vec::with_capacity(total);
             for (index, image) in images.iter().enumerate() {
                 let label = upload::progress_label(index + 1, total);
-                on_ui(&weak, move |app| app.catbox_progress(&label));
-                let result =
-                    upload::upload(&agent, &image.path).map_err(|error| format!("{error:#}"));
-                results.push((image.label, result));
+                on_ui(&weak, move |app| app.pictures_progress(&label));
+                results.push((image.label, share_picture(&courier, &login, image)));
             }
             on_ui(&weak, move |app| {
                 app.uploading.set(false);
@@ -1533,57 +1541,58 @@ impl Session {
         });
     }
 
-    fn uploaded_all(&self, results: &[(&'static str, Result<String, String>)]) {
+    fn uploaded_all(&self, results: &[(&'static str, Result<Picture, String>)]) {
         for (label, result) in results {
             match result {
-                Ok(link) => self.log(&format!("{label}: {link}")),
-                Err(error) => self.log(&format!("Could not upload {label}: {error}")),
+                Ok(picture) => self.log(&format!("{label}: {}", picture.url)),
+                Err(error) => self.log(&format!("Could not share {label}: {error}")),
             }
         }
         let upload::Summary {
-            links,
+            link,
             message,
             label,
             tone,
             first_error,
-        } = upload::links_summary(results);
-        if links.is_empty() {
-            self.finish_catbox(&label, tone, &first_error);
+        } = upload::pictures_summary(results);
+        if link.is_empty() {
+            self.finish_pictures(&label, tone, &first_error);
             self.toast(&message);
             return;
         }
-        let shown = links.replace('\n', " ");
-        self.put_on_clipboard(links, move |app, copied| match copied {
+        self.log(&format!("Your pictures: {link}"));
+        let shown = link.clone();
+        self.put_on_clipboard(link, move |app, copied| match copied {
             Ok(()) => {
-                app.finish_catbox(&label, tone, &first_error);
+                app.finish_pictures(&label, tone, &first_error);
                 app.toast(&message);
             }
             Err(error) => {
                 app.log(&format!(
-                    "Uploaded, but the links could not be copied: {error}. Links: {shown}"
+                    "Shared, but the link could not be copied: {error}. Link: {shown}"
                 ));
-                app.finish_catbox(upload::LINKS_IN_THE_LOG, -1, &error);
-                app.toast("Uploaded: the links are in the log");
+                app.finish_pictures(upload::LINK_IN_THE_LOG, -1, &error);
+                app.toast("Shared: the link is in the log");
             }
         });
     }
 
-    fn catbox_progress(&self, label: &str) {
-        set_catbox(&self.window.global::<State>(), label, 0, true, "");
+    fn pictures_progress(&self, label: &str) {
+        set_pictures(&self.window.global::<State>(), label, 0, true, "");
     }
 
-    fn finish_catbox(&self, label: &str, tone: i32, error: &str) {
-        set_catbox(&self.window.global::<State>(), label, tone, false, error);
+    fn finish_pictures(&self, label: &str, tone: i32, error: &str) {
+        set_pictures(&self.window.global::<State>(), label, tone, false, error);
         let hold = if tone > 0 {
-            CATBOX_DONE_FOR
+            PICTURES_DONE_FOR
         } else {
-            CATBOX_FAILED_FOR
+            PICTURES_FAILED_FOR
         };
         let weak = self.weak.clone();
-        self.catbox_reset
+        self.pictures_reset
             .start(slint::TimerMode::SingleShot, hold, move || {
                 if let Some(window) = weak.upgrade() {
-                    set_catbox(&window.global::<State>(), "", 0, false, "");
+                    set_pictures(&window.global::<State>(), "", 0, false, "");
                 }
             });
     }
@@ -2536,15 +2545,32 @@ thread_local! {
     static SESSION: RefCell<Option<Rc<Session>>> = const { RefCell::new(None) };
 }
 
-fn set_catbox(state: &State, label: &str, tone: i32, busy: bool, error: &str) {
-    state.set_catbox_label(label.into());
-    state.set_catbox_tone(tone);
-    state.set_catbox_busy(busy);
-    state.set_catbox_error(error.into());
+fn set_pictures(state: &State, label: &str, tone: i32, busy: bool, error: &str) {
+    state.set_pictures_label(label.into());
+    state.set_pictures_tone(tone);
+    state.set_pictures_busy(busy);
+    state.set_pictures_error(error.into());
 }
 
 fn login_fallback(url: &str) -> String {
     format!("Open this address in a browser to log in: {url}")
+}
+
+fn share_picture(courier: &Courier, login: &Login, image: &ShareImage) -> Result<Picture, String> {
+    let png = std::fs::read(&image.path)
+        .map_err(|error| format!("cannot read {}: {error}", image.path.display()))?;
+    let bytes = upload::webp_of(&png).map_err(|error| format!("{error:#}"))?;
+    match courier(
+        login,
+        Call::Picture {
+            kind: image.kind,
+            bytes,
+        },
+    ) {
+        Ok(Reply::Pictured(picture)) => Ok(picture),
+        Ok(_) => Err("the Lost Scores server gave an unexpected answer".to_owned()),
+        Err(error) => Err(error.to_string()),
+    }
 }
 
 fn on_ui(weak: &Weak<MainWindow>, action: impl FnOnce(&Rc<Session>) + Send + 'static) {
@@ -3273,6 +3299,7 @@ mod tests {
             .into_iter()
             .map(|file| ShareImage {
                 label: "x",
+                kind: "lost",
                 path: root.join(file),
             })
             .collect();
@@ -3383,21 +3410,53 @@ mod tests {
     }
 
     #[test]
+    fn pictures_go_to_the_server_as_webp_only_with_a_login() {
+        let (window, session, root) = nobody(650.0);
+        let state = window.global::<State>();
+        let received = record_calls(&session);
+        for path in shared(&session, root.path()) {
+            image::RgbaImage::from_pixel(2, 2, image::Rgba([1, 2, 3, 255]))
+                .save(&path)
+                .unwrap();
+        }
+        session.ask_upload_all();
+        assert!(!state.get_upload_confirm_open());
+        assert_eq!(
+            state.get_copied_text(),
+            "Log in with osu! to share pictures"
+        );
+        *session.login.borrow_mut() = Some(login());
+        session.ask_upload_all();
+        assert!(state.get_upload_confirm_open());
+        session.confirm_upload(false);
+        assert_eq!(
+            calls(&received, 2),
+            ["tok picture lost true", "tok picture lost true"]
+        );
+    }
+
+    #[test]
     fn a_failed_upload_marks_the_button_with_the_reason_until_it_resets() {
         let (window, session, _root) = session(650.0);
         let state = window.global::<State>();
-        state.set_catbox_busy(true);
-        session.uploaded_all(&[("Badge", Err("cannot reach catbox".to_owned()))]);
-        assert_eq!(state.get_catbox_label(), "Upload failed");
-        assert_eq!(state.get_catbox_tone(), -1);
-        assert!(!state.get_catbox_busy());
-        assert_eq!(state.get_catbox_error(), "Badge: cannot reach catbox");
+        state.set_pictures_busy(true);
+        session.uploaded_all(&[(
+            "Badge",
+            Err("cannot reach the Lost Scores server".to_owned()),
+        )]);
+        assert_eq!(state.get_pictures_label(), "Sharing failed");
+        assert_eq!(state.get_pictures_tone(), -1);
+        assert!(!state.get_pictures_busy());
+        assert_eq!(
+            state.get_pictures_error(),
+            "Badge: cannot reach the Lost Scores server"
+        );
         i_slint_backend_testing::mock_elapsed_time(std::time::Duration::from_secs(5));
-        assert_eq!(state.get_catbox_label(), "Upload failed");
+        assert_eq!(state.get_pictures_label(), "Sharing failed");
         i_slint_backend_testing::mock_elapsed_time(std::time::Duration::from_secs(2));
-        assert_eq!(state.get_catbox_label(), "");
-        assert_eq!(state.get_catbox_tone(), 0);
-        assert_eq!(state.get_catbox_error(), "");
+        assert_eq!(state.get_pictures_label(), "");
+        assert_eq!(state.get_pictures_tone(), 0);
+        assert_eq!(state.get_pictures_error(), "");
     }
 
     #[test]
@@ -4332,6 +4391,9 @@ mod tests {
                 Call::Delete(id) => format!("delete {id}"),
                 Call::List => "list".to_owned(),
                 Call::Replay { id, row, .. } => format!("replay {id} {row}"),
+                Call::Picture { kind, bytes } => {
+                    format!("picture {kind} {}", &bytes[..4] == b"RIFF")
+                }
             };
             sent.lock()
                 .unwrap()

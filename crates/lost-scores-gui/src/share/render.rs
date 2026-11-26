@@ -41,23 +41,25 @@ pub const LOST_FILE: &str = "lost_scores.png";
 pub const POTENTIAL_FILE: &str = "potential_top.png";
 pub const BADGE_FILE: &str = "summary_badge.png";
 
-const IMAGES: [(&str, &str); 3] = [
-    (BADGE_FILE, "Badge"),
-    (LOST_FILE, "Lost Scores"),
-    (POTENTIAL_FILE, "Potential Top"),
+const IMAGES: [(&str, &str, &str); 3] = [
+    (BADGE_FILE, "Badge", "badge"),
+    (LOST_FILE, "Lost Scores", "lost"),
+    (POTENTIAL_FILE, "Potential Top", "potential"),
 ];
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ShareImage {
     pub label: &'static str,
+    pub kind: &'static str,
     pub path: PathBuf,
 }
 
 pub fn images_in(folder: &Path) -> Vec<ShareImage> {
     IMAGES
         .iter()
-        .map(|(file, label)| ShareImage {
+        .map(|(file, label, kind)| ShareImage {
             label,
+            kind,
             path: folder.join(file),
         })
         .filter(|image| image.path.is_file())

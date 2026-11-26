@@ -13,7 +13,7 @@ use lost_scores_app::rows::{Hits, LostRow, OnlineRow, PotentialRow};
 use lost_scores_core::grade::Grade;
 use lost_scores_core::maps::MapStatus;
 use lost_scores_gui::avatar::{GUEST, render_avatar};
-use lost_scores_gui::share::upload::{LINKS_IN_THE_LOG, links_summary, progress_label};
+use lost_scores_gui::share::upload::{LINK_IN_THE_LOG, pictures_summary, progress_label};
 use lost_scores_gui::table::{Column, Tab, Table, when_short};
 use lost_scores_gui::view::{RowsModel, foot};
 use lost_scores_gui::{LogEntry, MainWindow, State};
@@ -68,25 +68,29 @@ fn the_results_header_fits_one_row_in_the_narrowest_window() {
         (LOGICAL.0 * SCALE) as u32,
         (LOGICAL.1 * SCALE) as u32,
     ));
-    let partly = links_summary(&[
-        ("a", Ok("x".to_owned())),
+    let picture = osu_api::Picture {
+        url: "x".to_owned(),
+        page: "y".to_owned(),
+    };
+    let partly = pictures_summary(&[
+        ("a", Ok(picture)),
         ("b", Err("e".to_owned())),
         ("c", Err("e".to_owned())),
     ]);
-    let failed = links_summary(&[("a", Err("e".to_owned()))]);
+    let failed = pictures_summary(&[("a", Err("e".to_owned()))]);
     let labels = [
         String::new(),
         progress_label(1, 1),
         progress_label(2, 3),
         partly.label,
         failed.label,
-        LINKS_IN_THE_LOG.to_owned(),
+        LINK_IN_THE_LOG.to_owned(),
     ];
     for (sent, public) in [("Private", false), ("Published \u{b7} checking", true)] {
         state.set_sent_state(sent.into());
         state.set_sent_public(public);
         for label in &labels {
-            state.set_catbox_label(label.as_str().into());
+            state.set_pictures_label(label.as_str().into());
             thread::sleep(Duration::from_millis(400));
             slint::platform::update_timers_and_animations();
             let switch = ElementHandle::find_by_element_type_name(&window, "ModeSwitch")
@@ -1092,8 +1096,8 @@ fn render_switch_snapshots() {
     state.set_scan_date("30 Sep 2026".into());
     state.set_sent_state("Published \u{b7} checking".into());
     state.set_sent_public(true);
-    state.set_catbox_label("Uploading 2 of 3".into());
-    state.set_catbox_busy(true);
+    state.set_pictures_label("Uploading 2 of 3".into());
+    state.set_pictures_busy(true);
     state.set_show_results(true);
     state.set_images_shown(true);
     draw_sized(
@@ -1101,10 +1105,10 @@ fn render_switch_snapshots() {
         LOGICAL,
         &dir.join("switch3-images-650-widest.png"),
     );
-    state.set_catbox_label("catbox".into());
-    state.set_catbox_busy(false);
+    state.set_pictures_label("Share pictures".into());
+    state.set_pictures_busy(false);
     state.set_upload_confirm_open(true);
-    draw_sized(&surface, LOGICAL, &dir.join("switch3-catbox-warning.png"));
+    draw_sized(&surface, LOGICAL, &dir.join("switch3-share-warning.png"));
     state.set_upload_confirm_open(false);
     state.set_sent_state("".into());
     state.set_sent_public(false);

@@ -27,7 +27,7 @@ pub struct Settings {
     pub check_missing: bool,
     pub show_lost_in_top_image: bool,
     pub scores_to_show: u16,
-    pub catbox_confirmed: bool,
+    pub pictures_confirmed: bool,
     pub update_checked_at: Option<i64>,
     pub update_leftovers: Vec<PathBuf>,
 }
@@ -41,7 +41,7 @@ impl Default for Settings {
             check_missing: false,
             show_lost_in_top_image: false,
             scores_to_show: DEFAULT_SCORES_TO_SHOW,
-            catbox_confirmed: false,
+            pictures_confirmed: false,
             update_checked_at: None,
             update_leftovers: Vec::new(),
         }
@@ -254,15 +254,16 @@ mod tests {
     }
 
     #[test]
-    fn the_catbox_answer_is_off_until_stored() {
+    fn the_pictures_answer_is_off_until_stored() {
         let dir = tempfile::tempdir().unwrap();
         let path = dir.path().join("config.json");
-        fs::write(&path, r#"{"scores_to_show":5}"#).unwrap();
+        fs::write(&path, r#"{"scores_to_show":5,"catbox_confirmed":true}"#).unwrap();
         let mut settings = load_settings(&path);
-        assert!(!settings.catbox_confirmed);
-        settings.catbox_confirmed = true;
+        assert_eq!(settings.scores_to_show, 5);
+        assert!(!settings.pictures_confirmed);
+        settings.pictures_confirmed = true;
         save_settings(&path, &settings).unwrap();
-        assert!(load_settings(&path).catbox_confirmed);
+        assert!(load_settings(&path).pictures_confirmed);
     }
 
     #[test]

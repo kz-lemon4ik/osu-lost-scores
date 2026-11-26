@@ -12,6 +12,7 @@ const BATCH: usize = 50;
 const HOUR: u64 = 3600;
 const MAX_SUBMISSION: usize = 2 * 1024 * 1024;
 pub const MAX_REPLAY: usize = 4 * 1024 * 1024;
+pub const MAX_PICTURE: usize = 4 * 1024 * 1024;
 const UPLOAD_BASE: Duration = Duration::from_secs(30);
 const SLOWEST_UPLOAD_BYTES_PER_SECOND: usize = 32 * 1024;
 pub const SERVER_URL: &str = "https://lost.lemon4ik.kz";
@@ -110,6 +111,15 @@ pub enum ApiError {
         megabytes(.bytes)
     )]
     ReplayTooBig { bytes: usize },
+    #[error("the Lost Scores server takes no new pictures right now; try again later")]
+    PicturesPaused { retry_after: u64 },
+    #[error("the Lost Scores server takes no more pictures from you this month")]
+    PictureQuota,
+    #[error(
+        "this picture is too big to share ({:.1} MB; the server takes 4 MB)",
+        megabytes(.bytes)
+    )]
+    PictureTooBig { bytes: usize },
     #[error("the Lost Scores server answered {status} for {url}")]
     ServerStatus { status: u16, url: String },
     #[error("unexpected answer from the Lost Scores server for {url}")]
@@ -391,6 +401,12 @@ pub struct Submission {
     pub status: String,
 }
 
+#[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
+pub struct Picture {
+    pub url: String,
+    pub page: String,
+}
+
 #[derive(Clone, Debug, Deserialize, PartialEq)]
 pub struct SubmissionInfo {
     pub id: String,
@@ -527,6 +543,34 @@ impl<T: Transport> Server<T> {
         from_server::<Attached>(&url, &response.body).map(|attached| attached.sha256)
     }
 
+    pub fn upload_picture(&mut self, kind: &str, webp: &[u8]) -> Result<Picture, ApiError> {
+        if webp.len() > MAX_PICTURE {
+            return Err(ApiError::PictureTooBig { bytes: webp.len() });
+        }
+        let url = format!("{}/api/v1/images/{}", self.base, encode(kind));
+        let response = self
+            .transport
+            .put(&url, webp, &self.session)
+            .map_err(unreached)?;
+        if !(200..=299).contains(&response.status) {
+            return Err(match refusal(&url, response) {
+                ApiError::ReplayQuota => ApiError::PictureQuota,
+                ApiError::Status { status, url } => ApiError::ServerStatus { status, url },
+                other => other,
+            });
+        }
+        from_server(&url, &response.body)
+    }
+
+    pub fn remove_pictures(&mut self) -> Result<usize, ApiError> {
+        let url = format!("{}/api/v1/images", self.base);
+        let response = self
+            .transport
+            .delete(&url, &self.session)
+            .map_err(unreached)?;
+        from_server::<Removed>(&url, &owned(&url, response)?).map(|removed| removed.removed)
+    }
+
     pub fn delete_submission(&mut self, id: &str) -> Result<(), ApiError> {
         let url = format!("{}/api/v1/submissions/{}", self.base, encode(id));
         let response = self
@@ -660,6 +704,9 @@ fn refusal(url: &str, response: Response) -> ApiError {
                 .unwrap_or(60),
         },
         (503, Some("busy_today")) => ApiError::BusyToday,
+        (503, Some("images_paused")) => ApiError::PicturesPaused {
+            retry_after: told.retry_after.or(response.retry_after).unwrap_or(HOUR),
+        },
         (503, Some("replays_paused")) => ApiError::ReplaysPaused {
             retry_after: told.retry_after.or(response.retry_after).unwrap_or(HOUR),
         },
@@ -688,6 +735,11 @@ struct Token {
 #[derive(Deserialize)]
 struct Attached {
     sha256: String,
+}
+
+#[derive(Deserialize)]
+struct Removed {
+    removed: usize,
 }
 
 #[derive(Deserialize)]
@@ -848,9 +900,9 @@ mod tests {
     use std::time::Duration;
 
     use super::{
-        ApiError, Client, Credentials, Http, Login, Response, Score, ScoreBeatmap, ScoreBeatmapset,
-        ScoreStatistics, Server, Submission, SubmissionInfo, Transport, User, UserKey,
-        UserStatistics, unix_time, upload_timeout,
+        ApiError, Client, Credentials, Http, Login, MAX_PICTURE, Picture, Response, Score,
+        ScoreBeatmap, ScoreBeatmapset, ScoreStatistics, Server, Submission, SubmissionInfo,
+        Transport, User, UserKey, UserStatistics, unix_time, upload_timeout,
     };
 
     #[derive(Default)]
@@ -1252,6 +1304,60 @@ mod tests {
             api.transport.requests,
             ["PUT https://api.test/api/v1/submissions/abc/replays/3 bearer=tok 4 bytes"]
         );
+    }
+
+    #[test]
+    fn a_picture_is_put_by_its_kind_and_answers_its_links() {
+        let fake = Fake::default()
+            .answer(
+                200,
+                r#"{"url":"https://replays.test/i/7/lost-0123456789ab.webp","page":"https://site.test/pictures/7"}"#,
+            )
+            .answer(200, r#"{"removed":3}"#);
+        let mut api = server(fake).with_session("tok");
+        assert_eq!(
+            api.upload_picture("lost", b"RIFF").unwrap(),
+            Picture {
+                url: "https://replays.test/i/7/lost-0123456789ab.webp".into(),
+                page: "https://site.test/pictures/7".into(),
+            }
+        );
+        assert_eq!(api.remove_pictures().unwrap(), 3);
+        assert_eq!(
+            api.transport.requests,
+            [
+                "PUT https://api.test/api/v1/images/lost bearer=tok 4 bytes",
+                "DELETE https://api.test/api/v1/images bearer=tok",
+            ]
+        );
+    }
+
+    #[test]
+    fn the_servers_reasons_for_refusing_a_picture_are_kept() {
+        let fake = Fake::default()
+            .answer(503, r#"{"error":"images_paused","retry_after":3600}"#)
+            .answer(401, r#"{"error":"login_required"}"#)
+            .answer(409, r#"{"error":"quota"}"#)
+            .answer(413, r#"{"error":"too_big"}"#);
+        let mut api = server(fake).with_session("tok");
+        let mut next = || api.upload_picture("badge", b"RIFF").unwrap_err();
+        let paused = next();
+        assert!(matches!(
+            paused,
+            ApiError::PicturesPaused { retry_after: 3600 }
+        ));
+        assert_eq!(
+            paused.to_string(),
+            "the Lost Scores server takes no new pictures right now; try again later"
+        );
+        assert!(matches!(next(), ApiError::LoginRequired));
+        assert!(matches!(next(), ApiError::PictureQuota));
+        assert!(matches!(next(), ApiError::ServerStatus { status: 413, .. }));
+        let huge = vec![0; MAX_PICTURE + 1];
+        assert!(matches!(
+            server(Fake::default()).upload_picture("lost", &huge),
+            Err(ApiError::PictureTooBig { .. })
+        ));
     }
 
     #[test]

@@ -82,9 +82,9 @@ After every scan the window saves three pictures into the scan's folder:
 
 The Images mode shows the three pictures of the shown scan one under the other, in that order. A click on a picture opens it in your image viewer, and a right click offers Copy image and Open. The arrows in the corner jump to the previous or the next picture.
 
-The catbox button next to the switch uploads all three pictures to [catbox.moe](https://catbox.moe) and copies their links, one per line. While it uploads, the button counts the pictures. Then it says whether the links were copied, and after a failure its tooltip shows why. A scan made before the images existed has none, and the view says so.
+The Share pictures button next to the switch puts all three pictures on the Lost Scores site and copies the link to their page, where each one can be opened, downloaded or linked on its own. It needs the osu! login. While it uploads, the button counts the pictures. Then it says whether the link was copied, and after a failure its tooltip shows why. A scan made before the images existed has none, and the view says so.
 
-An upload to catbox.moe is anonymous and public: anyone with the link can see the pictures, and catbox keeps each one until nobody has opened it for two years. They cannot be deleted for free, so the window asks before the first upload, and nothing is uploaded without a click.
+Shared pictures are public: anyone with the link can see them. The window sends them as lossless WebP, the site keeps only your newest picture of each kind, and Remove my pictures on their page deletes them. The window asks before the first upload, and nothing is uploaded without a click.
 
 Covers come from assets.ppy.sh and are cached; Clear cache removes them.
 
@@ -125,7 +125,7 @@ The program has no telemetry. It goes online for these things and nothing else:
 - with your keys these questions go to the osu! API; without them they go to the Lost Scores server at lost.lemon4ik.kz, which gets the player name and the beatmap ids and md5 hashes of the maps that can hold a lost play, and asks osu! for them. The server keeps the map statuses for everybody and the player answers for five minutes, and counts the requests of each account per day to share the queue fairly;
 - the results load the map covers from assets.ppy.sh;
 - once a day, and from Check for updates in About, the window asks GitHub for the latest release, or the mirror at lost.lemon4ik.kz/dl when GitHub does not answer, and downloads a newer signed release from there;
-- the catbox button uploads the pictures of the shown scan to catbox.moe;
+- the Share pictures button puts the pictures of the shown scan on the Lost Scores site;
 - with the osu! login every finished scan goes to your private profile on the Lost Scores server: your player, your lost plays and the Potential Top. Only you see it until you publish it, and replays go out only when you share them. The server keeps your 20 newest private scans, and the trash button next to Share deletes a scan.
 
 Your keys and settings stay on your computer, and with your own API keys so do your scans. The full [privacy policy](https://lost.lemon4ik.kz/privacy) and the [terms of use](https://lost.lemon4ik.kz/terms) are on the website; logging in with osu! accepts both.

@@ -586,16 +586,16 @@ mod tests {
     }
 
     #[test]
-    fn one_catbox_button_sits_next_to_the_switch_and_none_on_the_pictures() {
+    fn one_share_button_sits_next_to_the_switch_and_none_on_the_pictures() {
         let window = images_window(650.0, &["Badge", "Lost Scores", "Potential Top"]);
         let state = window.global::<State>();
         state.set_images_shown(true);
         i_slint_backend_testing::mock_elapsed_time(std::time::Duration::from_millis(400));
         let labelled =
             |label: &str| ElementHandle::find_by_accessible_label(&window, label).count();
-        assert_eq!(labelled("catbox"), 1);
+        assert_eq!(labelled("Share pictures"), 1);
         assert_eq!(labelled("Open"), 0);
-        let catbox = ElementHandle::find_by_accessible_label(&window, "catbox")
+        let share = ElementHandle::find_by_accessible_label(&window, "Share pictures")
             .next()
             .unwrap();
         let switch = ElementHandle::find_by_element_type_name(&window, "ModeSwitch")
@@ -603,15 +603,15 @@ mod tests {
             .unwrap();
         let middle =
             |element: &ElementHandle| element.absolute_position().y + element.size().height / 2.0;
-        assert!((middle(&catbox) - middle(&switch)).abs() < 2.0);
-        assert!(catbox.absolute_position().x + catbox.size().width <= switch.absolute_position().x);
+        assert!((middle(&share) - middle(&switch)).abs() < 2.0);
+        assert!(share.absolute_position().x + share.size().width <= switch.absolute_position().x);
         state.set_images_shown(false);
         i_slint_backend_testing::mock_elapsed_time(std::time::Duration::from_millis(400));
-        assert_eq!(labelled("catbox"), 0);
+        assert_eq!(labelled("Share pictures"), 0);
     }
 
     #[test]
-    fn the_catbox_button_uploads_all_pictures_at_once() {
+    fn the_share_button_uploads_all_pictures_at_once() {
         let window = images_window(650.0, &["Badge", "Lost Scores", "Potential Top"]);
         let state = window.global::<State>();
         state.set_images_shown(true);
@@ -619,7 +619,7 @@ mod tests {
         let seen = uploads.clone();
         state.on_upload_all(move || seen.set(seen.get() + 1));
         i_slint_backend_testing::mock_elapsed_time(std::time::Duration::from_millis(400));
-        ElementHandle::find_by_accessible_label(&window, "catbox")
+        ElementHandle::find_by_accessible_label(&window, "Share pictures")
             .next()
             .unwrap()
             .mock_single_click(PointerEventButton::Left);
@@ -631,15 +631,15 @@ mod tests {
     }
 
     #[test]
-    fn the_catbox_button_shows_the_upload_and_ignores_clicks_while_busy() {
+    fn the_share_button_shows_the_upload_and_ignores_clicks_while_busy() {
         let window = images_window(650.0, &["Badge", "Lost Scores"]);
         let state = window.global::<State>();
         state.set_images_shown(true);
         let uploads = Rc::new(Cell::new(0));
         let seen = uploads.clone();
         state.on_upload_all(move || seen.set(seen.get() + 1));
-        state.set_catbox_busy(true);
-        state.set_catbox_label("Uploading 2 of 3".into());
+        state.set_pictures_busy(true);
+        state.set_pictures_label("Uploading 2 of 3".into());
         i_slint_backend_testing::mock_elapsed_time(std::time::Duration::from_millis(400));
         let button = |label: &str| {
             ElementHandle::find_by_accessible_label(&window, label)
@@ -648,15 +648,15 @@ mod tests {
         };
         button("Uploading 2 of 3").mock_single_click(PointerEventButton::Left);
         assert_eq!(uploads.get(), 0);
-        state.set_catbox_busy(false);
-        state.set_catbox_label("catbox".into());
+        state.set_pictures_busy(false);
+        state.set_pictures_label("Share pictures".into());
         i_slint_backend_testing::mock_elapsed_time(std::time::Duration::from_millis(50));
-        button("catbox").mock_single_click(PointerEventButton::Left);
+        button("Share pictures").mock_single_click(PointerEventButton::Left);
         assert_eq!(uploads.get(), 1);
     }
 
     #[test]
-    fn in_one_column_the_catbox_button_takes_the_place_of_the_search() {
+    fn in_one_column_the_share_button_takes_the_place_of_the_search() {
         let window = images_window(650.0, &["Badge"]);
         let state = window.global::<State>();
         state.set_images_shown(false);
@@ -667,16 +667,16 @@ mod tests {
         let search_x = search.absolute_position().x + search.size().width;
         state.set_images_shown(true);
         i_slint_backend_testing::mock_elapsed_time(std::time::Duration::from_millis(400));
-        let catbox = ElementHandle::find_by_element_type_name(&window, "CatboxButton")
+        let share = ElementHandle::find_by_element_type_name(&window, "PicturesButton")
             .next()
             .unwrap();
         let switch = ElementHandle::find_by_element_type_name(&window, "ModeSwitch")
             .next()
             .unwrap();
-        assert!((catbox.absolute_position().x + catbox.size().width - search_x).abs() < 1.0);
+        assert!((share.absolute_position().x + share.size().width - search_x).abs() < 1.0);
         let middle =
             |element: &ElementHandle| element.absolute_position().y + element.size().height / 2.0;
-        assert!((middle(&catbox) - middle(&switch)).abs() < 2.0);
+        assert!((middle(&share) - middle(&switch)).abs() < 2.0);
     }
 
     fn picture(window: &MainWindow, label: &str) -> ElementHandle {
@@ -760,7 +760,7 @@ mod tests {
         assert_eq!(labelled("Lost Scores"), 0);
         assert_eq!(labelled("Badge"), 0);
         assert_eq!(labelled("Open"), 0);
-        assert_eq!(labelled("catbox"), 1);
+        assert_eq!(labelled("Share pictures"), 1);
     }
 
     #[test]
@@ -778,7 +778,7 @@ mod tests {
             0
         );
         assert_eq!(
-            ElementHandle::find_by_accessible_label(&window, "catbox").count(),
+            ElementHandle::find_by_accessible_label(&window, "Share pictures").count(),
             0
         );
     }
@@ -1236,7 +1236,7 @@ mod tests {
     }
 
     #[test]
-    fn the_catbox_warning_works_without_a_mouse() {
+    fn the_share_warning_works_without_a_mouse() {
         let (window, calls) = results_window();
         let state = window.global::<State>();
         state.set_upload_confirm_open(true);
@@ -1276,7 +1276,7 @@ mod tests {
         state.set_sent_public(true);
         settle();
         assert!(
-            ElementHandle::find_by_accessible_label(&window, "Share")
+            ElementHandle::find_by_accessible_label(&window, "Share pictures")
                 .next()
                 .is_none()
         );

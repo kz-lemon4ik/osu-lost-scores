@@ -41,7 +41,7 @@ On a Mac with Apple Silicon, with the zip downloaded from the draft or the test 
 - [ ] The Dock shows the lemon, and no second icon appears while the pictures render.
 - [ ] Text, icons and pictures stay sharp on the Retina screen and on an external monitor.
 - [ ] The folder button picks an osu! folder inside a Wine wrapper or a copied one; a real scan with your own keys.
-- [ ] Images mode: a click opens a picture in Preview; Copy image pastes into Telegram and Discord; catbox.
+- [ ] Images mode: a click opens a picture in Preview; Copy image pastes into Telegram and Discord; Share pictures.
 - [ ] A cross on an older scan deletes it after the confirmation, and its folder is gone from disk.
 - [ ] The command line from its zip in Terminal, after `xattr -d com.apple.quarantine lost-scores`.
 
@@ -66,7 +66,7 @@ On a real Windows 10 or 11 machine with osu!stable, with the exe downloaded from
 - [ ] The picture renderer is the same exe started in the background: no console window flashes and no busy cursor stays; its warnings reach the log.
 - [ ] Three PNGs in the scan folder; the folder icon in the results header opens Explorer there.
 - [ ] Images mode: a click opens a picture in the default viewer; a right click, Copy image, pastes into Discord, Telegram and Paint (check the transparent corners).
-- [ ] catbox: the warning sheet before the first upload, the count on the button while uploading, and the links on the clipboard, one per line.
+- [ ] Share pictures: the warning sheet before the first upload, the count on the button while uploading, the link to the pictures page on the clipboard, and the three pictures on that page.
 
 ### History
 - [ ] A cross on an older scan deletes it after the confirmation, and its folder is gone from disk.

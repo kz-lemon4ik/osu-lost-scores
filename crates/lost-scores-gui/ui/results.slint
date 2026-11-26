@@ -944,7 +944,7 @@ component OfferCard inherits Rectangle {
     }
 }
 
-component CatboxButton inherits VerticalLayout {
+component PicturesButton inherits VerticalLayout {
     alignment: center;
     button := Rectangle {
         width: row.preferred-width + 26px;
@@ -952,27 +952,17 @@ component CatboxButton inherits VerticalLayout {
         border-radius: 10px;
         background: T.btn;
         border-width: 2px;
-        border-color: State.catbox-tone > 0 ? T.up : (State.catbox-tone < 0 ? T.down : (ta.has-hover && !State.catbox-busy ? T.acc : transparent));
+        border-color: State.pictures-tone > 0 ? T.up : (State.pictures-tone < 0 ? T.down : (ta.has-hover && !State.pictures-busy ? T.acc : transparent));
         animate border-color { duration: 150ms; }
         row := HorizontalLayout {
             x: 13px;
             width: parent.width - 26px;
             spacing: 8px;
             alignment: center;
-            if State.catbox-label == "": VerticalLayout {
-                alignment: center;
-                Image {
-                    source: @image-url("../assets/i-cloud-up.svg");
-                    width: 20px;
-                    height: 16px;
-                    image-fit: contain;
-                    colorize: #ffffff;
-                }
-            }
             Text {
                 accessible-role: none;
-                text: State.catbox-label != "" ? State.catbox-label : "catbox";
-                color: State.catbox-busy ? T.k : #ffffff;
+                text: State.pictures-label != "" ? State.pictures-label : "Share pictures";
+                color: State.pictures-busy ? T.k : #ffffff;
                 font-size: 14px;
                 font-weight: 600;
                 vertical-alignment: center;
@@ -980,13 +970,13 @@ component CatboxButton inherits VerticalLayout {
         }
         ta := TipArea {
             accessible-role: AccessibleRole.button;
-            accessible-label: State.catbox-label != "" ? State.catbox-label : "catbox";
-            tip: State.catbox-error != "" ? State.catbox-error : "Upload all pictures to catbox.moe for public links";
+            accessible-label: State.pictures-label != "" ? State.pictures-label : "Share pictures";
+            tip: State.pictures-error != "" ? State.pictures-error : "Put all pictures on the Lost Scores site and copy the link to them";
             anchor: button.absolute-position;
             anchor-height: button.height;
-            mouse-cursor: State.catbox-busy ? MouseCursor.default : MouseCursor.pointer;
+            mouse-cursor: State.pictures-busy ? MouseCursor.default : MouseCursor.pointer;
             clicked => {
-                if (!State.catbox-busy) {
+                if (!State.pictures-busy) {
                     State.upload-all();
                 }
             }
@@ -1541,11 +1531,11 @@ export component ResultsPanel inherits Rectangle {
                 if State.has-results && !root.view-images: SearchToggle {
                     opacity: root.body-fade;
                 }
-                if State.has-results && root.view-images && State.has-images: CatboxButton {
+                if State.has-results && root.view-images && State.has-images: PicturesButton {
                     opacity: root.body-fade;
                 }
                 if State.has-results: ModeSwitch {
-                    compact: root.narrow && State.catbox-label != "";
+                    compact: root.narrow && (State.pictures-label != "" || (root.view-images && State.has-images));
                 }
             }
             offer-slot := Rectangle {

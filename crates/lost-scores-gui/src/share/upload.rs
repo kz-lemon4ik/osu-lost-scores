@@ -1,93 +1,24 @@
-use std::path::Path;
-use std::time::{Duration, SystemTime, UNIX_EPOCH};
-
-use anyhow::{Context, Result, anyhow};
+use anyhow::{Context, Result};
+use image::codecs::webp::WebPEncoder;
+use image::{ExtendedColorType, ImageFormat};
+use osu_api::Picture;
 
 use crate::share::render::ShareImage;
 
-pub const CATBOX_API: &str = "https://catbox.moe/user/api.php";
-const LINK_PREFIX: &str = "https://files.catbox.moe/";
-const CONNECT_TIMEOUT: Duration = Duration::from_secs(15);
-const MIN_TOTAL: Duration = Duration::from_secs(60);
-const SLOWEST_BYTES_PER_SECOND: u64 = 50_000;
-const MAX_ANSWER: u64 = 64 * 1024;
-const ERROR_TEXT_CHARS: usize = 120;
-
-pub fn multipart_body(boundary: &str, file_name: &str, png: &[u8]) -> Vec<u8> {
-    let mut body = Vec::with_capacity(png.len() + 512);
-    body.extend_from_slice(
-        format!(
-            "--{boundary}\r\nContent-Disposition: form-data; name=\"reqtype\"\r\n\r\nfileupload\r\n--{boundary}\r\nContent-Disposition: form-data; name=\"fileToUpload\"; filename=\"{file_name}\"\r\nContent-Type: image/png\r\n\r\n"
+pub fn webp_of(png: &[u8]) -> Result<Vec<u8>> {
+    let pixels = image::load_from_memory_with_format(png, ImageFormat::Png)
+        .context("cannot read the picture")?
+        .into_rgba8();
+    let mut webp = Vec::new();
+    WebPEncoder::new_lossless(&mut webp)
+        .encode(
+            pixels.as_raw(),
+            pixels.width(),
+            pixels.height(),
+            ExtendedColorType::Rgba8,
         )
-        .as_bytes(),
-    );
-    body.extend_from_slice(png);
-    body.extend_from_slice(format!("\r\n--{boundary}--\r\n").as_bytes());
-    body
-}
-
-pub fn parse_link(status: u16, body: &str) -> Result<String> {
-    let text = body.trim();
-    if status == 200 && text.starts_with(LINK_PREFIX) && !text.contains(char::is_whitespace) {
-        return Ok(text.to_owned());
-    }
-    let shown: String = text
-        .lines()
-        .next()
-        .unwrap_or_default()
-        .chars()
-        .take(ERROR_TEXT_CHARS)
-        .collect();
-    Err(anyhow!("catbox answered {status}: {shown}"))
-}
-
-pub fn total_timeout(bytes: u64) -> Duration {
-    MIN_TOTAL.max(Duration::from_secs(bytes / SLOWEST_BYTES_PER_SECOND))
-}
-
-pub fn agent() -> ureq::Agent {
-    ureq::Agent::config_builder()
-        .timeout_connect(Some(CONNECT_TIMEOUT))
-        .user_agent(lost_scores_app::online::USER_AGENT)
-        .http_status_as_error(false)
-        .build()
-        .into()
-}
-
-fn boundary() -> String {
-    let nanos = SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .map_or(0, |since| since.as_nanos());
-    format!("----LostScores{nanos:x}")
-}
-
-pub fn upload(agent: &ureq::Agent, file: &Path) -> Result<String> {
-    let png = std::fs::read(file).with_context(|| format!("cannot read {}", file.display()))?;
-    let name = file
-        .file_name()
-        .and_then(|name| name.to_str())
-        .unwrap_or("image.png");
-    let boundary = boundary();
-    let body = multipart_body(&boundary, name, &png);
-    let mut response = agent
-        .post(CATBOX_API)
-        .config()
-        .timeout_global(Some(total_timeout(png.len() as u64)))
-        .build()
-        .header(
-            "Content-Type",
-            format!("multipart/form-data; boundary={boundary}"),
-        )
-        .send(&body[..])
-        .context("cannot reach catbox")?;
-    let status = response.status().as_u16();
-    let answer = response
-        .body_mut()
-        .with_config()
-        .limit(MAX_ANSWER)
-        .read_to_string()
-        .unwrap_or_default();
-    parse_link(status, &answer)
+        .context("cannot turn the picture into WebP")?;
+    Ok(webp)
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -142,38 +73,40 @@ impl Choices {
     }
 }
 
-pub const LINKS_IN_THE_LOG: &str = "Links in the log";
+pub const LINK_IN_THE_LOG: &str = "Link in the log";
 
 pub struct Summary {
-    pub links: String,
+    pub link: String,
     pub message: String,
     pub label: String,
     pub tone: i32,
     pub first_error: String,
 }
 
-pub fn links_summary(results: &[(&str, Result<String, String>)]) -> Summary {
-    let links: Vec<&str> = results
+pub fn pictures_summary(results: &[(&str, Result<Picture, String>)]) -> Summary {
+    let shared: Vec<&Picture> = results
         .iter()
-        .filter_map(|(_, result)| result.as_deref().ok())
+        .filter_map(|(_, result)| result.as_ref().ok())
         .collect();
-    let message = match (links.len(), results.len()) {
-        (0, _) => "Could not upload: see the log".to_owned(),
-        (1, 1) => "Link copied".to_owned(),
-        (done, total) if done == total => format!("{done} links copied"),
-        (done, total) => format!("Uploaded {done} of {total}: see the log"),
+    let message = match (shared.len(), results.len()) {
+        (0, _) => "Could not share: see the log".to_owned(),
+        (done, total) if done == total => "Link to your pictures copied".to_owned(),
+        (done, total) => format!("Shared {done} of {total}: see the log"),
     };
-    let (label, tone) = match (links.len(), results.len()) {
-        (0, _) => ("Upload failed".to_owned(), -1),
-        (done, total) if done == total => ("Links copied".to_owned(), 1),
-        (done, total) => (format!("Uploaded {done} of {total}"), -1),
+    let (label, tone) = match (shared.len(), results.len()) {
+        (0, _) => ("Sharing failed".to_owned(), -1),
+        (done, total) if done == total => ("Link copied".to_owned(), 1),
+        (done, total) => (format!("Shared {done} of {total}"), -1),
     };
     let first_error = results
         .iter()
         .find_map(|(name, result)| result.as_ref().err().map(|why| format!("{name}: {why}")))
         .unwrap_or_default();
     Summary {
-        links: links.join("\n"),
+        link: shared
+            .first()
+            .map(|picture| picture.page.clone())
+            .unwrap_or_default(),
         message,
         label,
         tone,
@@ -191,52 +124,42 @@ pub fn progress_label(done: usize, total: usize) -> String {
 
 #[cfg(test)]
 mod tests {
+    use std::io::Cursor;
     use std::path::PathBuf;
 
-    use std::time::Duration;
+    use image::{ImageFormat, Rgba, RgbaImage};
+    use osu_api::Picture;
 
-    use super::{
-        Choices, Consent, links_summary, multipart_body, parse_link, progress_label, total_timeout,
-    };
+    use super::{Choices, Consent, pictures_summary, progress_label, webp_of};
     use crate::share::render::ShareImage;
 
-    const LINK: &str = "https://files.catbox.moe/abc123.png";
+    const PAGE: &str = "https://lost.lemon4ik.kz/pictures/7";
 
-    #[test]
-    fn the_body_has_reqtype_and_the_file() {
-        let png = [0x89, b'P', b'N', b'G', 0, 13, 10, 255, 0];
-        let body = multipart_body("XBOUNDARY", "lost_scores.png", &png);
-        let text = String::from_utf8_lossy(&body);
-        assert!(text.starts_with("--XBOUNDARY\r\n"));
-        assert!(text.contains(
-            "Content-Disposition: form-data; name=\"reqtype\"\r\n\r\nfileupload\r\n--XBOUNDARY\r\n"
-        ));
-        assert!(text.contains(
-            "Content-Disposition: form-data; name=\"fileToUpload\"; filename=\"lost_scores.png\"\r\nContent-Type: image/png\r\n\r\n"
-        ));
-        assert!(text.ends_with("\r\n--XBOUNDARY--\r\n"));
-        assert!(body.windows(png.len()).any(|window| window == png));
-        assert!(!text.contains("userhash"));
+    fn picture(kind: &str) -> Result<Picture, String> {
+        Ok(Picture {
+            url: format!("https://replays.lemon4ik.kz/i/7/{kind}-0123456789ab.webp"),
+            page: PAGE.to_owned(),
+        })
     }
 
     #[test]
-    fn only_a_catbox_link_is_accepted() {
-        assert_eq!(parse_link(200, &format!("{LINK}\n")).unwrap(), LINK);
-        let page = "<html><body>Something went wrong</body></html>";
-        assert!(parse_link(200, page).is_err());
-        let error = parse_link(412, "Not allowed").unwrap_err().to_string();
-        assert!(error.contains("412"), "{error}");
-        let error = parse_link(500, LINK).unwrap_err().to_string();
-        assert!(error.contains("500"), "{error}");
-    }
-
-    #[test]
-    fn the_total_timeout_grows_with_the_file() {
-        assert_eq!(total_timeout(0), Duration::from_secs(60));
-        assert_eq!(total_timeout(1_300_000), Duration::from_secs(60));
-        assert_eq!(total_timeout(3_000_000), Duration::from_secs(60));
-        assert_eq!(total_timeout(10_000_000), Duration::from_secs(200));
-        assert_eq!(total_timeout(20_000_000), Duration::from_secs(400));
+    fn a_png_becomes_a_lossless_webp_with_the_same_pixels() {
+        let mut drawn = RgbaImage::new(3, 2);
+        for (index, pixel) in drawn.pixels_mut().enumerate() {
+            *pixel = Rgba([index as u8 * 40, 200, 255 - index as u8, 255]);
+        }
+        let mut png = Vec::new();
+        drawn
+            .write_to(&mut Cursor::new(&mut png), ImageFormat::Png)
+            .unwrap();
+        let webp = webp_of(&png).unwrap();
+        assert_eq!(&webp[..4], b"RIFF");
+        assert_eq!(&webp[8..16], b"WEBPVP8L");
+        let back = image::load_from_memory_with_format(&webp, ImageFormat::WebP)
+            .unwrap()
+            .into_rgba8();
+        assert_eq!(back, drawn);
+        assert!(webp_of(b"not a png").is_err());
     }
 
     #[test]
@@ -252,9 +175,10 @@ mod tests {
         assert!(!Consent::new(true).must_ask());
     }
 
-    fn image(label: &'static str, path: &str) -> ShareImage {
+    fn image(label: &'static str, kind: &'static str, path: &str) -> ShareImage {
         ShareImage {
             label,
+            kind,
             path: PathBuf::from(path),
         }
     }
@@ -263,16 +187,16 @@ mod tests {
     fn the_sheet_keeps_every_picture_it_was_shown_with() {
         let mut choices = Choices::default();
         choices.replace(vec![
-            image("Badge", "/a/badge.png"),
-            image("Lost Scores", "/a/lost.png"),
+            image("Badge", "badge", "/a/badge.png"),
+            image("Lost Scores", "lost", "/a/lost.png"),
         ]);
         assert!(choices.hold_all());
-        choices.replace(vec![image("Lost Scores", "/b/lost.png")]);
+        choices.replace(vec![image("Lost Scores", "lost", "/b/lost.png")]);
         assert_eq!(
             choices.release(),
             [
-                image("Badge", "/a/badge.png"),
-                image("Lost Scores", "/a/lost.png")
+                image("Badge", "badge", "/a/badge.png"),
+                image("Lost Scores", "lost", "/a/lost.png")
             ]
         );
         assert!(choices.release().is_empty());
@@ -281,55 +205,30 @@ mod tests {
     }
 
     #[test]
-    fn the_links_and_the_message_follow_what_was_uploaded() {
-        let ok = |link: &str| Ok(link.to_owned());
+    fn the_page_link_and_the_message_follow_what_was_shared() {
         let failed = || Err("timeout".to_owned());
-        let all = links_summary(&[
-            ("Badge", ok("https://files.catbox.moe/a.png")),
-            ("Lost Scores", ok("https://files.catbox.moe/b.png")),
-            ("Potential Top", ok("https://files.catbox.moe/c.png")),
+        let all = pictures_summary(&[
+            ("Badge", picture("badge")),
+            ("Lost Scores", picture("lost")),
+            ("Potential Top", picture("potential")),
         ]);
-        assert_eq!(
-            all.links,
-            "https://files.catbox.moe/a.png\nhttps://files.catbox.moe/b.png\nhttps://files.catbox.moe/c.png"
-        );
-        assert_eq!(all.message, "3 links copied");
-        let some = links_summary(&[
-            ("Badge", ok("https://files.catbox.moe/a.png")),
-            ("Lost Scores", failed()),
-        ]);
-        assert_eq!(some.links, "https://files.catbox.moe/a.png");
-        assert_eq!(some.message, "Uploaded 1 of 2: see the log");
-        let none = links_summary(&[("Badge", failed())]);
-        assert_eq!(none.links, "");
-        assert_eq!(none.message, "Could not upload: see the log");
-        let one = links_summary(&[("Badge", ok("https://files.catbox.moe/a.png"))]);
-        assert_eq!(one.message, "Link copied");
-    }
-
-    #[test]
-    fn the_button_shows_how_the_upload_ended() {
-        let ok = |link: &str| Ok(link.to_owned());
-        let failed = |why: &str| Err(why.to_owned());
-        let all = links_summary(&[
-            ("Badge", ok("https://files.catbox.moe/a.png")),
-            ("Lost Scores", ok("https://files.catbox.moe/b.png")),
-        ]);
-        assert_eq!((all.label.as_str(), all.tone), ("Links copied", 1));
+        assert_eq!(all.link, PAGE);
+        assert_eq!(all.message, "Link to your pictures copied");
+        assert_eq!((all.label.as_str(), all.tone), ("Link copied", 1));
         assert_eq!(all.first_error, "");
-        let some = links_summary(&[
-            ("Badge", ok("https://files.catbox.moe/a.png")),
-            ("Lost Scores", failed("catbox answered 412: no file")),
-            ("Potential Top", failed("timeout")),
+        let some = pictures_summary(&[
+            ("Badge", picture("badge")),
+            ("Lost Scores", failed()),
+            ("Potential Top", Err("the server is busy".to_owned())),
         ]);
-        assert_eq!((some.label.as_str(), some.tone), ("Uploaded 1 of 3", -1));
-        assert_eq!(
-            some.first_error,
-            "Lost Scores: catbox answered 412: no file"
-        );
-        let none = links_summary(&[("Badge", failed("cannot reach catbox"))]);
-        assert_eq!((none.label.as_str(), none.tone), ("Upload failed", -1));
-        assert_eq!(none.first_error, "Badge: cannot reach catbox");
+        assert_eq!(some.link, PAGE);
+        assert_eq!(some.message, "Shared 1 of 3: see the log");
+        assert_eq!((some.label.as_str(), some.tone), ("Shared 1 of 3", -1));
+        assert_eq!(some.first_error, "Lost Scores: timeout");
+        let none = pictures_summary(&[("Badge", failed())]);
+        assert_eq!(none.link, "");
+        assert_eq!(none.message, "Could not share: see the log");
+        assert_eq!((none.label.as_str(), none.tone), ("Sharing failed", -1));
     }
 
     #[test]

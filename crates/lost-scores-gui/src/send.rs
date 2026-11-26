@@ -8,7 +8,7 @@ use lost_scores_app::pipeline::PotentialResult;
 use lost_scores_app::replays::{self, Change, Outcome};
 use lost_scores_app::rows::thousands;
 use lost_scores_app::session::Session as Login;
-use osu_api::{ApiError, Http, Server, Submission, SubmissionInfo};
+use osu_api::{ApiError, Http, Picture, Server, Submission, SubmissionInfo};
 
 pub enum Call {
     Submit(Vec<u8>),
@@ -21,6 +21,10 @@ pub enum Call {
         row: usize,
         bytes: Vec<u8>,
     },
+    Picture {
+        kind: &'static str,
+        bytes: Vec<u8>,
+    },
 }
 
 pub enum Reply {
@@ -28,6 +32,7 @@ pub enum Reply {
     Deleted,
     Listed(Vec<SubmissionInfo>),
     Replayed(String),
+    Pictured(Picture),
 }
 
 pub type Courier = Arc<dyn Fn(&Login, Call) -> Result<Reply, ApiError> + Send + Sync>;
@@ -44,6 +49,9 @@ pub fn over_http() -> Courier {
             Call::List => server.submissions().map(Reply::Listed),
             Call::Replay { id, row, bytes } => {
                 server.upload_replay(&id, row, &bytes).map(Reply::Replayed)
+            }
+            Call::Picture { kind, bytes } => {
+                server.upload_picture(kind, &bytes).map(Reply::Pictured)
             }
         }
     })
