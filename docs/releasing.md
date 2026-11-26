@@ -3,7 +3,7 @@
 1. Set the version in `[workspace.package]` of `Cargo.toml`, run `cargo build` so that `Cargo.lock` follows, and write `docs/releases/<version>.md`.
 2. Commit, push, and wait for a green CI on Linux and Windows.
 3. Optional test build: run the Release workflow by hand on main (Actions, Release, "Run workflow", or `gh workflow run release.yml`). It builds the same files with `<version>-test-<commit>` in their names, as the artifacts Linux, Windows and macOS of the run, and creates no release. Run by hand on a tag, it behaves like the tag push.
-4. Tag the rosu-pp commit that `crates/lost-scores-core/Cargo.toml` pins in kz-lemon4ik/rosu-pp as `lost-scores-<version>` and push that tag. A fork branch can be deleted or rewritten; the tag keeps the commit, so the release can always be built from source. Two releases on the same commit simply give it two tags.
+4. Tag the fork commits the release pins as `lost-scores-<version>` and push those tags: the rosu-pp commit that `crates/lost-scores-core/Cargo.toml` and `crates/losu-pp/Cargo.toml` pin in kz-lemon4ik/rosu-pp, and the rosu-pp-older commit that `crates/losu-pp/Cargo.toml` pins in kz-lemon4ik/rosu-pp-older. A fork branch can be deleted or rewritten; the tag keeps the commit, so the release can always be built from source. Two releases on the same commit simply give it two tags.
 5. Push the tag `v<version>`. The Release workflow checks that the tag matches `Cargo.toml`, builds the files and creates a draft release with them, `SHA256SUMS` and the notes file.
 6. Check the files of the draft (below), sign it with `scripts/sign-release.sh v<version>`, then publish the draft by hand. The script downloads `SHA256SUMS` of the draft, signs it with the minisign key in `~/.minisign/minisign.key` (it asks for the key's password) and attaches `SHA256SUMS.minisig`. The window installs only releases whose `SHA256SUMS` carries this signature and whose file matches its checksum; an unsigned release is shown to players as a link only.
 7. Mirror the published release with `scripts/mirror-release.sh v<version>`. The script downloads the files of the release, checks the signature and the checksums, and uploads them with a `latest.json` manifest to the R2 bucket `lost-scores-releases`, which the Worker serves at `https://lost.lemon4ik.kz/dl/`. When GitHub cannot be reached, the window reads the manifest and downloads the update from the mirror; it still installs only files that match the signed `SHA256SUMS`. The script needs `gh`, `minisign`, `python3` and a wrangler login.
@@ -23,7 +23,7 @@ While the repository is private, a macOS minute of GitHub Actions counts ten tim
 The backend reads once a day which `ppy.osu.Game.Rulesets.Osu` version osu-queue-score-statistics deploys and sends one Telegram alert when it is not the app's formula.
 
 1. Bring the rosu-pp fork up to the new version and compare its pp with the pp osu! shows for a top of real scores: at least 199 of 200 plays within 0.01 pp.
-2. Pin the new fork commit in `crates/lost-scores-core/Cargo.toml` and set `FORMULA` in `crates/lost-scores-core/src/pp.rs` to the new version.
+2. Pin the new fork commit in `crates/lost-scores-core/Cargo.toml` and as `rosu-pp-live` in `crates/losu-pp/Cargo.toml`, and set `FORMULA` in `crates/lost-scores-core/src/pp.rs` to the new version.
 3. Set `FORMULA` in `src/formula.ts` of the backend to the same version and deploy it, so that the alert stops.
 4. Release the app as above.
 

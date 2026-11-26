@@ -2899,7 +2899,7 @@ dependencies = [
  "md-5",
  "osu-formats",
  "rayon",
- "rosu-pp",
+ "rosu-pp 4.0.1 (git+https://github.com/kz-lemon4ik/rosu-pp?rev=ada8d28e52eb807f29aa21154f76b1ed6ce9af9d)",
  "serde",
  "serde_json",
  "tempfile",
@@ -2927,6 +2927,16 @@ dependencies = [
  "tempfile",
  "ureq",
  "winresource",
+]
+
+[[package]]
+name = "losu-pp"
+version = "0.1.0"
+dependencies = [
+ "rosu-pp 4.0.1 (registry+https://github.com/rust-lang/crates.io-index)",
+ "rosu-pp 4.0.1 (git+https://github.com/kz-lemon4ik/rosu-pp?rev=ada8d28e52eb807f29aa21154f76b1ed6ce9af9d)",
+ "rosu-pp-older",
+ "serde_json",
 ]
 
 [[package]]
@@ -4201,11 +4211,31 @@ checksum = "cc58d42f8f2308b4b241de147827af84179d0a318de250495c7c5e47cb701cd9"
 [[package]]
 name = "rosu-pp"
 version = "4.0.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "697808a7bff3a12f18f519c7111de1df1846ae5b937561d56117658626cab978"
+dependencies = [
+ "divan",
+ "rosu-map",
+ "rosu-mods",
+]
+
+[[package]]
+name = "rosu-pp"
+version = "4.0.1"
 source = "git+https://github.com/kz-lemon4ik/rosu-pp?rev=ada8d28e52eb807f29aa21154f76b1ed6ce9af9d#ada8d28e52eb807f29aa21154f76b1ed6ce9af9d"
 dependencies = [
  "divan",
  "rosu-map",
  "rosu-mods",
+]
+
+[[package]]
+name = "rosu-pp-older"
+version = "0.2.0"
+source = "git+https://github.com/kz-lemon4ik/rosu-pp-older?rev=641b7b42b7a1f0fc2895107d54462a5b7255e60a#641b7b42b7a1f0fc2895107d54462a5b7255e60a"
+dependencies = [
+ "rosu-map",
+ "rosu-pp 4.0.1 (registry+https://github.com/rust-lang/crates.io-index)",
 ]
 
 [[package]]

@@ -39,6 +39,22 @@ jobs:
         run: cargo clippy --workspace --all-targets --locked -- -D warnings
       - name: Tests
         run: cargo test --workspace --locked
+      - name: Older pp formulas
+        if: runner.os == 'Linux'
+        run: |
+          suite="$RUNNER_TEMP/oppai"
+          mkdir -p "$suite"
+          curl -fsSL -o "$suite/maps.tar.xz" https://github.com/Francesco149/oppai-ng/releases/download/1.1.52/test_suite_2018-11-09.tar.xz
+          curl -fsSL -o "$suite/test_suite.c" https://raw.githubusercontent.com/Francesco149/oppai-ng/1.1.52/test/test_suite.c
+          printf '%s  %s\n' \
+            4c857361211f8a43d612f3ee286833aae1057c2a951d6f772dd7dcfff948aa20 "$suite/maps.tar.xz" \
+            d6a644308fc09799293a3e3760dac59d8ad21feae8e4fd4b7a9ccaef9d9c56e8 "$suite/test_suite.c" \
+            | sha256sum -c
+          tar xf "$suite/maps.tar.xz" -C "$suite"
+          export OPPAI_SUITE_LIST="$suite/test_suite.c" OPPAI_SUITE_MAPS="$suite/test_suite"
+          cargo test --locked -p rosu-pp-older --tests
+          cargo test --locked -p rosu-pp-older --test oppai_suite_2018 -- --ignored
+          cargo test --locked -p losu-pp --test oppai_2018 -- --ignored
       - name: Executable icon
         if: runner.os == 'Windows'
         shell: pwsh
