@@ -492,6 +492,8 @@ impl Session {
         let session = self.clone();
         state.on_set_tab(move |index| session.pick_table(Tab::from_index(index)));
         let session = self.clone();
+        state.on_pick_unranked_potential(move |on| session.pick_unranked_potential(on));
+        let session = self.clone();
         state.on_sort_by(move |index| session.sort_by(Column::from_index(index)));
         let session = self.clone();
         state.on_search_changed(move |text| session.search_changed(&text));
@@ -773,7 +775,9 @@ impl Session {
     fn show_scan(&self, index: usize, folder: Option<PathBuf>, scan: &history::SavedScan) {
         let zone = TimeZone::system();
         let state = self.window.global::<State>();
-        let table = Table::from_scan(scan);
+        let mut table = Table::from_scan(scan);
+        table.set_unranked_potential(state.get_unranked_potential());
+        state.set_has_unranked_potential(table.has_unranked_potential());
         *self.table.borrow_mut() = table;
         *self.folder.borrow_mut() = folder;
         *self.top_rows.borrow_mut() = replays::in_top(scan);
@@ -1608,6 +1612,12 @@ impl Session {
                 cache::covers_dir().as_deref(),
             );
         }
+    }
+
+    fn pick_unranked_potential(&self, on: bool) {
+        self.table.borrow_mut().set_unranked_potential(on);
+        self.window.global::<State>().set_unranked_potential(on);
+        self.pick_table(Tab::Potential);
     }
 
     fn show_picked_mode(&self) {
@@ -3558,6 +3568,56 @@ mod tests {
         assert!(session.picked_images.get());
     }
 
+    fn loved_lost_row() -> lost_scores_app::rows::PotentialRow {
+        use lost_scores_app::rows::{Hits, PotentialRow};
+        use lost_scores_core::grade::Grade;
+        use lost_scores_core::maps::MapStatus;
+
+        PotentialRow {
+            place: 1,
+            pp: 300.0,
+            weight: 1.0,
+            weighted: 300.0,
+            lost: true,
+            beatmap_id: 5,
+            beatmapset_id: None,
+            artist: "A".into(),
+            title: "Loved map".into(),
+            version: "x".into(),
+            creator: "m".into(),
+            mods: String::new(),
+            accuracy: 97.0,
+            unix_time: 1_700_000_000,
+            played: "2023-11-14 22:13".into(),
+            hits: Hits {
+                n300: 100,
+                n100: 1,
+                n50: 0,
+                misses: 0,
+            },
+            score: 1_000_000,
+            grade: Grade::A,
+            status: MapStatus::Loved,
+            kept_pp: None,
+        }
+    }
+
+    fn potential_scan() -> lost_scores_app::history::SavedScan {
+        let mut scan = saved_scan();
+        scan.potential = Some(PotentialResult {
+            current_pp: 1000.0,
+            potential_pp: 1000.0,
+            current_accuracy: 98.0,
+            potential_accuracy: 98.0,
+            global_rank: None,
+            lost_in_top: 0,
+            rows: Vec::new(),
+            online: Vec::new(),
+            unranked: None,
+        });
+        scan
+    }
+
     fn small_timeline() -> lost_scores_app::timeline::SavedTimeline {
         use lost_scores_app::timeline::{SavedFirst, SavedSystem, SavedTimeline};
         use lost_scores_core::timeline::TimelinePoint;
@@ -3795,6 +3855,50 @@ mod tests {
         }));
         assert!(state.get_firsts().row_data(0).unwrap().has_cover);
         assert!(state.get_chart_medals().row_data(0).unwrap().has_cover);
+    }
+
+    #[test]
+    fn the_potential_top_takes_unranked_lost_plays_on_request_and_keeps_the_choice() {
+        use lost_scores_app::pipeline::UnrankedTop;
+
+        let (window, session, _root) = session(650.0);
+        let state = window.global::<State>();
+        let mut scan = potential_scan();
+        scan.potential.as_mut().unwrap().unranked = Some(UnrankedTop {
+            pp: 1030.0,
+            accuracy: 97.9,
+            lost_in_top: 1,
+            rows: vec![loved_lost_row()],
+        });
+        let gain = |state: &State| {
+            let foot = state.get_foot();
+            (0..foot.row_count())
+                .map(|index| foot.row_data(index).unwrap())
+                .find(|item| item.label == "Gain")
+                .map(|item| item.value.to_string())
+        };
+        session.show_scan(0, None, &scan);
+        assert!(state.get_has_unranked_potential());
+        assert!(!state.get_unranked_potential());
+        state.invoke_set_tab(2);
+        assert_eq!(session.table.borrow().rows(Tab::Potential).len(), 0);
+        assert_eq!(gain(&state).as_deref(), Some("+0.00 pp"));
+        state.invoke_pick_unranked_potential(true);
+        assert!(state.get_unranked_potential());
+        assert_eq!(state.get_tab(), 2);
+        assert_eq!(session.table.borrow().rows(Tab::Potential).len(), 1);
+        assert_eq!(gain(&state).as_deref(), Some("+30.00 pp"));
+        session.show_scan(0, None, &scan);
+        assert!(state.get_unranked_potential());
+        assert_eq!(session.table.borrow().rows(Tab::Potential).len(), 1);
+        session.show_scan(0, None, &saved_scan());
+        assert!(!state.get_has_unranked_potential());
+        assert!(state.get_unranked_potential());
+        session.show_scan(0, None, &scan);
+        assert_eq!(session.table.borrow().rows(Tab::Potential).len(), 1);
+        state.invoke_pick_unranked_potential(false);
+        assert!(!state.get_unranked_potential());
+        assert_eq!(session.table.borrow().rows(Tab::Potential).len(), 0);
     }
 
     #[test]
@@ -4354,6 +4458,7 @@ mod tests {
             lost_in_top: 2,
             rows: vec![place(321.5, 11), place(200.0, 12)],
             online: Vec::new(),
+            unranked: None,
         });
         scan
     }
@@ -4880,6 +4985,7 @@ mod tests {
             lost_in_top: 3,
             rows: Vec::new(),
             online: Vec::new(),
+            unranked: None,
         });
         let folder = history::save(root, &scan).unwrap();
         session.handle(Message::Finished(Box::new(Finished {

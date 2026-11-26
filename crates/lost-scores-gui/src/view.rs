@@ -281,6 +281,7 @@ mod tests {
             lost_in_top: 2,
             rows: Vec::new(),
             online: Vec::new(),
+            unranked: None,
         });
         let table = Table::in_zone(&scan, &TimeZone::UTC);
         foot(&table, Tab::Potential).iter().collect()

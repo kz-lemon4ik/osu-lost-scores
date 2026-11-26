@@ -495,12 +495,62 @@ fn potential_merges_the_fake_online_top() {
         [false, false, true]
     );
     assert_eq!(result.lost_in_top, 1);
+    assert_eq!(result.unranked, None);
     assert_eq!(result.online.len(), 2);
     assert_eq!(result.current_pp, 1000.0);
     assert!(result.potential_pp > 0.0);
     assert_eq!(result.global_rank, Some(1));
     assert!(fake.calls.contains(&"top 7".to_owned()));
     assert_eq!(timings.count("lost scores"), 1);
+}
+
+#[test]
+fn a_lost_play_on_a_loved_map_counts_only_with_unranked() {
+    let osu = osu_folder();
+    let dir = osu.path();
+    let work = tempfile::tempdir().unwrap();
+    let maps = work.path().join("maps.json");
+    let mut fake = Fake {
+        top: vec![online_score(100, 500.0)],
+        ..Fake::default()
+    };
+    let mut timings = Timings::new();
+    let read = read(
+        &source(dir, Some(maps)),
+        Some(&mut fake),
+        "",
+        &mut timings,
+        &mut |_| {},
+    )
+    .unwrap();
+    let mut catalog = MapCatalog::default();
+    catalog.insert(
+        SAMPLE_MD5.to_owned(),
+        MapInfo {
+            beatmap_id: Some(7),
+            beatmapset_id: Some(8),
+            status: MapStatus::Loved,
+            ranked_at: None,
+            outdated: false,
+            checked_at: Some(NOW),
+        },
+    );
+    let scores = find(&read.scan, &catalog, &mut timings);
+    let player = read.player.unwrap();
+    let result = potential(
+        &mut fake,
+        &player,
+        &scores,
+        &catalog,
+        &mut timings,
+        &mut |_| {},
+    )
+    .unwrap();
+    assert_eq!(result.lost_in_top, 0);
+    let unranked = result.unranked.expect("a lost play on a loved map");
+    assert_eq!(unranked.lost_in_top, 1);
+    assert!(unranked.pp > result.potential_pp);
+    assert!(unranked.rows.iter().any(|row| row.lost));
 }
 
 #[test]
@@ -930,6 +980,7 @@ fn the_saved_scan_counts_what_the_online_top_shows_on_the_map() {
         lost_in_top: 1,
         rows: Vec::new(),
         online: vec![online_row(5, 260.0)],
+        unranked: None,
     };
     let scan = saved(
         &source(Path::new("/osu"), None),

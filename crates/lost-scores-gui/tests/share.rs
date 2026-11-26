@@ -156,6 +156,7 @@ fn render_all_writes_three_pngs_of_the_right_size() {
             .map(|place| weighted(place, place == 3 || place == 9))
             .collect(),
         online: Vec::new(),
+        unranked: None,
     };
     let folder = save(
         &dir.path().join("scans"),
@@ -207,6 +208,7 @@ fn render_all_writes_three_pngs_of_the_right_size() {
                 lost_in_top: 0,
                 rows: (1..=rows).map(|place| weighted(place, false)).collect(),
                 online: Vec::new(),
+                unranked: None,
             }),
         );
         let wide = ShareOptions {

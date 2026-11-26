@@ -760,6 +760,7 @@ mod tests {
                 place(150.0, false, 13),
             ],
             online: Vec::new(),
+            unranked: None,
         });
         assert_eq!(in_top(&saved), [0, 1]);
     }

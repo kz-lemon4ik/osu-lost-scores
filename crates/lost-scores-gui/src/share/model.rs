@@ -297,6 +297,7 @@ mod tests {
             lost_in_top: 3,
             rows,
             online: Vec::new(),
+            unranked: None,
         }
     }
 

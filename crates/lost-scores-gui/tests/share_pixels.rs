@@ -227,6 +227,7 @@ fn synthetic_scan() -> SavedScan {
             lost_in_top: 1,
             rows: (1..=12).map(weighted).collect(),
             online: Vec::new(),
+            unranked: None,
         }),
     }
 }

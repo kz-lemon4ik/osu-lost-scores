@@ -4,8 +4,8 @@ use std::collections::{HashMap, HashSet};
 use jiff::Timestamp;
 use jiff::tz::TimeZone;
 use lost_scores_app::history::SavedScan;
-use lost_scores_app::pipeline::PotentialResult;
-use lost_scores_app::rows::{Hits, thousands};
+use lost_scores_app::pipeline::{PotentialResult, UnrankedTop};
+use lost_scores_app::rows::{Hits, PotentialRow, thousands};
 use lost_scores_core::grade::Grade;
 use lost_scores_core::maps::MapStatus;
 
@@ -236,6 +236,8 @@ struct TabRows {
 #[derive(Clone, Debug, Default)]
 pub struct Table {
     tabs: [TabRows; 3],
+    potential: Vec<TabRows>,
+    unranked_potential: bool,
     lost_pool: Vec<Item>,
     include_all: bool,
 }
@@ -352,12 +354,36 @@ impl Table {
         table.rebuild_lost();
         if let Some(potential) = &scan.potential {
             table.tabs[Tab::Online.index()] = online_tab(scan, zone);
-            table.tabs[Tab::Potential.index()] = potential_tab(zone, potential);
+            table.potential = vec![potential_tab(zone, potential)];
+            if let Some(unranked) = &potential.unranked {
+                table
+                    .potential
+                    .push(unranked_tab(zone, potential, unranked));
+            }
+            table.tabs[Tab::Potential.index()] = table.potential[0].clone();
         }
         for tab in Tab::ALL {
             table.apply(tab, Column::Pp, true);
         }
         table
+    }
+
+    pub fn has_unranked_potential(&self) -> bool {
+        self.potential.len() > 1
+    }
+
+    pub fn unranked_potential(&self) -> bool {
+        self.unranked_potential
+    }
+
+    pub fn set_unranked_potential(&mut self, on: bool) {
+        let Some(rows) = self.potential.get(usize::from(on)) else {
+            return;
+        };
+        let (column, descending) = self.sorting(Tab::Potential);
+        self.tabs[Tab::Potential.index()] = rows.clone();
+        self.unranked_potential = on;
+        self.apply(Tab::Potential, column, descending);
     }
 
     pub fn set_include_all(&mut self, include_all: bool) {
@@ -591,10 +617,8 @@ fn online_tab(scan: &SavedScan, zone: &TimeZone) -> TabRows {
     }
 }
 
-fn potential_tab(zone: &TimeZone, potential: &PotentialResult) -> TabRows {
-    let items = potential
-        .rows
-        .iter()
+fn weighted_items(zone: &TimeZone, rows: &[PotentialRow]) -> Vec<Item> {
+    rows.iter()
         .map(|row| {
             Item::new(
                 row.grade,
@@ -619,29 +643,60 @@ fn potential_tab(zone: &TimeZone, potential: &PotentialResult) -> TabRows {
                 zone,
             )
         })
-        .collect();
-    let gain = potential.potential_pp - potential.current_pp;
+        .collect()
+}
+
+struct Top<'a> {
+    pp: f64,
+    accuracy: f64,
+    lost_in_top: usize,
+    rows: &'a [PotentialRow],
+}
+
+fn potential_tab(zone: &TimeZone, potential: &PotentialResult) -> TabRows {
+    top_tab(
+        zone,
+        potential,
+        Top {
+            pp: potential.potential_pp,
+            accuracy: potential.potential_accuracy,
+            lost_in_top: potential.lost_in_top,
+            rows: &potential.rows,
+        },
+    )
+}
+
+fn unranked_tab(zone: &TimeZone, potential: &PotentialResult, unranked: &UnrankedTop) -> TabRows {
+    top_tab(
+        zone,
+        potential,
+        Top {
+            pp: unranked.pp,
+            accuracy: unranked.accuracy,
+            lost_in_top: unranked.lost_in_top,
+            rows: &unranked.rows,
+        },
+    )
+}
+
+fn top_tab(zone: &TimeZone, potential: &PotentialResult, top: Top<'_>) -> TabRows {
+    let items = weighted_items(zone, top.rows);
+    let gain = top.pp - potential.current_pp;
     let footer = vec![
         pair("Current", format!("{} pp", thousands(potential.current_pp))),
-        pair(
-            "Potential",
-            format!("{} pp", thousands(potential.potential_pp)),
-        ),
+        pair("Potential", format!("{} pp", thousands(top.pp))),
         pair("Gain", format!("{gain:+.2} pp")),
         pair(
             "Accuracy",
-            format!(
-                "{:.2}% → {:.2}%",
-                potential.current_accuracy, potential.potential_accuracy
-            ),
+            format!("{:.2}% → {:.2}%", potential.current_accuracy, top.accuracy),
         ),
-        pair("Lost plays in the top", potential.lost_in_top.to_string()),
+        pair("Lost plays in the top", top.lost_in_top.to_string()),
     ];
     let tones = vec![
         0,
         0,
         tone(0.0, gain, 2),
-        tone(potential.current_accuracy, potential.potential_accuracy, 2),
+        tone(potential.current_accuracy, top.accuracy, 2),
         -1,
     ];
     TabRows {
@@ -658,7 +713,7 @@ mod tests {
 
     use jiff::tz::TimeZone;
     use lost_scores_app::history::{SavedScan, VERSION};
-    use lost_scores_app::pipeline::PotentialResult;
+    use lost_scores_app::pipeline::{PotentialResult, UnrankedTop};
     use lost_scores_app::rows::{Hits, LostRow, OnlineRow, PotentialRow};
     use lost_scores_core::grade::Grade;
     use lost_scores_core::maps::MapStatus;
@@ -1042,6 +1097,7 @@ mod tests {
             lost_in_top: 2,
             rows: vec![weighted(1, 400.0, true), weighted(2, 380.0, false)],
             online: vec![online(1, 380.0)],
+            unranked: None,
         };
         let mut loved = lost(100.0, 99.0, "C", "z", "");
         loved.status = MapStatus::Loved;
@@ -1086,6 +1142,58 @@ mod tests {
         assert_eq!(table.rows(Tab::Online).len(), 1);
         assert_eq!(table.footer_tones(Tab::Potential), [0, 0, 1, -1, -1]);
         assert_eq!(table.footer_tones(Tab::Lost), [0, 0, 0]);
+    }
+
+    #[test]
+    fn unranked_lost_plays_switch_the_potential_rows_and_footer() {
+        let ranked = PotentialResult {
+            current_pp: 8557.4,
+            potential_pp: 8668.1,
+            current_accuracy: 98.38,
+            potential_accuracy: 97.95,
+            global_rank: Some(14_856),
+            lost_in_top: 2,
+            rows: vec![weighted(1, 400.0, true), weighted(2, 380.0, false)],
+            online: vec![online(1, 380.0)],
+            unranked: None,
+        };
+        let mut with_unranked = ranked.clone();
+        with_unranked.unranked = Some(UnrankedTop {
+            pp: 8700.6,
+            accuracy: 97.9,
+            lost_in_top: 3,
+            rows: vec![
+                weighted(1, 400.0, true),
+                weighted(3, 390.0, true),
+                weighted(2, 380.0, false),
+            ],
+        });
+        let one = || vec![lost(300.0, 280.0, "A", "x", "")];
+        let mut table = Table::in_zone(&scan(one(), Some(with_unranked)), &TimeZone::UTC);
+        assert!(table.has_unranked_potential());
+        assert!(!table.unranked_potential());
+        assert_eq!(table.rows(Tab::Potential).len(), 2);
+        table.set_unranked_potential(true);
+        assert!(table.unranked_potential());
+        assert_eq!(table.rows(Tab::Potential).len(), 3);
+        assert_eq!(
+            table.footer(Tab::Potential),
+            [
+                ("Current".to_owned(), "8,557 pp".to_owned()),
+                ("Potential".to_owned(), "8,701 pp".to_owned()),
+                ("Gain".to_owned(), "+143.20 pp".to_owned()),
+                ("Accuracy".to_owned(), "98.38% → 97.90%".to_owned()),
+                ("Lost plays in the top".to_owned(), "3".to_owned()),
+            ]
+        );
+        table.set_unranked_potential(false);
+        assert_eq!(table.rows(Tab::Potential).len(), 2);
+        assert_eq!(table.footer(Tab::Potential)[1].1, "8,668 pp");
+        let mut plain = Table::in_zone(&scan(one(), Some(ranked)), &TimeZone::UTC);
+        assert!(!plain.has_unranked_potential());
+        plain.set_unranked_potential(true);
+        assert!(!plain.unranked_potential());
+        assert_eq!(plain.rows(Tab::Potential).len(), 2);
     }
 
     #[test]

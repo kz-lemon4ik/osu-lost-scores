@@ -106,10 +106,18 @@ pub fn potential(online: &[Play], lost: &[Play], current_pp: f64) -> Potential {
 }
 
 pub fn lost_plays(found: &[LostScore], catalog: &MapCatalog) -> Vec<(usize, Play)> {
+    plays_of(found, catalog, true)
+}
+
+pub fn every_lost_play(found: &[LostScore], catalog: &MapCatalog) -> Vec<(usize, Play)> {
+    plays_of(found, catalog, false)
+}
+
+fn plays_of(found: &[LostScore], catalog: &MapCatalog, ranked_only: bool) -> Vec<(usize, Play)> {
     found
         .iter()
         .enumerate()
-        .filter(|(_, lost)| lost.status.gives_pp())
+        .filter(|(_, lost)| !ranked_only || lost.status.gives_pp())
         .filter_map(|(index, lost)| {
             let beatmap_id = catalog
                 .get(&lost.play.header.beatmap_md5)
@@ -228,6 +236,11 @@ mod tests {
             .map(|(index, _)| index)
             .collect();
         assert_eq!(indices, [0, 1]);
+        let every: Vec<usize> = every_lost_play(&found, &MapCatalog::default())
+            .into_iter()
+            .map(|(index, _)| index)
+            .collect();
+        assert_eq!(every, [0, 1, 2, 3, 4]);
     }
 
     #[test]

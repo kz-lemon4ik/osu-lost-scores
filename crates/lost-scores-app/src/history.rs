@@ -393,6 +393,7 @@ mod tests {
             lost_in_top,
             rows: Vec::new(),
             online: Vec::new(),
+            unranked: None,
         });
         scan
     }
@@ -531,6 +532,7 @@ mod tests {
             lost_in_top: 2,
             rows,
             online,
+            unranked: None,
         });
         let folder = save(dir.path(), &saved).unwrap();
         assert_eq!(load(&folder).unwrap(), saved);
@@ -551,6 +553,7 @@ mod tests {
             lost_in_top: 0,
             rows,
             online,
+            unranked: None,
         });
         let mut json = serde_json::to_value(&saved).unwrap();
         let mut stripped = 0;

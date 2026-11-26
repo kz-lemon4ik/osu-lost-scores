@@ -109,6 +109,16 @@ pub struct PotentialResult {
     pub lost_in_top: usize,
     pub rows: Vec<PotentialRow>,
     pub online: Vec<OnlineRow>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub unranked: Option<UnrankedTop>,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct UnrankedTop {
+    pub pp: f64,
+    pub accuracy: f64,
+    pub lost_in_top: usize,
+    pub rows: Vec<PotentialRow>,
 }
 
 fn finished(events: &mut dyn FnMut(Event), step: Step) {
@@ -628,6 +638,17 @@ pub fn potential(
     let result = timings.time("potential top", || {
         potential::potential(&online, &lost_only, current_pp)
     });
+    let every = potential::every_lost_play(found, catalog);
+    let unranked = (every.len() > lost.len()).then(|| {
+        let plays: Vec<Play> = every.iter().map(|(_, play)| *play).collect();
+        let top = potential::potential(&online, &plays, current_pp);
+        UnrankedTop {
+            pp: top.pp,
+            accuracy: top.accuracy,
+            lost_in_top: top.lost_in_top,
+            rows: potential_rows(&top, &scores, found, &every, catalog),
+        }
+    });
     finished(events, Step::Potential);
     Ok(PotentialResult {
         current_pp,
@@ -638,5 +659,6 @@ pub fn potential(
         lost_in_top: result.lost_in_top,
         rows: potential_rows(&result, &scores, found, &lost, catalog),
         online: online_rows(&scores),
+        unranked,
     })
 }

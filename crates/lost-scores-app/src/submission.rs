@@ -14,6 +14,9 @@ struct Body<'a> {
 pub fn body(scan: &SavedScan) -> Result<Vec<u8>> {
     let mut sent = scan.clone();
     sent.timeline = None;
+    if let Some(top) = sent.potential.as_mut() {
+        top.unranked = None;
+    }
     Ok(serde_json::to_vec(&Body {
         app: env!("CARGO_PKG_VERSION"),
         formula: FORMULA,
@@ -27,7 +30,7 @@ mod tests {
 
     use super::body;
     use crate::history::{SavedScan, VERSION};
-    use crate::pipeline::PotentialResult;
+    use crate::pipeline::{PotentialResult, UnrankedTop};
     use crate::timeline::SavedTimeline;
 
     fn scan() -> SavedScan {
@@ -59,7 +62,7 @@ mod tests {
     }
 
     #[test]
-    fn the_history_stays_on_the_computer() {
+    fn the_history_and_the_unranked_top_stay_on_the_computer() {
         let mut kept = scan();
         kept.timeline = Some(SavedTimeline {
             made_at: 1_800_000_000,
@@ -82,11 +85,19 @@ mod tests {
             lost_in_top: 1,
             rows: Vec::new(),
             online: Vec::new(),
+            unranked: Some(UnrankedTop {
+                pp: 8_300.0,
+                accuracy: 97.9,
+                lost_in_top: 2,
+                rows: Vec::new(),
+            }),
         });
         let sent: serde_json::Value = serde_json::from_slice(&body(&kept).unwrap()).unwrap();
         let mut expected = kept.clone();
         expected.timeline = None;
+        expected.potential.as_mut().unwrap().unranked = None;
         assert_eq!(sent["scan"], serde_json::to_value(&expected).unwrap());
         assert!(sent["scan"].get("timeline").is_none());
+        assert!(sent["scan"]["potential"].get("unranked").is_none());
     }
 }

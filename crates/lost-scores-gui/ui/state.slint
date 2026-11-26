@@ -164,6 +164,9 @@ export global State {
     in-out property <string> tile-spark;
     in-out property <string> tile-spark-caption;
     in-out property <bool> log-open;
+    in-out property <bool> has-unranked-potential;
+    in-out property <bool> unranked-potential;
+    callback pick-unranked-potential(bool);
     callback see-history();
     callback chart-hover(float);
     callback firsts-toggled(bool);
