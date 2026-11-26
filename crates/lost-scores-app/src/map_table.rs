@@ -2,14 +2,12 @@ use std::path::{Path, PathBuf};
 use std::time::{Duration, UNIX_EPOCH};
 
 use lost_scores_core::files::write_atomic;
-use lost_scores_core::map_table::MapTable;
+use lost_scores_core::map_table::{FILE_NAME, MapTable};
 
 use crate::updates::Download;
 use crate::{online, setup, shared};
 
-const TABLE_PATH: &str = "/dl/maps/osu-maps.bin";
 const TIMEOUT: Duration = Duration::from_secs(60);
-const TABLE: &str = "osu-maps.bin";
 const LIMIT: u64 = 64 << 20;
 const NEWER_AFTER: i64 = 32 * 24 * 60 * 60;
 const ASK_AGAIN_AFTER: i64 = 24 * 60 * 60;
@@ -22,11 +20,11 @@ pub enum Refresh {
 }
 
 pub fn table_file() -> Option<PathBuf> {
-    setup::cache_root().map(|root| root.join(TABLE))
+    setup::cache_root().map(|root| root.join(FILE_NAME))
 }
 
 pub fn table_url(server: &str) -> String {
-    format!("{}{TABLE_PATH}", server.trim_end_matches('/'))
+    format!("{}/dl/maps/{FILE_NAME}", server.trim_end_matches('/'))
 }
 
 pub fn update(path: &Path, now: i64) -> Refresh {
@@ -96,7 +94,7 @@ mod tests {
     use crate::updates::Download;
 
     const DAY: i64 = 24 * 60 * 60;
-    const URL: &str = "http://127.0.0.1:9/dl/maps/osu-maps.bin";
+    const URL: &str = "http://127.0.0.1:9/dl/maps/osu-maps-v1.bin";
 
     fn table(made_at: i64, beatmap_id: u32) -> MapTable {
         MapTable::new(
@@ -152,8 +150,9 @@ mod tests {
         assert_eq!(table_url("http://127.0.0.1:9/"), URL);
         assert_eq!(
             table_url("https://lost.lemon4ik.kz"),
-            "https://lost.lemon4ik.kz/dl/maps/osu-maps.bin"
+            "https://lost.lemon4ik.kz/dl/maps/osu-maps-v1.bin"
         );
+        assert!(super::table_file().is_none_or(|path| path.ends_with("osu-maps-v1.bin")));
         assert_eq!(note(&Refresh::Kept), None);
         assert_eq!(
             note(&Refresh::Fetched(5)).as_deref(),

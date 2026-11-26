@@ -20,9 +20,9 @@ While the repository is private, a macOS minute of GitHub Actions counts ten tim
 
 ## Map table
 
-The window and the command line take map statuses and ranking dates from a table of every ranked, approved, qualified and loved osu!standard map, built by `crates/map-table` from the monthly osu! data dumps on data.ppy.sh. The Map table workflow builds it on the 12th of every month and uploads it to the R2 bucket `lost-scores-releases` as `maps/osu-maps.bin`, which the Worker serves at `https://lost.lemon4ik.kz/dl/maps/osu-maps.bin`. The workflow needs the repository secrets `CLOUDFLARE_API_TOKEN`, with edit rights on that bucket, and `CLOUDFLARE_ACCOUNT_ID`.
+The window and the command line take map statuses and ranking dates from a table of every ranked, approved, qualified and loved osu!standard map, built by `crates/map-table` from the monthly osu! data dumps on data.ppy.sh, together with the artist and title of each set. The Map table workflow builds it on the 12th of every month and uploads it to the R2 bucket `lost-scores-releases` as `maps/osu-maps-v1.bin`, which the Worker serves at `https://lost.lemon4ik.kz/dl/maps/osu-maps-v1.bin`. The number in the name is the table format; a release that changes the format reads a new name, and the workflow keeps uploading the old one until no supported release reads it. The workflow needs the repository secrets `CLOUDFLARE_API_TOKEN`, with edit rights on that bucket, and `CLOUDFLARE_ACCOUNT_ID`.
 
-To build one by hand, unpack `osu_beatmaps.sql` and `osu_beatmapsets.sql` from a `*_performance_osu_random_10000.tar.bz2` dump, run `cargo run --release -p map-table -- osu_beatmaps.sql osu_beatmapsets.sql osu-maps.bin <dump date>` and upload the file with `npx wrangler r2 object put lost-scores-releases/maps/osu-maps.bin --file osu-maps.bin --content-type application/octet-stream --remote`.
+To build one by hand, unpack `osu_beatmaps.sql` and `osu_beatmapsets.sql` from a `*_performance_osu_random_10000.tar.bz2` dump, run `cargo run --release -p map-table -- osu_beatmaps.sql osu_beatmapsets.sql osu-maps-v1.bin <dump date>` and upload the file with `npx wrangler r2 object put lost-scores-releases/maps/osu-maps-v1.bin --file osu-maps-v1.bin --content-type application/octet-stream --remote`.
 
 ## When osu! changes the pp formula
 

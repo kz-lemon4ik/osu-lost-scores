@@ -7,13 +7,24 @@ use lost_scores_core::maps::MapStatus;
 pub fn build(maps_sql: &str, sets_sql: &str, made_at: i64) -> Result<MapTable> {
     let sets = Dump::new(sets_sql, "osu_beatmapsets")?;
     let (set_column, date_column) = (sets.column("beatmapset_id")?, sets.column("approved_date")?);
+    let (artist_column, title_column) = (sets.column("artist")?, sets.column("title")?);
     let mut ranked_at: HashMap<u32, i64> = HashMap::new();
+    let mut titles: Vec<(u32, String)> = Vec::new();
     sets.rows(|row| {
-        if let (Some(id), Some(date)) = (number(&row[set_column]), row[date_column].as_deref())
-            && let Some(at) = unix_seconds(date)
-        {
+        let Some(id) = number(&row[set_column]) else {
+            return;
+        };
+        if let Some(at) = row[date_column].as_deref().and_then(unix_seconds) {
             ranked_at.insert(id, at);
         }
+        let artist = row[artist_column].as_deref().unwrap_or_default().trim();
+        let title = row[title_column].as_deref().unwrap_or_default().trim();
+        let name = match (artist.is_empty(), title.is_empty()) {
+            (false, false) => format!("{artist} - {title}"),
+            (true, _) => title.to_owned(),
+            (false, true) => artist.to_owned(),
+        };
+        titles.push((id, name));
     })?;
     let maps = Dump::new(maps_sql, "osu_beatmaps")?;
     let beatmap = maps.column("beatmap_id")?;
@@ -49,7 +60,7 @@ pub fn build(maps_sql: &str, sets_sql: &str, made_at: i64) -> Result<MapTable> {
             ranked_at: ranked_at.get(&beatmapset_id).copied(),
         });
     })?;
-    Ok(MapTable::new(made_at, table))
+    Ok(MapTable::new(made_at, table).with_titles(titles))
 }
 
 pub fn unix_seconds(text: &str) -> Option<i64> {
@@ -203,6 +214,7 @@ mod tests {
     const SETS: &str = "DROP TABLE IF EXISTS `osu_beatmapsets`;
 CREATE TABLE `osu_beatmapsets` (
   `beatmapset_id` mediumint unsigned NOT NULL,
+  `artist` varchar(80) NOT NULL DEFAULT '',
   `title` varchar(80) NOT NULL DEFAULT '',
   `approved` tinyint NOT NULL DEFAULT '0',
   `approved_date` timestamp NULL DEFAULT NULL,
@@ -210,8 +222,8 @@ CREATE TABLE `osu_beatmapsets` (
   `body_hash` binary(16) DEFAULT NULL,
   PRIMARY KEY (`beatmapset_id`)
 ) ENGINE=InnoDB;
-INSERT INTO `osu_beatmapsets` VALUES (1,'Re:Zero, \\'it\\'s (fine)',1,'2016-03-01 12:00:00',NULL,_binary 'a,b)\\'c'),(2,'Loved',4,'2019-01-02 00:00:00',NULL,NULL);
-INSERT INTO `osu_beatmapsets` VALUES (3,'Qualified',3,NULL,NULL,_binary '\\0)(,');
+INSERT INTO `osu_beatmapsets` VALUES (1,'Kenji Ninuma','Re:Zero, \\'it\\'s (fine)',1,'2016-03-01 12:00:00',NULL,_binary 'a,b)\\'c'),(2,'Camellia','Loved',4,'2019-01-02 00:00:00',NULL,NULL);
+INSERT INTO `osu_beatmapsets` VALUES (3,'','Qualified',3,NULL,NULL,_binary '\\0)(,');
 ";
 
     const MAPS: &str = "CREATE TABLE `osu_beatmaps` (
@@ -244,6 +256,9 @@ INSERT INTO `osu_beatmaps` VALUES (11,1,'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa','Insa
         assert_eq!(qualified.ranked_at, None);
         assert!(table.get(&"b".repeat(32)).is_none());
         assert!(table.get(&"e".repeat(32)).is_none());
+        assert_eq!(table.title(1), Some("Kenji Ninuma - Re:Zero, 'it's (fine)"));
+        assert_eq!(table.title(2), Some("Camellia - Loved"));
+        assert_eq!(table.title(3), Some("Qualified"));
     }
 
     #[test]
