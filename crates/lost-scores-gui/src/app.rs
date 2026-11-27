@@ -2293,7 +2293,11 @@ impl Session {
                     .global::<State>()
                     .set_history_busy(done.scan.timeline.is_none());
             }
-            Message::History(done) => self.show_history(&done.scan),
+            Message::History(done) => {
+                if self.folder.borrow().as_deref() == Some(done.folder.as_path()) {
+                    self.show_history(&done.scan);
+                }
+            }
             Message::Refreshed(updated) => {
                 self.refreshing.set(false);
                 self.window.global::<State>().set_history_busy(false);
@@ -3908,6 +3912,28 @@ mod tests {
         session.handle(Message::History(Box::new(Finished { scan, folder })));
         assert!(!state.get_history_busy());
         assert!(state.get_history_ready());
+    }
+
+    #[test]
+    fn the_history_of_a_scan_does_not_replace_the_scan_picked_meanwhile() {
+        let (window, session, root) = session(650.0);
+        let state = window.global::<State>();
+        begin(&session);
+        let newer = scan_folder(root.path(), false);
+        session.handle(Message::Finished(Box::new(Finished {
+            scan: saved_scan(),
+            folder: newer.clone(),
+        })));
+        let older = root.path().join("older");
+        std::fs::create_dir_all(&older).unwrap();
+        open_scan(&session, &older);
+        let mut scan = saved_scan();
+        scan.timeline = Some(small_timeline());
+        session.handle(Message::History(Box::new(Finished {
+            scan,
+            folder: newer,
+        })));
+        assert!(!state.get_history_ready());
     }
 
     fn still_counting_after(last: Message) -> bool {
