@@ -47,13 +47,6 @@ pub const OVERWEIGHTED_MAPS: &[OverweightedMap] = &[
         reason: "Oshama Scramble! (IOException Edit) [Special]: missed slider ends",
         source: "https://osu.ppy.sh/home/news/2025-03-06-performance-points-star-rating-updates",
     },
-    OverweightedMap {
-        beatmap_id: 2_992_705,
-        from: System::November2021.start(),
-        until: System::July2026.start(),
-        reason: "Lost Umbrella [________]: repeated acute-angle jumps",
-        source: "https://osu.ppy.sh/home/news/2026-07-03-performance-points-star-rating-updates",
-    },
 ];
 
 pub fn overweighted_at(beatmap_id: u32, at: i64) -> bool {
@@ -82,13 +75,11 @@ mod tests {
         assert!(overweighted_at(2_067_473, System::November2021.start()));
         assert!(!overweighted_at(2_067_473, System::September2022.start()));
         let lost_umbrella = 2_992_705;
+        assert!(!overweighted_at(lost_umbrella, 1_659_691_870));
         assert!(!overweighted_at(
             lost_umbrella,
-            System::November2021.start() - 1
+            System::July2026.start() - 1
         ));
-        assert!(overweighted_at(lost_umbrella, 1_659_691_870));
-        assert!(overweighted_at(lost_umbrella, System::July2026.start() - 1));
-        assert!(!overweighted_at(lost_umbrella, System::July2026.start()));
         assert!(!overweighted_at(1, 1_593_302_400));
     }
 }
