@@ -17,6 +17,10 @@ pub const STRIP_WIDTH: u32 = 612;
 pub const STRIP_HEIGHT: u32 = 116;
 const STRIP_RADIUS: f32 = 16.0;
 const STRIP_OPACITY: f32 = 0.35;
+pub const CIRCLE: u32 = 112;
+const CIRCLE_BLUR: f32 = 0.6;
+const CIRCLE_SHADE: f32 = 0.85;
+const CIRCLE_BLANK: [u8; 4] = [91, 72, 147, 255];
 pub(crate) const MAX_BYTES: u64 = 5_000_000;
 const TIMEOUT: Duration = Duration::from_secs(15);
 
@@ -67,6 +71,39 @@ pub fn cover_strip(jpeg: &[u8]) -> Result<SharedPixelBuffer<Rgba8Pixel>> {
     }
     round_corners(&mut strip, STRIP_RADIUS, Corners::LEFT);
     Ok(into_buffer(&strip))
+}
+
+pub fn cover_circle(jpeg: &[u8]) -> Result<SharedPixelBuffer<Rgba8Pixel>> {
+    let decoded = image::load_from_memory(jpeg)
+        .context("cannot decode the cover")?
+        .to_rgba8();
+    let side = decoded.width().min(decoded.height());
+    let square = crop_centre(&decoded, side, side);
+    let resized = imageops::resize(&square, CIRCLE, CIRCLE, FilterType::Lanczos3);
+    let mut circle = imageops::blur(&resized, CIRCLE_BLUR);
+    for pixel in circle.pixels_mut() {
+        for channel in &mut pixel.0[..3] {
+            *channel = (f32::from(*channel) * CIRCLE_SHADE).round() as u8;
+        }
+    }
+    cut_circle(&mut circle);
+    Ok(into_buffer(&circle))
+}
+
+pub fn blank_circle() -> SharedPixelBuffer<Rgba8Pixel> {
+    let mut circle = RgbaImage::from_pixel(CIRCLE, CIRCLE, image::Rgba(CIRCLE_BLANK));
+    cut_circle(&mut circle);
+    into_buffer(&circle)
+}
+
+fn cut_circle(image: &mut RgbaImage) {
+    let radius = image.width() as f32 / 2.0;
+    for (x, y, pixel) in image.enumerate_pixels_mut() {
+        let dx = x as f32 + 0.5 - radius;
+        let dy = y as f32 + 0.5 - radius;
+        let inside = (radius - (dx * dx + dy * dy).sqrt() + 0.5).clamp(0.0, 1.0);
+        pixel.0[3] = (f32::from(pixel.0[3]) * inside).round() as u8;
+    }
 }
 
 #[derive(Clone, Copy)]
@@ -528,8 +565,9 @@ mod tests {
     use image::{ImageFormat, Rgb, RgbImage};
 
     use super::{
-        CachedCovers, CoverKey, Fetch, LocalCovers, STRIP_HEIGHT, STRIP_WIDTH, background_name,
-        cover_strip, cover_url, covers, rounded_square,
+        CIRCLE, CachedCovers, CoverKey, Fetch, LocalCovers, STRIP_HEIGHT, STRIP_WIDTH,
+        background_name, blank_circle, cover_circle, cover_strip, cover_url, covers,
+        rounded_square,
     };
 
     fn songs_with(
@@ -926,6 +964,31 @@ mod tests {
         assert!(fetch.calls.is_empty(), "{:?}", fetch.calls);
         assert!(found.found.is_empty());
         assert_eq!(found.failed, 0);
+    }
+
+    #[test]
+    fn a_cover_circle_is_the_darkened_middle_of_the_cover_cut_round() {
+        let circle = cover_circle(&png(900, 250)).unwrap();
+        assert_eq!((circle.width(), circle.height()), (CIRCLE, CIRCLE));
+        let pixels = circle.as_slice();
+        let at = |x: u32, y: u32| pixels[(y * CIRCLE + x) as usize];
+        let middle = at(CIRCLE / 2, CIRCLE / 2);
+        assert_eq!((middle.r, middle.g, middle.b, middle.a), (170, 85, 43, 255));
+        for (x, y) in [
+            (0, 0),
+            (CIRCLE - 1, 0),
+            (0, CIRCLE - 1),
+            (CIRCLE - 1, CIRCLE - 1),
+        ] {
+            assert_eq!(at(x, y).a, 0, "corner {x} {y}");
+        }
+        assert!(at(CIRCLE / 2, 0).a > 200);
+        let blank = blank_circle();
+        assert_eq!(blank.as_slice()[0].a, 0);
+        assert_eq!(
+            blank.as_slice()[(CIRCLE / 2 * CIRCLE + CIRCLE / 2) as usize].a,
+            255
+        );
     }
 
     fn jpeg(width: u32, height: u32) -> Vec<u8> {

@@ -13,8 +13,8 @@ use lost_scores_core::maps::MapStatus;
 use lost_scores_gui::share::model::ShareOptions;
 use lost_scores_gui::share::rasters::Fetch;
 use lost_scores_gui::share::render::{
-    BADGE_FILE, Caches, LOST_FILE, POTENTIAL_FILE, Prepared, Rendered, render_images, render_with,
-    use_offscreen_platform,
+    BADGE_FILE, Caches, LOST_FILE, MILESTONES_FILE, POTENTIAL_FILE, Prepared, Rendered,
+    render_images, render_with, use_offscreen_platform,
 };
 
 const MADE_AT: i64 = 1_794_649_471;
@@ -115,6 +115,77 @@ fn scan(lost_rows: Vec<LostRow>, potential: Option<PotentialResult>) -> SavedSca
 fn size(path: &Path) -> (u32, u32) {
     let image = image::open(path).unwrap();
     (image.width(), image.height())
+}
+
+#[test]
+fn the_milestones_picture_shows_each_play_in_its_round_cover() {
+    use lost_scores_app::timeline::{SavedFirst, SavedTimeline};
+    use lost_scores_core::timeline::TimelinePoint;
+
+    use_offscreen_platform().unwrap();
+    let dir = tempfile::tempdir().unwrap();
+    let covers = dir.path().join("covers");
+    fs::create_dir_all(&covers).unwrap();
+    let picture = RgbImage::from_pixel(900, 250, Rgb([200, 100, 50]));
+    fs::write(covers.join("100.jpg"), encoded(&picture, ImageFormat::Jpeg)).unwrap();
+    let caches = Caches {
+        covers: Some(covers),
+        avatars: None,
+    };
+    let point = |time: i64, kept: f64| TimelinePoint {
+        time,
+        kept,
+        all: kept,
+    };
+    let mut history = scan(Vec::new(), None);
+    history.timeline = Some(SavedTimeline {
+        made_at: MADE_AT,
+        first_play: Some(MADE_AT - 400 * 86_400),
+        systems: Vec::new(),
+        points: vec![point(MADE_AT - 400 * 86_400, 50.0), point(MADE_AT, 900.0)],
+        reworks: Vec::new(),
+        firsts_then: vec![SavedFirst {
+            milestone: 100,
+            time: MADE_AT - 300 * 86_400,
+            then: 104.0,
+            now: 96.0,
+            deleted: false,
+            overweighted: false,
+            title: "Song".into(),
+            version: "Insane".into(),
+            beatmap_id: 10,
+            beatmapset_id: 100,
+            earlier: None,
+            from_profile: false,
+        }],
+        firsts_now: Vec::new(),
+        regains: Vec::new(),
+        totals_then: Vec::new(),
+        totals_now: Vec::new(),
+        formulas: Vec::new(),
+        fair: None,
+    });
+    let folder = save(&dir.path().join("scans"), &history).unwrap();
+    let options = ShareOptions {
+        count: 5,
+        include_all: false,
+        show_lost_in_top: true,
+    };
+    let written = render_with(&folder, &options, &caches, &mut Offline)
+        .unwrap()
+        .paths;
+    let milestones = written
+        .iter()
+        .find(|path| path.ends_with(MILESTONES_FILE))
+        .unwrap();
+    assert_eq!(size(milestones), (1960, 2 * (498 + 90)));
+    let drawn = image::open(milestones).unwrap().to_rgba8();
+    let middle = drawn.get_pixel(260, 816).0;
+    let near = |value: u8, wanted: u8| value.abs_diff(wanted) <= 4;
+    assert!(
+        near(middle[0], 170) && near(middle[1], 85) && near(middle[2], 43),
+        "{middle:?}"
+    );
 }
 
 #[test]

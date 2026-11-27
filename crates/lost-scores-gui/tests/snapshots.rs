@@ -1172,3 +1172,255 @@ fn render_fade_snapshots() {
             .unwrap();
     }
 }
+
+fn on(year: i16, month: i8, day: i8) -> i64 {
+    jiff::civil::date(year, month, day)
+        .to_zoned(TimeZone::UTC)
+        .unwrap()
+        .timestamp()
+        .as_second()
+}
+
+fn milestone_play(
+    milestone: u32,
+    when: (i16, i8, i8),
+    map: (&str, &str),
+    pp: (f64, f64),
+    id: u32,
+) -> lost_scores_app::timeline::SavedFirst {
+    lost_scores_app::timeline::SavedFirst {
+        milestone,
+        time: on(when.0, when.1, when.2) + 13 * 3_600 + 49 * 60,
+        then: pp.0,
+        now: pp.1,
+        deleted: false,
+        overweighted: false,
+        title: map.0.to_owned(),
+        version: map.1.to_owned(),
+        beatmap_id: id,
+        beatmapset_id: id * 10,
+        earlier: None,
+        from_profile: false,
+    }
+}
+
+fn milestones_timeline() -> lost_scores_app::timeline::SavedTimeline {
+    use lost_scores_app::timeline::{SavedSystem, SavedTimeline};
+    use lost_scores_core::timeline::{ReworkChange, TimelinePoint};
+
+    let points = (0..126)
+        .map(|index: i32| {
+            let month = index + 5;
+            let time = on(2016 + (month / 12) as i16, (month % 12 + 1) as i8, 1);
+            let mut kept = 8_600.0 * (1.0 - (-f64::from(index) / 30.0).exp());
+            if time >= on(2021, 1, 1) {
+                kept -= 300.0;
+            }
+            if time >= on(2025, 10, 1) {
+                kept -= 150.0;
+            }
+            TimelinePoint {
+                time,
+                kept,
+                all: kept + 120.0,
+            }
+        })
+        .collect();
+    let play = milestone_play;
+    SavedTimeline {
+        made_at: on(2026, 11, 1),
+        first_play: Some(on(2016, 5, 20)),
+        systems: vec![
+            SavedSystem {
+                start: 0,
+                name: "Before 2021".to_owned(),
+                approximate: true,
+            },
+            SavedSystem {
+                start: on(2021, 1, 1),
+                name: "January 2021".to_owned(),
+                approximate: false,
+            },
+            SavedSystem {
+                start: on(2025, 10, 1),
+                name: "October 2025".to_owned(),
+                approximate: false,
+            },
+        ],
+        points,
+        reworks: vec![
+            ReworkChange {
+                system: 1,
+                time: on(2021, 1, 1),
+                before: 7_400.0,
+                after: 7_100.0,
+                moved: Vec::new(),
+            },
+            ReworkChange {
+                system: 2,
+                time: on(2025, 10, 1),
+                before: 8_600.0,
+                after: 8_450.0,
+                moved: Vec::new(),
+            },
+        ],
+        firsts_then: vec![
+            play(
+                100,
+                (2017, 6, 18),
+                ("Kimi no Shiranai Monogatari", "Insane"),
+                (100.4, 93.0),
+                1,
+            ),
+            play(
+                200,
+                (2018, 2, 8),
+                ("Sore wa Chiisana Hikari no Youna", "Review"),
+                (203.0, 181.0),
+                2,
+            ),
+            play(
+                300,
+                (2019, 2, 4),
+                ("Lonely Go! (TV Size)", "Fiery's Extreme"),
+                (318.0, 246.0),
+                3,
+            ),
+            play(
+                400,
+                (2019, 12, 19),
+                ("Harumachi Clover (Swing Arrangement)", "Fiery's Extreme"),
+                (447.0, 290.0),
+                4,
+            ),
+            play(
+                500,
+                (2020, 6, 28),
+                ("Hidamari no Uta", "Expert"),
+                (527.0, 219.0),
+                5,
+            ),
+            play(
+                600,
+                (2024, 8, 3),
+                ("Start Again", "Another"),
+                (615.0, 590.0),
+                6,
+            ),
+        ],
+        firsts_now: vec![
+            play(
+                100,
+                (2017, 6, 18),
+                ("Granat", "Irre's Extra"),
+                (75.0, 102.0),
+                7,
+            ),
+            play(
+                200,
+                (2018, 2, 8),
+                ("MIIRO", "Moecho's Extra"),
+                (189.0, 206.0),
+                8,
+            ),
+            play(
+                300,
+                (2019, 3, 6),
+                ("The Self Surrender", "Forever"),
+                (318.0, 312.0),
+                9,
+            ),
+            play(
+                400,
+                (2023, 6, 28),
+                ("Uragiri no Yuuyake", "Deception"),
+                (416.0, 409.0),
+                10,
+            ),
+            play(
+                500,
+                (2026, 3, 14),
+                ("DANZEN! Futari wa Pretty Cure", "Expert"),
+                (512.0, 512.0),
+                11,
+            ),
+        ],
+        regains: vec![
+            play(
+                400,
+                (2023, 6, 28),
+                ("Uragiri no Yuuyake", "Deception"),
+                (416.0, 409.0),
+                10,
+            ),
+            play(
+                500,
+                (2021, 5, 2),
+                ("Seishun Complex", "Hard Rock"),
+                (501.0, 470.0),
+                12,
+            ),
+            play(
+                500,
+                (2022, 2, 11),
+                ("Kaikai Kitan", "Extreme"),
+                (505.0, 480.0),
+                13,
+            ),
+            play(
+                500,
+                (2023, 1, 9),
+                ("Gurenge", "Lunatic"),
+                (509.0, 486.0),
+                14,
+            ),
+            play(
+                500,
+                (2024, 9, 7),
+                ("Congrathalations! (Cut Ver.)", "browiec's Expert"),
+                (503.0, 492.0),
+                15,
+            ),
+            play(
+                500,
+                (2026, 3, 14),
+                ("DANZEN! Futari wa Pretty Cure", "Expert"),
+                (512.0, 512.0),
+                11,
+            ),
+        ],
+        totals_then: Vec::new(),
+        totals_now: Vec::new(),
+        formulas: vec![7_400.0, 8_600.0, 8_450.0],
+        fair: None,
+    }
+}
+
+#[test]
+#[ignore = "writes PNG snapshots to $LOST_SCORES_SNAPSHOTS"]
+fn render_milestones_snapshot() {
+    use lost_scores_gui::share::model::ShareOptions;
+    use lost_scores_gui::share::render::{
+        MILESTONES_FILE, Prepared, render_images, use_offscreen_platform,
+    };
+
+    let dir = PathBuf::from(std::env::var("LOST_SCORES_SNAPSHOTS").expect("LOST_SCORES_SNAPSHOTS"));
+    std::fs::create_dir_all(&dir).unwrap();
+    use_offscreen_platform().unwrap();
+    let mut scan = fake_scan(false);
+    scan.timeline = Some(milestones_timeline());
+    let options = ShareOptions {
+        count: 6,
+        include_all: true,
+        show_lost_in_top: false,
+    };
+    let images = render_images(&scan, &options, &Prepared::default(), &TimeZone::UTC).unwrap();
+    let image = images
+        .iter()
+        .find(|image| image.file == MILESTONES_FILE)
+        .unwrap();
+    RgbaImage::from_raw(image.width, image.height, image.rgba.clone())
+        .unwrap()
+        .save(dir.join("share-milestones.png"))
+        .unwrap();
+}

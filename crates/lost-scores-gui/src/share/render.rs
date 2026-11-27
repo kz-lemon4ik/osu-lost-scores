@@ -24,7 +24,7 @@ use slint::{
 
 use crate::avatar;
 use crate::share::art::{self, Art};
-use crate::share::milestones::{Mark, milestones_card};
+use crate::share::milestones::{self, Lane, Mark, Ring, milestones_card};
 use crate::share::model::{
     ShareOptions, ShareRow, badge_lost_line, badge_when_line, cover_keys, lost_empty_text,
     lost_rows, mods_width, potential_rows, stats, subtitle,
@@ -33,8 +33,8 @@ use crate::share::rasters::{self, CachedCovers, CoverKey, Fetch, HttpFetch};
 use crate::table::when_day;
 use crate::view::{color, status_chip};
 use crate::{
-    ShareArt, ShareBadge, ShareItem, ShareLost, ShareMark, ShareMilestone, ShareMilestones,
-    ShareMod, SharePotential,
+    ShareArt, ShareBadge, ShareItem, ShareLost, ShareMark, ShareMilestoneLane, ShareMilestonePlay,
+    ShareMilestones, ShareMod, SharePotential,
 };
 
 pub const FAILURE_PREFIX: &str = "cannot render the share images: ";
@@ -77,6 +77,7 @@ type Pixels = SharedPixelBuffer<Rgba8Pixel>;
 #[derive(Default)]
 pub struct Prepared {
     pub strips: HashMap<CoverKey, Pixels>,
+    pub circles: HashMap<CoverKey, Pixels>,
     pub header_avatar: Option<Pixels>,
     pub badge_avatar: Option<Pixels>,
     pub covers_total: usize,
@@ -341,24 +342,18 @@ pub fn render_images(
         picture.set_nick(SharedString::from(scan.player_name.as_str()));
         picture.set_date(day.as_str().into());
         picture.set_subtitle(card.subtitle.as_str().into());
-        picture.set_kept_path(card.kept_path.as_str().into());
-        picture.set_all_path(card.all_path.as_str().into());
-        picture.set_dots(share_marks(&card.dots));
+        picture.set_path(card.path.as_str().into());
+        picture.set_ticks(share_marks(&card.ticks));
+        picture.set_firsts(share_marks(&card.firsts));
+        picture.set_again(share_marks(&card.again));
         picture.set_years(share_marks(&card.years));
-        picture.set_rows(ModelRc::new(VecModel::from(
-            card.rows
-                .iter()
-                .map(|row| ShareMilestone {
-                    pp: row.pp.as_str().into(),
-                    map: row.map.as_str().into(),
-                    date: row.date.as_str().into(),
-                    then: row.then.as_str().into(),
-                    now: row.now.as_str().into(),
-                    mark: row.mark.as_str().into(),
-                })
-                .collect::<Vec<_>>(),
-        )));
-        picture.set_summary(card.summary.as_str().into());
+        picture.set_lanes(milestone_lanes(&card.lanes, prepared));
+        picture.set_rows(i32::try_from(card.rows()).unwrap_or(i32::MAX));
+        picture.set_since(card.since.as_str().into());
+        picture.set_now_pp(card.now.as_str().into());
+        picture.set_peak(card.peak.as_str().into());
+        picture.set_reworks(card.reworks.as_str().into());
+        picture.set_reworks_tone(card.reworks_tone as i32);
         picture.set_backdrop(wide_backdrop(picture.get_image_height()));
         picture.set_backdrop_height(backdrop_height(picture.get_image_height()));
         images.push(draw(
@@ -369,6 +364,43 @@ pub fn render_images(
         )?);
     }
     Ok(images)
+}
+
+fn milestone_lanes(lanes: &[Lane], prepared: &Prepared) -> ModelRc<ShareMilestoneLane> {
+    let blank = Image::from_rgba8(rasters::blank_circle());
+    let cover = |key: &Option<CoverKey>| {
+        key.as_ref()
+            .and_then(|key| prepared.circles.get(key))
+            .map_or_else(|| blank.clone(), |pixels| Image::from_rgba8(pixels.clone()))
+    };
+    ModelRc::new(VecModel::from(
+        lanes
+            .iter()
+            .map(|lane| ShareMilestoneLane {
+                pp: lane.milestone.to_string().into(),
+                plays: ModelRc::new(VecModel::from(
+                    lane.plays
+                        .iter()
+                        .map(|play| ShareMilestonePlay {
+                            cover: if play.ring == Ring::Missing {
+                                Image::default()
+                            } else {
+                                cover(&play.cover)
+                            },
+                            title: play.title.as_str().into(),
+                            version: play.version.as_str().into(),
+                            day: play.day.as_str().into(),
+                            time: play.time.as_str().into(),
+                            then: play.then.as_str().into(),
+                            now: play.now.as_str().into(),
+                            below: play.below,
+                            ring: play.ring as i32,
+                        })
+                        .collect::<Vec<_>>(),
+                )),
+            })
+            .collect::<Vec<_>>(),
+    ))
 }
 
 fn share_marks(marks: &[Mark]) -> ModelRc<ShareMark> {
@@ -390,18 +422,37 @@ pub fn prepare(
     caches: &Caches,
     fetch: &mut dyn Fetch,
 ) -> Prepared {
-    let keys = cover_keys(scan, options);
+    let row_keys = cover_keys(scan, options);
+    let circle_keys = scan
+        .timeline
+        .as_ref()
+        .map(milestones::cover_keys)
+        .unwrap_or_default();
+    let mut keys: Vec<CoverKey> = row_keys.iter().chain(&circle_keys).cloned().collect();
+    keys.sort_unstable();
+    keys.dedup();
     let mut covers_failed = 0;
     let mut strips = HashMap::new();
+    let mut circles = HashMap::new();
     if let Some(dir) = caches.covers.as_deref() {
         let covers = rasters::covers(&keys, dir, None, fetch, &mut |_, _| {});
         covers_failed = covers.failed;
         for (key, bytes) in covers.found {
-            match rasters::cover_strip(&bytes) {
-                Ok(strip) => {
-                    strips.insert(key, strip);
+            if row_keys.contains(&key) {
+                match rasters::cover_strip(&bytes) {
+                    Ok(strip) => {
+                        strips.insert(key.clone(), strip);
+                    }
+                    Err(_) => covers_failed += 1,
                 }
-                Err(_) => covers_failed += 1,
+            }
+            if circle_keys.contains(&key) {
+                match rasters::cover_circle(&bytes) {
+                    Ok(circle) => {
+                        circles.insert(key, circle);
+                    }
+                    Err(_) => covers_failed += 1,
+                }
             }
         }
     }
@@ -427,6 +478,7 @@ pub fn prepare(
     let badge_avatar = square(BADGE_AVATAR);
     Prepared {
         strips,
+        circles,
         header_avatar,
         badge_avatar,
         covers_total: keys.len(),

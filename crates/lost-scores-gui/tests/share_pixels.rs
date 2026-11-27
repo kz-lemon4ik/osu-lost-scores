@@ -205,7 +205,7 @@ fn weighted(place: usize) -> PotentialRow {
 }
 
 #[test]
-fn a_scan_with_a_history_gets_a_milestones_picture_sized_for_its_firsts() {
+fn a_scan_with_a_history_gets_a_milestones_picture_a_row_taller_for_each_row_of_plays() {
     use lost_scores_app::timeline::{SavedFirst, SavedTimeline};
     use lost_scores_core::timeline::TimelinePoint;
 
@@ -255,7 +255,11 @@ fn a_scan_with_a_history_gets_a_milestones_picture_sized_for_its_firsts() {
             first(300, 1_700_000_000),
         ],
         firsts_now: Vec::new(),
-        regains: Vec::new(),
+        regains: vec![
+            first(300, 1_710_000_000),
+            first(300, 1_720_000_000),
+            first(300, 1_730_000_000),
+        ],
         totals_then: Vec::new(),
         totals_now: Vec::new(),
         formulas: vec![5_000.0],
@@ -266,7 +270,7 @@ fn a_scan_with_a_history_gets_a_milestones_picture_sized_for_its_firsts() {
         .iter()
         .find(|image| image.file == MILESTONES_FILE)
         .expect("a milestones picture");
-    assert_eq!((picture.width, picture.height), (1960, (436 + 3 * 62) * 2));
+    assert_eq!((picture.width, picture.height), (1960, (498 + 4 * 90) * 2));
 }
 
 #[test]
@@ -330,24 +334,22 @@ fn a_milestone_dot_sits_on_the_line_it_marks() {
         .clone()
         .filter(|y| {
             (0..width)
-                .filter(|x| pixel(*x, *y).iter().all(|value| *value > 245))
+                .filter(|x| {
+                    pixel(*x, *y)
+                        .iter()
+                        .zip(ACCENT)
+                        .all(|(value, wanted)| value.abs_diff(wanted) <= 6)
+                })
                 .count()
                 > width / 2
         })
         .collect();
     let line_middle = (line[0] + line[line.len() - 1]) as f64 / 2.0;
-    let ring: Vec<usize> = rows
-        .filter(|y| (*y as f64 - line_middle).abs() < 80.0)
-        .filter(|y| {
-            (0..width).any(|x| {
-                pixel(x, *y)
-                    .iter()
-                    .zip(ACCENT)
-                    .all(|(value, wanted)| value.abs_diff(wanted) <= 6)
-            })
-        })
+    let dot: Vec<usize> = rows
+        .filter(|y| (*y as f64 - line_middle).abs() < 14.0)
+        .filter(|y| (0..width).any(|x| pixel(x, *y).iter().all(|value| *value > 245)))
         .collect();
-    let dot_middle = (ring[0] + ring[ring.len() - 1]) as f64 / 2.0;
+    let dot_middle = (dot[0] + dot[dot.len() - 1]) as f64 / 2.0;
     assert!(
         (dot_middle - line_middle).abs() <= 2.0,
         "dot centred at y {dot_middle}, line at y {line_middle}"

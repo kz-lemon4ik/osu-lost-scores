@@ -1,20 +1,24 @@
+use std::cmp::Reverse;
+use std::collections::{BTreeSet, HashSet};
+
 use jiff::Timestamp;
 use jiff::civil::date;
 use jiff::tz::TimeZone;
 use lost_scores_app::rows::thousands;
 use lost_scores_app::timeline::{SavedFirst, SavedTimeline};
 
-use crate::table::when_short;
-use crate::timeline_view::medals;
+use crate::share::rasters::CoverKey;
 
 pub const CHART_WIDTH: f32 = 924.0;
-pub const CHART_HEIGHT: f32 = 190.0;
-const LEFT: f64 = 20.0;
-const RIGHT: f64 = 20.0;
-const TOP: f64 = 34.0;
-const BOTTOM: f64 = 8.0;
-const SHOWN_REWORKS: usize = 2;
-const LABEL_GAP: f32 = 44.0;
+pub const CHART_HEIGHT: f32 = 176.0;
+pub const PER_ROW: usize = 4;
+const LEFT: f64 = 50.0;
+const RIGHT: f64 = 22.0;
+const TOP: f64 = 30.0;
+const BOTTOM: f64 = 6.0;
+const LABEL_GAP: f64 = 6.0;
+const FIRST_LETTER: f64 = 9.0;
+const AGAIN_LETTER: f64 = 8.0;
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct Mark {
@@ -23,25 +27,169 @@ pub struct Mark {
     pub label: String,
 }
 
-#[derive(Clone, Debug, PartialEq)]
-pub struct MilestoneLine {
-    pub pp: String,
-    pub map: String,
-    pub date: String,
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Ring {
+    First,
+    Again,
+    Today,
+    #[default]
+    Missing,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Tone {
+    Plain,
+    Up,
+    Down,
+}
+
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct MilestonePlay {
+    pub ring: Ring,
+    pub cover: Option<CoverKey>,
+    pub title: String,
+    pub version: String,
+    pub day: String,
+    pub time: String,
     pub then: String,
     pub now: String,
-    pub mark: String,
+    pub below: bool,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct Lane {
+    pub milestone: u32,
+    pub plays: Vec<MilestonePlay>,
 }
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct MilestonesCard {
     pub subtitle: String,
-    pub kept_path: String,
-    pub all_path: String,
-    pub dots: Vec<Mark>,
+    pub path: String,
+    pub ticks: Vec<Mark>,
+    pub firsts: Vec<Mark>,
+    pub again: Vec<Mark>,
     pub years: Vec<Mark>,
-    pub rows: Vec<MilestoneLine>,
-    pub summary: String,
+    pub lanes: Vec<Lane>,
+    pub since: String,
+    pub now: String,
+    pub peak: String,
+    pub reworks: String,
+    pub reworks_tone: Tone,
+}
+
+impl MilestonesCard {
+    pub fn rows(&self) -> usize {
+        self.lanes
+            .iter()
+            .map(|lane| lane.plays.len().div_ceil(PER_ROW))
+            .sum()
+    }
+}
+
+pub fn cover_keys(timeline: &SavedTimeline) -> Vec<CoverKey> {
+    let mut keys: Vec<CoverKey> = timeline
+        .firsts_then
+        .iter()
+        .chain(&timeline.regains)
+        .chain(&timeline.firsts_now)
+        .filter(|first| first.beatmapset_id > 0)
+        .map(|first| CoverKey::Set(first.beatmapset_id))
+        .collect();
+    keys.sort_unstable();
+    keys.dedup();
+    keys
+}
+
+struct Curve {
+    points: Vec<(f64, f64)>,
+    tangents: Vec<f64>,
+}
+
+impl Curve {
+    fn through(points: Vec<(f64, f64)>) -> Curve {
+        let n = points.len();
+        let slopes: Vec<f64> = points
+            .windows(2)
+            .map(|pair| {
+                let dx = pair[1].0 - pair[0].0;
+                if dx > 0.0 {
+                    (pair[1].1 - pair[0].1) / dx
+                } else {
+                    0.0
+                }
+            })
+            .collect();
+        let mut tangents = vec![0.0; n];
+        if n >= 2 {
+            tangents[0] = slopes[0];
+            tangents[n - 1] = slopes[n - 2];
+            for index in 1..n - 1 {
+                let (before, after) = (slopes[index - 1], slopes[index]);
+                tangents[index] = if before * after <= 0.0 {
+                    0.0
+                } else {
+                    (before + after) / 2.0
+                };
+            }
+            for (index, slope) in slopes.iter().enumerate() {
+                if *slope == 0.0 {
+                    tangents[index] = 0.0;
+                    tangents[index + 1] = 0.0;
+                    continue;
+                }
+                let a = tangents[index] / slope;
+                let b = tangents[index + 1] / slope;
+                let size = a * a + b * b;
+                if size > 9.0 {
+                    let scale = 3.0 / size.sqrt();
+                    tangents[index] = scale * a * slope;
+                    tangents[index + 1] = scale * b * slope;
+                }
+            }
+        }
+        Curve { points, tangents }
+    }
+
+    fn path(&self) -> String {
+        let Some((x, y)) = self.points.first() else {
+            return String::new();
+        };
+        let mut path = format!("M {x:.1} {y:.1}");
+        for (index, pair) in self.points.windows(2).enumerate() {
+            let ((x0, y0), (x1, y1)) = (pair[0], pair[1]);
+            let third = (x1 - x0) / 3.0;
+            path.push_str(&format!(
+                " C {:.1} {:.1} {:.1} {:.1} {x1:.1} {y1:.1}",
+                x0 + third,
+                y0 + self.tangents[index] * third,
+                x1 - third,
+                y1 - self.tangents[index + 1] * third,
+            ));
+        }
+        path
+    }
+
+    fn y_at(&self, x: f64) -> f64 {
+        let after = self.points.partition_point(|point| point.0 < x);
+        match (after.checked_sub(1), self.points.get(after)) {
+            (Some(index), Some(&(x1, y1))) => {
+                let (x0, y0) = self.points[index];
+                let dx = x1 - x0;
+                if dx <= 0.0 {
+                    return y1;
+                }
+                let s = (x - x0) / dx;
+                let (s2, s3) = (s * s, s * s * s);
+                (2.0 * s3 - 3.0 * s2 + 1.0) * y0
+                    + (s3 - 2.0 * s2 + s) * dx * self.tangents[index]
+                    + (3.0 * s2 - 2.0 * s3) * y1
+                    + (s3 - s2) * dx * self.tangents[index + 1]
+            }
+            (None, Some(&(_, y))) => y,
+            (_, None) => self.points.last().map_or(0.0, |point| point.1),
+        }
+    }
 }
 
 fn year_of(unix: i64) -> i16 {
@@ -50,27 +198,140 @@ fn year_of(unix: i64) -> i16 {
         .unwrap_or_default()
 }
 
-fn signed(value: f64) -> String {
-    if value.abs() < 0.5 {
-        "0".to_owned()
-    } else if value < 0.0 {
-        format!("\u{2212}{}", thousands(-value))
+fn stamp(unix: i64, zone: &TimeZone, pattern: &str) -> String {
+    Timestamp::from_second(unix)
+        .map(|time| time.to_zoned(zone.clone()).strftime(pattern).to_string())
+        .unwrap_or_default()
+}
+
+fn step(high: f64) -> f64 {
+    let raw = high / 4.0;
+    let power = 10f64.powf(raw.log10().floor());
+    [5.0, 2.0, 1.0]
+        .into_iter()
+        .map(|times| times * power)
+        .find(|size| *size <= raw)
+        .unwrap_or(power)
+}
+
+fn tick_label(value: f64) -> String {
+    if value < 1_000.0 {
+        return thousands(value);
+    }
+    let kilo = value / 1_000.0;
+    if (kilo - kilo.round()).abs() < 1e-9 {
+        format!("{}k", kilo.round())
     } else {
-        format!("+{}", thousands(value))
+        format!("{kilo:.1}k")
     }
 }
 
-fn mark_of(first: &SavedFirst) -> String {
-    [
-        (first.deleted, "deleted by osu!"),
-        (first.overweighted, "overweighted map"),
-        (first.from_profile, "from your osu! profile"),
-    ]
-    .into_iter()
-    .filter(|(on, _)| *on)
-    .map(|(_, text)| text)
-    .collect::<Vec<_>>()
-    .join("  \u{b7}  ")
+fn signed(value: f64) -> (String, Tone) {
+    if value.abs() < 0.5 {
+        ("0".to_owned(), Tone::Plain)
+    } else if value < 0.0 {
+        (format!("\u{2212}{}", thousands(-value)), Tone::Down)
+    } else {
+        (format!("+{}", thousands(value)), Tone::Up)
+    }
+}
+
+fn same_play(a: &SavedFirst, b: &SavedFirst) -> bool {
+    a.beatmap_id == b.beatmap_id && a.title == b.title && a.version == b.version && a.now == b.now
+}
+
+fn card(play: &SavedFirst, ring: Ring, milestone: u32, zone: &TimeZone) -> MilestonePlay {
+    MilestonePlay {
+        ring,
+        cover: (play.beatmapset_id > 0).then_some(CoverKey::Set(play.beatmapset_id)),
+        title: play.title.clone(),
+        version: play.version.clone(),
+        day: stamp(play.time, zone, "%-d %b %Y"),
+        time: stamp(play.time, zone, "%H:%M"),
+        then: thousands(play.then),
+        now: thousands(play.now),
+        below: play.now + 0.5 < f64::from(milestone),
+    }
+}
+
+fn reached(list: &[SavedFirst], milestone: u32) -> impl Iterator<Item = &SavedFirst> {
+    list.iter()
+        .filter(move |first| first.milestone == milestone)
+}
+
+fn lanes(timeline: &SavedTimeline, zone: &TimeZone) -> Vec<Lane> {
+    let milestones: BTreeSet<u32> = timeline
+        .firsts_then
+        .iter()
+        .chain(&timeline.regains)
+        .chain(&timeline.firsts_now)
+        .map(|first| first.milestone)
+        .collect();
+    milestones
+        .into_iter()
+        .rev()
+        .map(|milestone| {
+            let mut again: Vec<&SavedFirst> = reached(&timeline.regains, milestone).collect();
+            again.sort_by_key(|first| first.time);
+            let mut plays: Vec<(&SavedFirst, Ring)> = reached(&timeline.firsts_then, milestone)
+                .take(1)
+                .map(|first| (first, Ring::First))
+                .chain(again.into_iter().map(|first| (first, Ring::Again)))
+                .collect();
+            let today = reached(&timeline.firsts_now, milestone).next();
+            if let Some(today) = today {
+                match plays.iter().rposition(|(play, _)| same_play(play, today)) {
+                    Some(index) => plays[index].1 = Ring::Today,
+                    None => plays.push((today, Ring::Today)),
+                }
+            }
+            let mut cards: Vec<MilestonePlay> = plays
+                .into_iter()
+                .map(|(play, ring)| card(play, ring, milestone, zone))
+                .collect();
+            if today.is_none() {
+                cards.push(MilestonePlay::default());
+            }
+            Lane {
+                milestone,
+                plays: cards,
+            }
+        })
+        .collect()
+}
+
+fn marks(
+    firsts: &[SavedFirst],
+    name: impl Fn(u32) -> String,
+    letter: f64,
+    at: &impl Fn(i64) -> (f64, f64),
+    taken: &mut Vec<(f64, f64)>,
+) -> Vec<Mark> {
+    let mut sorted: Vec<&SavedFirst> = firsts.iter().collect();
+    sorted.sort_by_key(|first| Reverse(first.milestone));
+    let mut moments = HashSet::new();
+    let mut marks = Vec::new();
+    for first in sorted {
+        if !moments.insert(first.time) {
+            continue;
+        }
+        let (x, y) = at(first.time);
+        let text = name(first.milestone);
+        let width = letter * text.chars().count() as f64;
+        let free = taken
+            .iter()
+            .all(|(other, size)| (other - x).abs() >= (size + width) / 2.0 + LABEL_GAP);
+        if free {
+            taken.push((x, width));
+        }
+        marks.push(Mark {
+            x: x as f32,
+            y: y as f32,
+            label: if free { text } else { String::new() },
+        });
+    }
+    marks.sort_by(|a, b| a.x.total_cmp(&b.x));
+    marks
 }
 
 pub fn milestones_card(timeline: &SavedTimeline, zone: &TimeZone) -> Option<MilestonesCard> {
@@ -79,51 +340,53 @@ pub fn milestones_card(timeline: &SavedTimeline, zone: &TimeZone) -> Option<Mile
     if points.len() < 2 {
         return None;
     }
+    let lanes = lanes(timeline, zone);
+    if lanes.is_empty() {
+        return None;
+    }
     let (start, end) = (first.time, last.time);
-    let high = points.iter().map(|point| point.all).fold(1.0, f64::max) * 1.08;
+    let peak = points.iter().map(|point| point.kept).fold(0.0, f64::max);
+    let high = peak.max(100.0) * 1.08;
     let vx = |at: i64| {
         LEFT + (at - start) as f64 / (end - start).max(1) as f64
             * (f64::from(CHART_WIDTH) - LEFT - RIGHT)
     };
     let vy = |pp: f64| TOP + (1.0 - pp / high) * (f64::from(CHART_HEIGHT) - TOP - BOTTOM);
-    let path = |pick: fn(&lost_scores_core::timeline::TimelinePoint) -> f64| {
+    let curve = Curve::through(
         points
             .iter()
-            .enumerate()
-            .map(|(index, point)| {
-                let command = if index == 0 { "M" } else { "L" };
-                format!("{command} {:.1} {:.1}", vx(point.time), vy(pick(point)))
-            })
-            .collect::<Vec<_>>()
-            .join(" ")
+            .map(|point| (vx(point.time), vy(point.kept)))
+            .collect(),
+    );
+    let at = |time: i64| {
+        let x = vx(time);
+        (x, curve.y_at(x))
     };
-    let kept_at = |time: i64| {
-        let after = points.partition_point(|point| point.time <= time);
-        match (
-            after.checked_sub(1).map(|index| &points[index]),
-            points.get(after),
-        ) {
-            (Some(before), Some(next)) => {
-                let share = (time - before.time) as f64 / (next.time - before.time) as f64;
-                before.kept + (next.kept - before.kept) * share
-            }
-            (Some(before), None) => before.kept,
-            (None, _) => first.kept,
-        }
-    };
-    let place = |time: i64| (vx(time) as f32, vy(kept_at(time)) as f32);
-    let mut dots: Vec<Mark> = Vec::new();
-    for medal in medals(&timeline.firsts_then, &place).0 {
-        let mark = Mark {
-            x: medal.x,
-            y: medal.y,
-            label: medal.text,
-        };
-        match dots.last_mut() {
-            Some(last) if mark.x - last.x < LABEL_GAP => *last = mark,
-            _ => dots.push(mark),
-        }
-    }
+    let mut taken = Vec::new();
+    let firsts = marks(
+        &timeline.firsts_then,
+        |milestone| milestone.to_string(),
+        FIRST_LETTER,
+        &at,
+        &mut taken,
+    );
+    let again = marks(
+        &timeline.regains,
+        |milestone| format!("{milestone} again"),
+        AGAIN_LETTER,
+        &at,
+        &mut taken,
+    );
+    let gap = step(high);
+    let ticks = (1..)
+        .map(|index| f64::from(index) * gap)
+        .take_while(|value| *value < high)
+        .map(|value| Mark {
+            x: 0.0,
+            y: vy(value) as f32,
+            label: tick_label(value),
+        })
+        .collect();
     let years = (year_of(start) + 1..=year_of(end))
         .filter_map(|year| {
             let at = date(year, 1, 1).to_zoned(TimeZone::UTC).ok()?.timestamp();
@@ -134,90 +397,57 @@ pub fn milestones_card(timeline: &SavedTimeline, zone: &TimeZone) -> Option<Mile
             })
         })
         .collect();
-    let rows = timeline
-        .firsts_then
-        .iter()
-        .map(|milestone| MilestoneLine {
-            pp: milestone.milestone.to_string(),
-            map: format!("{} [{}]", milestone.title, milestone.version),
-            date: when_short(milestone.time, zone),
-            then: thousands(milestone.then),
-            now: thousands(milestone.now),
-            mark: mark_of(milestone),
-        })
-        .collect();
-    let since = year_of(timeline.first_play.unwrap_or(start));
-    let peak = points.iter().map(|point| point.kept).fold(0.0, f64::max);
-    let mut summary = format!("Playing since {since}  \u{b7}  peak {} pp", thousands(peak));
-    let mut biggest: Vec<_> = timeline
-        .reworks
-        .iter()
-        .filter(|rework| (rework.after - rework.before).abs() >= 0.5)
-        .collect();
-    if !biggest.is_empty() {
-        let net: f64 = timeline
+    let (reworks, reworks_tone) = signed(
+        timeline
             .reworks
             .iter()
             .map(|rework| rework.after - rework.before)
-            .sum();
-        biggest.sort_by(|a, b| {
-            (b.after - b.before)
-                .abs()
-                .total_cmp(&(a.after - a.before).abs())
-        });
-        let named: Vec<String> = biggest
-            .iter()
-            .take(SHOWN_REWORKS)
-            .map(|rework| {
-                let name = timeline
-                    .systems
-                    .get(rework.system)
-                    .map_or("", |system| system.name.as_str());
-                format!("{name} {}", signed(rework.after - rework.before))
-            })
-            .collect();
-        summary.push_str(&format!(
-            "  \u{b7}  reworks {} pp: {}",
-            signed(net),
-            named.join(", ")
-        ));
-    }
+            .sum(),
+    );
     Some(MilestonesCard {
-        subtitle: format!("pp over time, {} to {}", year_of(start), year_of(end)),
-        kept_path: path(|point| point.kept),
-        all_path: path(|point| point.all),
-        dots,
+        subtitle: format!("total pp, {} to {}", year_of(start), year_of(end)),
+        path: curve.path(),
+        ticks,
+        firsts,
+        again,
         years,
-        rows,
-        summary,
+        lanes,
+        since: year_of(timeline.first_play.unwrap_or(start)).to_string(),
+        now: thousands(last.kept),
+        peak: thousands(peak),
+        reworks,
+        reworks_tone,
     })
 }
 
 #[cfg(test)]
 mod tests {
-    use jiff::tz::TimeZone;
+    use jiff::tz::{TimeZone, offset};
     use lost_scores_app::timeline::{SavedFirst, SavedSystem, SavedTimeline};
     use lost_scores_core::timeline::{ReworkChange, TimelinePoint};
 
-    use super::{CHART_WIDTH, milestones_card};
+    use super::{BOTTOM, CHART_HEIGHT, CHART_WIDTH, Lane, Ring, TOP, Tone, milestones_card};
+    use crate::share::rasters::CoverKey;
 
     const JAN_2017: i64 = 1_483_228_800;
+    const JAN_2018: i64 = 1_514_764_800;
     const JAN_2019: i64 = 1_546_300_800;
+    const DAY: i64 = 86_400;
 
-    fn first(milestone: u32, time: i64, deleted: bool, from_profile: bool) -> SavedFirst {
+    fn play(id: u32, milestone: u32, time: i64, then: f64, now: f64) -> SavedFirst {
         SavedFirst {
             milestone,
             time,
-            then: f64::from(milestone) + 12.5,
-            now: f64::from(milestone) - 20.0,
-            deleted,
+            then,
+            now,
+            deleted: false,
             overweighted: false,
-            title: format!("Song {milestone}"),
+            title: format!("Song {id}"),
             version: "Insane".to_owned(),
-            beatmap_id: milestone,
-            beatmapset_id: milestone * 10,
+            beatmap_id: id,
+            beatmapset_id: id * 10,
             earlier: None,
-            from_profile,
+            from_profile: false,
         }
     }
 
@@ -232,7 +462,7 @@ mod tests {
                     approximate: false,
                 },
                 SavedSystem {
-                    start: JAN_2019 - 1_000,
+                    start: JAN_2018,
                     name: "New".to_owned(),
                     approximate: false,
                 },
@@ -244,6 +474,16 @@ mod tests {
                     all: 120.0,
                 },
                 TimelinePoint {
+                    time: JAN_2018 - 1,
+                    kept: 3_000.0,
+                    all: 3_100.0,
+                },
+                TimelinePoint {
+                    time: JAN_2018,
+                    kept: 2_600.0,
+                    all: 2_700.0,
+                },
+                TimelinePoint {
                     time: JAN_2019,
                     kept: 4_000.0,
                     all: 4_100.0,
@@ -251,84 +491,222 @@ mod tests {
             ],
             reworks: vec![ReworkChange {
                 system: 1,
-                time: JAN_2019 - 1_000,
-                before: 4_200.0,
-                after: 4_000.0,
+                time: JAN_2018,
+                before: 3_000.0,
+                after: 2_600.0,
                 moved: Vec::new(),
             }],
             firsts_then: vec![
-                first(100, JAN_2017, false, false),
-                first(200, JAN_2019, true, true),
+                play(1, 100, JAN_2017 + 30 * DAY, 105.0, 98.0),
+                play(2, 200, JAN_2017 + 120 * DAY, 210.0, 190.0),
+                play(3, 300, JAN_2017 + 300 * DAY, 318.0, 246.0),
+                play(6, 400, JAN_2017 + 340 * DAY, 410.0, 350.0),
             ],
-            firsts_now: Vec::new(),
-            regains: Vec::new(),
+            firsts_now: vec![
+                play(5, 100, JAN_2017 + 60 * DAY, 90.0, 102.0),
+                play(3, 200, JAN_2017 + 300 * DAY, 318.0, 246.0),
+                play(4, 300, JAN_2018 + 100 * DAY, 305.0, 301.0),
+            ],
+            regains: vec![play(4, 300, JAN_2018 + 100 * DAY, 305.0, 301.0)],
             totals_then: Vec::new(),
             totals_now: Vec::new(),
-            formulas: vec![4_000.0, 3_900.0],
+            formulas: vec![3_000.0, 4_000.0],
             fair: None,
         }
     }
 
-    #[test]
-    fn the_milestones_picture_draws_both_lines_the_firsts_and_the_years() {
-        let card = milestones_card(&timeline(), &TimeZone::UTC).unwrap();
-        assert!(card.kept_path.starts_with("M 20.0 "), "{}", card.kept_path);
-        assert_eq!(card.kept_path.matches(" L ").count(), 1);
-        assert_ne!(card.kept_path, card.all_path);
-        let dots: Vec<(String, bool)> = card
-            .dots
-            .iter()
-            .map(|dot| (dot.label.clone(), (0.0..=CHART_WIDTH).contains(&dot.x)))
-            .collect();
-        assert_eq!(dots, [("100".into(), true), ("200".into(), true)]);
-        assert!(card.dots[0].y > card.dots[1].y);
-        let years: Vec<&str> = card.years.iter().map(|year| year.label.as_str()).collect();
-        assert_eq!(years, ["2018", "2019"]);
-        assert_eq!(card.subtitle, "pp over time, 2017 to 2019");
+    fn rings(lane: &Lane) -> (u32, Vec<(Ring, &str)>) {
+        (
+            lane.milestone,
+            lane.plays
+                .iter()
+                .map(|play| (play.ring, play.title.as_str()))
+                .collect(),
+        )
+    }
+
+    fn labels(marks: &[super::Mark]) -> Vec<&str> {
+        marks.iter().map(|mark| mark.label.as_str()).collect()
     }
 
     #[test]
-    fn the_milestones_picture_lists_each_first_with_its_marks_and_sums_up_the_reworks() {
+    fn each_milestone_gets_a_lane_of_its_first_its_returns_and_todays_play_from_the_top_down() {
         let card = milestones_card(&timeline(), &TimeZone::UTC).unwrap();
-        let rows: Vec<(&str, &str, &str, &str, &str)> = card
-            .rows
-            .iter()
-            .map(|row| {
-                (
-                    row.pp.as_str(),
-                    row.map.as_str(),
-                    row.then.as_str(),
-                    row.now.as_str(),
-                    row.mark.as_str(),
+        let lanes: Vec<_> = card.lanes.iter().map(rings).collect();
+        assert_eq!(
+            lanes,
+            [
+                (400, vec![(Ring::First, "Song 6"), (Ring::Missing, "")]),
+                (300, vec![(Ring::First, "Song 3"), (Ring::Today, "Song 4")]),
+                (200, vec![(Ring::First, "Song 2"), (Ring::Today, "Song 3")]),
+                (100, vec![(Ring::First, "Song 1"), (Ring::Today, "Song 5")]),
+            ]
+        );
+    }
+
+    #[test]
+    fn todays_play_already_in_the_lane_takes_the_today_ring_instead_of_a_second_card() {
+        let mut history = timeline();
+        history.regains = vec![
+            play(8, 300, JAN_2018 + 200 * DAY, 302.0, 296.0),
+            play(4, 300, JAN_2018 + 100 * DAY, 305.0, 301.0),
+        ];
+        let card = milestones_card(&history, &TimeZone::UTC).unwrap();
+        assert_eq!(
+            rings(&card.lanes[1]),
+            (
+                300,
+                vec![
+                    (Ring::First, "Song 3"),
+                    (Ring::Today, "Song 4"),
+                    (Ring::Again, "Song 8")
+                ]
+            )
+        );
+    }
+
+    #[test]
+    fn a_milestone_held_only_by_todays_formula_has_only_todays_card() {
+        let mut history = timeline();
+        history
+            .firsts_now
+            .push(play(9, 400, JAN_2018 + 300 * DAY, 390.0, 505.0));
+        history
+            .firsts_now
+            .push(play(9, 500, JAN_2018 + 300 * DAY, 390.0, 505.0));
+        let card = milestones_card(&history, &TimeZone::UTC).unwrap();
+        let lanes: Vec<_> = card.lanes.iter().take(2).map(rings).collect();
+        assert_eq!(
+            lanes,
+            [
+                (500, vec![(Ring::Today, "Song 9")]),
+                (400, vec![(Ring::First, "Song 6"), (Ring::Today, "Song 9")]),
+            ]
+        );
+    }
+
+    #[test]
+    fn a_card_tells_the_day_and_time_in_the_players_zone_and_marks_pp_under_the_milestone_today() {
+        let card = milestones_card(&timeline(), &TimeZone::fixed(offset(5))).unwrap();
+        let first = &card.lanes[1].plays[0];
+        assert_eq!(
+            (first.day.as_str(), first.time.as_str()),
+            ("28 Oct 2017", "05:00")
+        );
+        assert_eq!(
+            (first.then.as_str(), first.now.as_str(), first.below),
+            ("318", "246", true)
+        );
+        assert_eq!(first.version, "Insane");
+        assert_eq!(first.cover, Some(CoverKey::Set(30)));
+        let today = &card.lanes[1].plays[1];
+        assert_eq!((today.now.as_str(), today.below), ("301", false));
+        assert_eq!(card.lanes[0].plays[1].cover, None);
+    }
+
+    #[test]
+    fn a_lane_wraps_after_four_plays_into_another_row() {
+        let mut history = timeline();
+        history.regains = (0..4)
+            .map(|n| {
+                play(
+                    20 + n,
+                    300,
+                    JAN_2018 + i64::from(10 + n) * DAY,
+                    301.0,
+                    280.0,
                 )
             })
             .collect();
-        assert_eq!(
-            rows,
-            [
-                ("100", "Song 100 [Insane]", "113", "80", ""),
-                (
-                    "200",
-                    "Song 200 [Insane]",
-                    "213",
-                    "180",
-                    "deleted by osu!  \u{b7}  from your osu! profile"
-                ),
-            ]
-        );
-        assert_eq!(card.rows[0].date, "1 Jan 2017");
-        assert_eq!(
-            card.summary,
-            "Playing since 2016  \u{b7}  peak 4,000 pp  \u{b7}  reworks \u{2212}200 pp: New \u{2212}200"
-        );
+        history.firsts_now.retain(|first| first.milestone != 300);
+        let card = milestones_card(&history, &TimeZone::UTC).unwrap();
+        assert_eq!(card.lanes[1].plays.len(), 6);
+        assert_eq!(card.lanes[1].plays[5].ring, Ring::Missing);
+        assert_eq!(card.rows(), 5);
     }
 
     #[test]
-    fn reworks_that_moved_less_than_half_a_pp_stay_out_of_the_summary() {
+    fn the_chart_draws_one_smooth_line_with_pp_ticks_and_years() {
+        let card = milestones_card(&timeline(), &TimeZone::UTC).unwrap();
+        assert!(card.path.starts_with("M 50.0 "), "{}", card.path);
+        assert_eq!(card.path.matches(" C ").count(), 3);
+        assert_eq!(labels(&card.ticks), ["1k", "2k", "3k", "4k"]);
+        assert!(card.ticks.windows(2).all(|pair| pair[0].y > pair[1].y));
+        assert_eq!(labels(&card.years), ["2018", "2019"]);
+        assert_eq!(card.subtitle, "total pp, 2017 to 2019");
+    }
+
+    #[test]
+    fn small_totals_get_ticks_in_plain_and_half_thousands() {
         let mut history = timeline();
-        history.reworks[0].after = history.reworks[0].before - 0.3;
+        for point in &mut history.points {
+            point.kept *= 0.5;
+        }
         let card = milestones_card(&history, &TimeZone::UTC).unwrap();
-        assert_eq!(card.summary, "Playing since 2016  \u{b7}  peak 4,000 pp");
+        assert_eq!(labels(&card.ticks), ["500", "1k", "1.5k", "2k"]);
+    }
+
+    #[test]
+    fn firsts_and_returns_get_dots_on_the_line_named_by_their_milestone() {
+        let card = milestones_card(&timeline(), &TimeZone::UTC).unwrap();
+        assert_eq!(labels(&card.firsts), ["100", "200", "300", "400"]);
+        assert_eq!(labels(&card.again), ["300 again"]);
+        let inside = |mark: &super::Mark| {
+            (0.0..=CHART_WIDTH).contains(&mark.x) && (0.0..=CHART_HEIGHT).contains(&mark.y)
+        };
+        assert!(card.firsts.iter().chain(&card.again).all(inside));
+    }
+
+    #[test]
+    fn a_dot_sits_on_the_line_at_its_point_and_between_its_neighbours() {
+        let mut history = timeline();
+        history.firsts_then = vec![
+            play(1, 100, JAN_2017 + 30 * DAY, 105.0, 98.0),
+            play(7, 500, JAN_2019, 505.0, 505.0),
+        ];
+        let card = milestones_card(&history, &TimeZone::UTC).unwrap();
+        let high = 4_000.0 * 1.08;
+        let y = |pp: f64| TOP + (1.0 - pp / high) * (f64::from(CHART_HEIGHT) - TOP - BOTTOM);
+        let last = f64::from(card.firsts[1].y);
+        assert!(
+            (last - y(4_000.0)).abs() < 0.01,
+            "{last} against {}",
+            y(4_000.0)
+        );
+        let early = f64::from(card.firsts[0].y);
+        assert!(early < y(100.0) && early > y(3_000.0), "{early}");
+    }
+
+    #[test]
+    fn labels_too_close_to_read_keep_the_higher_milestone_and_one_moment_gets_one_dot() {
+        let mut history = timeline();
+        history.firsts_then = vec![
+            play(1, 100, JAN_2017 + 30 * DAY, 150.0, 98.0),
+            play(2, 200, JAN_2017 + 200 * DAY, 210.0, 190.0),
+            play(3, 300, JAN_2017 + 202 * DAY, 318.0, 246.0),
+            play(3, 400, JAN_2017 + 202 * DAY, 418.0, 246.0),
+        ];
+        let card = milestones_card(&history, &TimeZone::UTC).unwrap();
+        assert_eq!(labels(&card.firsts), ["100", "", "400"]);
+    }
+
+    #[test]
+    fn the_numbers_under_the_cards_tell_the_start_the_pp_now_the_peak_and_the_reworks() {
+        let card = milestones_card(&timeline(), &TimeZone::UTC).unwrap();
+        assert_eq!(
+            (
+                card.since.as_str(),
+                card.now.as_str(),
+                card.peak.as_str(),
+                card.reworks.as_str()
+            ),
+            ("2016", "4,000", "4,000", "\u{2212}400")
+        );
+        assert_eq!(card.reworks_tone, Tone::Down);
+    }
+
+    #[test]
+    fn reworks_that_cancel_out_show_a_plain_zero() {
         let mut even = timeline();
         let mut gain = even.reworks[0].clone();
         gain.after = gain.before + 99.9;
@@ -336,60 +714,20 @@ mod tests {
         even.reworks.push(gain);
         let card = milestones_card(&even, &TimeZone::UTC).unwrap();
         assert_eq!(
-            card.summary,
-            "Playing since 2016  \u{b7}  peak 4,000 pp  \u{b7}  reworks 0 pp: New \u{2212}100, New +100"
+            (card.reworks.as_str(), card.reworks_tone),
+            ("0", Tone::Plain)
         );
     }
 
     #[test]
-    fn a_history_of_one_point_has_no_milestones_picture() {
+    fn a_history_of_one_point_or_without_milestones_has_no_picture() {
         let mut short = timeline();
         short.points.truncate(1);
         assert_eq!(milestones_card(&short, &TimeZone::UTC), None);
-    }
-
-    fn labels(card: &super::MilestonesCard) -> Vec<&str> {
-        card.dots.iter().map(|dot| dot.label.as_str()).collect()
-    }
-
-    #[test]
-    fn firsts_reached_on_one_day_share_one_dot_with_the_highest_milestone() {
-        let mut history = timeline();
-        history.firsts_then = vec![
-            first(100, JAN_2017 + 1_000, false, false),
-            first(200, JAN_2017 + 1_000, false, false),
-            first(300, JAN_2017 + 1_000, false, false),
-        ];
-        let card = milestones_card(&history, &TimeZone::UTC).unwrap();
-        assert_eq!(labels(&card), ["300"]);
-        assert_eq!(card.rows.len(), 3);
-    }
-
-    #[test]
-    fn dots_too_close_to_read_keep_the_later_milestone() {
-        let mut history = timeline();
-        history.firsts_then = vec![
-            first(100, JAN_2017, false, false),
-            first(200, JAN_2017 + 3 * 86_400, false, false),
-            first(300, JAN_2019, false, false),
-        ];
-        let card = milestones_card(&history, &TimeZone::UTC).unwrap();
-        assert_eq!(labels(&card), ["200", "300"]);
-    }
-
-    #[test]
-    fn a_dot_between_two_points_sits_on_the_segment_joining_them() {
-        let mut history = timeline();
-        history.firsts_then = vec![first(100, (JAN_2017 + JAN_2019) / 2, false, false)];
-        let card = milestones_card(&history, &TimeZone::UTC).unwrap();
-        let high = 4_100.0 * 1.08;
-        let middle = super::TOP
-            + (1.0 - 2_050.0 / high)
-                * (f64::from(super::CHART_HEIGHT) - super::TOP - super::BOTTOM);
-        assert!(
-            (f64::from(card.dots[0].y) - middle).abs() < 0.01,
-            "{} against {middle}",
-            card.dots[0].y
-        );
+        let mut bare = timeline();
+        bare.firsts_then.clear();
+        bare.firsts_now.clear();
+        bare.regains.clear();
+        assert_eq!(milestones_card(&bare, &TimeZone::UTC), None);
     }
 }

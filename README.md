@@ -73,7 +73,7 @@ After every scan the window saves these pictures into the scan's folder:
 - `summary_badge.png`: a small card with the main numbers;
 - `lost_scores.png`: your lost plays on ranked maps, or on all maps when the scan included unranked and loved ones;
 - `potential_top.png`: your top 200 as it would be with the lost plays kept, with the pp and accuracy it would give;
-- `milestones.png`, when the scan has a pp history: your pp over time, your first 100, 200… pp plays and what the reworks did, in short.
+- `milestones.png`, when the scan has a pp history: your pp over time and a row for each 100 pp milestone. A row starts with the play that first got the milestone, goes on with every play that got it again after a rework took it, and ends with the first play worth it by today's formula, or not held today. Each play shows its pp by the formula of that day and today's, with today's in red when it is worth less than the milestone now. Under the rows: the year you started, your pp now, your peak and what the reworks did in total.
 
 <p align="center">
   <img src="docs/images/summary-badge.webp" width="520" alt="The summary badge: the pp and accuracy now and with the lost plays kept"><br>

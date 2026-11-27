@@ -9,14 +9,17 @@ use crate::timeline_view::{Bar, FirstRow, Medal, Tick, TimelineView};
 use crate::{BarItem, ChartMark, ChartMedal, ChartTick, FirstItem, KpiItem, State, TotalItem};
 
 pub fn cover_keys(timeline: &SavedTimeline) -> Vec<CoverKey> {
-    let fair = timeline
-        .fair
-        .iter()
-        .flat_map(|fair| fair.firsts_then.iter().chain(&fair.firsts_now));
+    let fair = timeline.fair.iter().flat_map(|fair| {
+        fair.firsts_then
+            .iter()
+            .chain(&fair.firsts_now)
+            .chain(&fair.regains)
+    });
     let mut keys: Vec<CoverKey> = timeline
         .firsts_then
         .iter()
         .chain(&timeline.firsts_now)
+        .chain(&timeline.regains)
         .chain(fair)
         .filter(|first| first.beatmapset_id > 0)
         .map(|first| CoverKey::Set(first.beatmapset_id))
@@ -231,7 +234,7 @@ mod tests {
     }
 
     #[test]
-    fn covers_are_fetched_for_the_firsts_of_the_history_without_overweighted_maps_too() {
+    fn covers_are_fetched_for_the_firsts_and_returns_of_both_histories() {
         let timeline = SavedTimeline {
             made_at: 1_600_000_000,
             first_play: Some(1_500_000_000),
@@ -240,7 +243,7 @@ mod tests {
             reworks: Vec::new(),
             firsts_then: vec![first(1)],
             firsts_now: vec![first(2)],
-            regains: Vec::new(),
+            regains: vec![first(5)],
             totals_then: Vec::new(),
             totals_now: Vec::new(),
             formulas: Vec::new(),
@@ -248,7 +251,7 @@ mod tests {
                 points: Vec::new(),
                 firsts_then: vec![first(3)],
                 firsts_now: vec![first(4), first(1)],
-                regains: Vec::new(),
+                regains: vec![first(6), first(5)],
                 totals_then: Vec::new(),
                 totals_now: Vec::new(),
                 reworks: Vec::new(),
@@ -257,7 +260,7 @@ mod tests {
         };
         assert_eq!(
             cover_keys(&timeline),
-            [1, 2, 3, 4].map(CoverKey::Set).to_vec()
+            [1, 2, 3, 4, 5, 6].map(CoverKey::Set).to_vec()
         );
     }
 }
