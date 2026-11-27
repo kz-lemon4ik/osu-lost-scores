@@ -961,7 +961,7 @@ component PicturesButton inherits VerticalLayout {
             alignment: center;
             Text {
                 accessible-role: none;
-                text: State.pictures-label != "" ? State.pictures-label : "Share pictures";
+                text: State.pictures-label != "" ? State.pictures-label : "Copy link";
                 color: State.pictures-busy ? T.k : #ffffff;
                 font-size: 14px;
                 font-weight: 600;
@@ -970,7 +970,7 @@ component PicturesButton inherits VerticalLayout {
         }
         ta := TipArea {
             accessible-role: AccessibleRole.button;
-            accessible-label: State.pictures-label != "" ? State.pictures-label : "Share pictures";
+            accessible-label: State.pictures-label != "" ? State.pictures-label : "Copy link";
             tip: State.pictures-error != "" ? State.pictures-error : "Put all pictures on the Lost Scores site and copy the link to them";
             anchor: button.absolute-position;
             anchor-height: button.height;
@@ -1535,7 +1535,7 @@ export component ResultsPanel inherits Rectangle {
                     opacity: root.body-fade;
                 }
                 if State.has-results: ModeSwitch {
-                    compact: root.narrow && (State.pictures-label != "" || (root.view-images && State.has-images));
+                    compact: root.narrow && State.pictures-label != "";
                 }
             }
             offer-slot := Rectangle {

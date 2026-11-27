@@ -82,7 +82,7 @@ After every scan the window saves three pictures into the scan's folder:
 
 The Images mode shows the three pictures of the shown scan one under the other, in that order. A click on a picture opens it in your image viewer, and a right click offers Copy image and Open. The arrows in the corner jump to the previous or the next picture.
 
-The Share pictures button next to the switch puts all three pictures on the Lost Scores site and copies the link to their page, where each one can be opened, downloaded or linked on its own. It needs the osu! login. While it uploads, the button counts the pictures. Then it says whether the link was copied, and after a failure its tooltip shows why. A scan made before the images existed has none, and the view says so.
+The Copy link button next to the switch puts all three pictures on the Lost Scores site and copies the link to their page, where each one can be opened, downloaded or linked on its own. It needs the osu! login. While it uploads, the button counts the pictures. Then it says whether the link was copied, and after a failure its tooltip shows why. A scan made before the images existed has none, and the view says so.
 
 Shared pictures are public: anyone with the link can see them. The window sends them as lossless WebP, the site keeps only your newest picture of each kind, and Remove my pictures on their page deletes them. The window asks before the first upload, and nothing is uploaded without a click.
 
@@ -126,7 +126,7 @@ The program has no telemetry. It goes online for these things and nothing else:
 - the results load the map covers from assets.ppy.sh;
 - once a day, and from Check for updates in About, the window asks GitHub for the latest release, or the mirror at lost.lemon4ik.kz/dl when GitHub does not answer, and downloads a newer signed release from there;
 - when its table of ranked and loved maps is a month old, the window and the command line download a new one from lost.lemon4ik.kz/dl/maps, at most once a day; the request carries nothing about you;
-- the Share pictures button puts the pictures of the shown scan on the Lost Scores site;
+- the Copy link button of the pictures view puts the pictures of the shown scan on the Lost Scores site;
 - with the osu! login every finished scan goes to your private profile on the Lost Scores server: your player, your lost plays and the Potential Top. Only you see it until you publish it, and replays go out only when you share them. The server keeps your 20 newest private scans, and the trash button next to Share deletes a scan.
 
 Your keys and settings stay on your computer, and with your own API keys so do your scans. The full [privacy policy](https://lost.lemon4ik.kz/privacy) and the [terms of use](https://lost.lemon4ik.kz/terms) are on the website; logging in with osu! accepts both.
