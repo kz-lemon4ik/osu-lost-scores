@@ -564,15 +564,6 @@ impl<T: Transport> Server<T> {
         from_server(&url, &response.body)
     }
 
-    pub fn remove_pictures(&mut self) -> Result<usize, ApiError> {
-        let url = format!("{}/api/v1/images", self.base);
-        let response = self
-            .transport
-            .delete(&url, &self.session)
-            .map_err(unreached)?;
-        from_server::<Removed>(&url, &owned(&url, response)?).map(|removed| removed.removed)
-    }
-
     pub fn delete_submission(&mut self, id: &str) -> Result<(), ApiError> {
         let url = format!("{}/api/v1/submissions/{}", self.base, encode(id));
         let response = self
@@ -737,11 +728,6 @@ struct Token {
 #[derive(Deserialize)]
 struct Attached {
     sha256: String,
-}
-
-#[derive(Deserialize)]
-struct Removed {
-    removed: usize,
 }
 
 #[derive(Deserialize)]
@@ -1314,8 +1300,7 @@ mod tests {
             .answer(
                 200,
                 r#"{"url":"https://replays.test/i/7/lost-0123456789ab.webp","page":"https://site.test/pictures/7"}"#,
-            )
-            .answer(200, r#"{"removed":3}"#);
+            );
         let mut api = server(fake).with_session("tok");
         assert_eq!(
             api.upload_picture("lost", b"RIFF").unwrap(),
@@ -1324,13 +1309,9 @@ mod tests {
                 page: "https://site.test/pictures/7".into(),
             }
         );
-        assert_eq!(api.remove_pictures().unwrap(), 3);
         assert_eq!(
             api.transport.requests,
-            [
-                "PUT https://api.test/api/v1/images/lost bearer=tok 4 bytes",
-                "DELETE https://api.test/api/v1/images bearer=tok",
-            ]
+            ["PUT https://api.test/api/v1/images/lost bearer=tok 4 bytes"]
         );
     }
 
