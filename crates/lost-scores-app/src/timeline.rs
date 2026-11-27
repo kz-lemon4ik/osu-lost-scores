@@ -58,6 +58,8 @@ pub struct SavedTimeline {
     pub reworks: Vec<ReworkChange>,
     pub firsts_then: Vec<SavedFirst>,
     pub firsts_now: Vec<SavedFirst>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub regains: Vec<SavedFirst>,
     pub totals_then: Vec<TotalMark>,
     pub totals_now: Vec<TotalMark>,
     pub formulas: Vec<f64>,
@@ -70,6 +72,8 @@ pub struct FairHistory {
     pub points: Vec<TimelinePoint>,
     pub firsts_then: Vec<SavedFirst>,
     pub firsts_now: Vec<SavedFirst>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub regains: Vec<SavedFirst>,
     pub totals_then: Vec<TotalMark>,
     pub totals_now: Vec<TotalMark>,
     #[serde(default)]
@@ -85,6 +89,7 @@ impl SavedTimeline {
             points: fair.points.clone(),
             firsts_then: fair.firsts_then.clone(),
             firsts_now: fair.firsts_now.clone(),
+            regains: fair.regains.clone(),
             totals_then: fair.totals_then.clone(),
             totals_now: fair.totals_now.clone(),
             reworks: fair.reworks.clone(),
@@ -355,6 +360,11 @@ pub fn history<F: Formulas>(
             .iter()
             .map(|first| named(first, now))
             .collect(),
+        regains: fair_built
+            .regains
+            .iter()
+            .map(|first| named(first, first.time))
+            .collect(),
         totals_then: fair_built.totals_then,
         totals_now: fair_built.totals_now,
         reworks: titled(fair_built.reworks),
@@ -379,6 +389,11 @@ pub fn history<F: Formulas>(
             .firsts_now
             .iter()
             .map(|first| named(first, now))
+            .collect(),
+        regains: built
+            .regains
+            .iter()
+            .map(|first| named(first, first.time))
             .collect(),
         totals_then: built.totals_then,
         totals_now: built.totals_now,
@@ -461,6 +476,7 @@ mod tests {
                 from_profile: false,
             }],
             firsts_now: Vec::new(),
+            regains: Vec::new(),
             totals_then: vec![TotalMark {
                 milestone: 5_000,
                 time: 1_548_892_800,
@@ -551,6 +567,57 @@ mod tests {
             }),
             pp: Some(1.0),
         }
+    }
+
+    #[test]
+    fn a_milestone_won_back_after_a_rework_is_saved_with_its_map() {
+        let replays = [
+            played("a", 500_000, 5_000, "Hidamari no Uta"),
+            played("b", 1_100_000, 15_000, "Congrathalations"),
+        ];
+        let mut catalog = ranked("a", 11, 21);
+        catalog.insert(
+            "b".to_owned(),
+            MapInfo {
+                beatmap_id: Some(12),
+                beatmapset_id: Some(22),
+                status: MapStatus::Ranked,
+                ranked_at: Some(0),
+                outdated: false,
+                checked_at: None,
+            },
+        );
+        let saved = history(
+            Path::new("/osu"),
+            &replays,
+            Profile::default(),
+            &catalog,
+            &TwoEras,
+            20_000,
+            &mut RatedPlays::default(),
+        )
+        .unwrap();
+        let regains: Vec<_> = saved
+            .regains
+            .iter()
+            .map(|first| {
+                (
+                    first.milestone,
+                    first.time,
+                    first.title.as_str(),
+                    first.then,
+                    first.beatmapset_id,
+                )
+            })
+            .collect();
+        assert_eq!(
+            regains,
+            [
+                (300, 15_000, "Congrathalations", 550.0, 22),
+                (400, 15_000, "Congrathalations", 550.0, 22),
+                (500, 15_000, "Congrathalations", 550.0, 22),
+            ]
+        );
     }
 
     #[test]
@@ -892,6 +959,7 @@ mod tests {
             points: timeline.points[..1].to_vec(),
             firsts_then: Vec::new(),
             firsts_now: Vec::new(),
+            regains: Vec::new(),
             totals_then: Vec::new(),
             totals_now: Vec::new(),
             reworks: Vec::new(),

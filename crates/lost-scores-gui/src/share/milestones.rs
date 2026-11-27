@@ -261,6 +261,7 @@ mod tests {
                 first(200, JAN_2019, true, true),
             ],
             firsts_now: Vec::new(),
+            regains: Vec::new(),
             totals_then: Vec::new(),
             totals_now: Vec::new(),
             formulas: vec![4_000.0, 3_900.0],

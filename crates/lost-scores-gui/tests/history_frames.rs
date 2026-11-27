@@ -276,6 +276,7 @@ fn fixture() -> SavedTimeline {
                 "Evening Betrayal",
             ),
         ],
+        regains: Vec::new(),
         totals_then: totals([
             (2017, 4, 30),
             (2017, 7, 11),

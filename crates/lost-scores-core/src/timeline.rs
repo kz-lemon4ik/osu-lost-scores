@@ -36,6 +36,8 @@ pub struct Timeline {
     pub reworks: Vec<ReworkChange>,
     pub firsts_then: Vec<FirstPlay>,
     pub firsts_now: Vec<FirstPlay>,
+    #[serde(default)]
+    pub regains: Vec<FirstPlay>,
     pub totals_then: Vec<TotalMark>,
     pub totals_now: Vec<TotalMark>,
     pub formulas: Vec<f64>,
@@ -469,7 +471,7 @@ pub fn build(plays: &[TimelinePlay], eras: &Eras, total: Total) -> Timeline {
     let mut firsts_then = Vec::new();
     let mut seen: Vec<&TimelinePlay> = Vec::new();
     let mut next = 100;
-    for (at, _, play) in events {
+    for &(at, _, play) in &events {
         if let Some(play) = play {
             seen.push(play);
         }
@@ -497,6 +499,58 @@ pub fn build(plays: &[TimelinePlay], eras: &Eras, total: Total) -> Timeline {
                     online: play.online,
                 });
             }
+        }
+    }
+    let mut regains = Vec::new();
+    let mut gained: Vec<bool> = Vec::new();
+    let mut held: Vec<bool> = Vec::new();
+    let mut seen: Vec<&TimelinePlay> = Vec::new();
+    let mut best: Option<(&TimelinePlay, f64)> = None;
+    let mut counted_in: Option<usize> = None;
+    for &(at, _, play) in &events {
+        if let Some(play) = play {
+            seen.push(play);
+        }
+        let Some(system) = system_at(eras.starts, at) else {
+            continue;
+        };
+        if counted_in != Some(system) {
+            counted_in = Some(system);
+            best = seen
+                .iter()
+                .filter_map(|play| rated(play, system).map(|value| (*play, value)))
+                .max_by(|a, b| a.1.total_cmp(&b.1));
+        } else if let Some(play) = play
+            && let Some(value) = rated(play, system)
+            && best.is_none_or(|(_, top)| value > top)
+        {
+            best = Some((play, value));
+        }
+        let reached = best.map_or(0, |(_, value)| (value / 100.0).floor().max(0.0) as usize);
+        if reached > gained.len() {
+            gained.resize(reached, false);
+            held.resize(reached, false);
+        }
+        for index in 0..gained.len() {
+            let now_held = index < reached;
+            if now_held
+                && !held[index]
+                && gained[index]
+                && let Some((play, value)) = best
+            {
+                regains.push(FirstPlay {
+                    milestone: (index as u32 + 1) * 100,
+                    time: at,
+                    play: play.id,
+                    then: value,
+                    now: live_pp(play),
+                    deleted: deleted(play),
+                    earlier: None,
+                    online: play.online,
+                });
+            }
+            gained[index] |= now_held;
+            held[index] = now_held;
         }
     }
     let mut firsts_now = Vec::new();
@@ -543,6 +597,7 @@ pub fn build(plays: &[TimelinePlay], eras: &Eras, total: Total) -> Timeline {
         reworks,
         firsts_then,
         firsts_now,
+        regains,
         totals_then,
         totals_now,
         formulas,
@@ -853,6 +908,73 @@ mod tests {
                 earlier: None,
                 online: false,
             }]
+        );
+    }
+
+    fn regain(milestone: u32, time: i64, play: usize, then: f64, now: f64) -> FirstPlay {
+        FirstPlay {
+            milestone,
+            time,
+            play,
+            then,
+            now,
+            deleted: false,
+            earlier: None,
+            online: false,
+        }
+    }
+
+    #[test]
+    fn a_milestone_a_rework_took_and_a_new_play_gave_back_is_a_regain() {
+        let plays = [
+            play(0, "a", 0, 100, 100, &[550.0, 400.0]),
+            play(1, "b", 0, 100, 2_000, &[0.0, 510.0]),
+        ];
+        let timeline = build(&plays, &TWO, &sum);
+        assert_eq!(
+            timeline
+                .firsts_then
+                .iter()
+                .map(|first| first.milestone)
+                .collect::<Vec<_>>(),
+            [100, 200, 300, 400, 500]
+        );
+        assert_eq!(timeline.regains, [regain(500, 2_000, 1, 510.0, 510.0)]);
+    }
+
+    #[test]
+    fn a_rework_that_lifts_an_old_play_back_over_a_milestone_is_a_regain_at_the_rework() {
+        let eras = Eras {
+            starts: &[0, 1_000, 2_000],
+            breaks: &[],
+            cutoff: 5_000,
+            now: 10_000,
+        };
+        let plays = [play(0, "a", 0, 100, 100, &[550.0, 400.0, 520.0])];
+        let timeline = build(&plays, &eras, &sum);
+        assert_eq!(timeline.regains, [regain(500, 2_000, 0, 520.0, 520.0)]);
+    }
+
+    #[test]
+    fn every_loss_and_return_of_a_milestone_counts_and_held_ones_have_none() {
+        let eras = Eras {
+            starts: &[0, 1_000, 2_000, 3_000],
+            breaks: &[],
+            cutoff: 5_000,
+            now: 10_000,
+        };
+        let plays = [
+            play(0, "a", 0, 100, 100, &[550.0, 450.0, 450.0, 450.0]),
+            play(1, "b", 0, 100, 1_500, &[0.0, 505.0, 480.0, 480.0]),
+            play(2, "c", 0, 100, 3_500, &[0.0, 0.0, 0.0, 530.0]),
+        ];
+        let timeline = build(&plays, &eras, &sum);
+        assert_eq!(
+            timeline.regains,
+            [
+                regain(500, 1_500, 1, 505.0, 480.0),
+                regain(500, 3_500, 2, 530.0, 530.0),
+            ]
         );
     }
 

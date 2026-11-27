@@ -807,6 +807,7 @@ fn history_milestones_get_their_covers_with_the_scan() {
         reworks: Vec::new(),
         firsts_then: vec![first(4242)],
         firsts_now: vec![first(4343), first(0)],
+        regains: Vec::new(),
         totals_then: Vec::new(),
         totals_now: Vec::new(),
         formulas: Vec::new(),

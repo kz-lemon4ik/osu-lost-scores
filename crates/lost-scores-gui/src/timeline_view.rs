@@ -1060,6 +1060,7 @@ mod tests {
             ],
             firsts_then: vec![first(100, civil_to_unix(2017, 6, 18))],
             firsts_now: Vec::new(),
+            regains: Vec::new(),
             totals_then: Vec::new(),
             totals_now: Vec::new(),
             formulas: vec![9_800.0, 8_800.0, 9_050.0, 8_460.0],
