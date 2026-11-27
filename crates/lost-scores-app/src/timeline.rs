@@ -72,6 +72,10 @@ pub struct FairHistory {
     pub firsts_now: Vec<SavedFirst>,
     pub totals_then: Vec<TotalMark>,
     pub totals_now: Vec<TotalMark>,
+    #[serde(default)]
+    pub reworks: Vec<ReworkChange>,
+    #[serde(default)]
+    pub formulas: Vec<f64>,
 }
 
 impl SavedTimeline {
@@ -83,6 +87,8 @@ impl SavedTimeline {
             firsts_now: fair.firsts_now.clone(),
             totals_then: fair.totals_then.clone(),
             totals_now: fair.totals_now.clone(),
+            reworks: fair.reworks.clone(),
+            formulas: fair.formulas.clone(),
             fair: None,
             ..self.clone()
         })
@@ -312,32 +318,8 @@ pub fn history<F: Formulas>(
             from_profile: first.online,
         }
     };
-    let fair = fair_built.map(|fair_built| FairHistory {
-        points: fair_built.points,
-        firsts_then: fair_built
-            .firsts_then
-            .iter()
-            .map(|first| named(first, first.time))
-            .collect(),
-        firsts_now: fair_built
-            .firsts_now
-            .iter()
-            .map(|first| named(first, now))
-            .collect(),
-        totals_then: fair_built.totals_then,
-        totals_now: fair_built.totals_now,
-    });
-    Some(SavedTimeline {
-        made_at: now,
-        first_play: plays
-            .iter()
-            .filter(|play| !play.early)
-            .map(|play| play.time)
-            .min(),
-        systems,
-        points: built.points,
-        reworks: built
-            .reworks
+    let titled = |reworks: Vec<ReworkChange>| -> Vec<ReworkChange> {
+        reworks
             .into_iter()
             .map(|mut rework| {
                 for change in &mut rework.moved {
@@ -352,7 +334,35 @@ pub fn history<F: Formulas>(
                 }
                 rework
             })
+            .collect()
+    };
+    let fair = fair_built.map(|fair_built| FairHistory {
+        points: fair_built.points,
+        firsts_then: fair_built
+            .firsts_then
+            .iter()
+            .map(|first| named(first, first.time))
             .collect(),
+        firsts_now: fair_built
+            .firsts_now
+            .iter()
+            .map(|first| named(first, now))
+            .collect(),
+        totals_then: fair_built.totals_then,
+        totals_now: fair_built.totals_now,
+        reworks: titled(fair_built.reworks),
+        formulas: fair_built.formulas,
+    });
+    Some(SavedTimeline {
+        made_at: now,
+        first_play: plays
+            .iter()
+            .filter(|play| !play.early)
+            .map(|play| play.time)
+            .min(),
+        systems,
+        points: built.points,
+        reworks: titled(built.reworks),
         firsts_then: built
             .firsts_then
             .iter()
@@ -793,6 +803,8 @@ mod tests {
             .expect("a history without overweighted maps");
         assert_eq!(milestones(&fair.firsts_then), [100]);
         assert!(fair.points.last().unwrap().kept < saved.points.last().unwrap().kept);
+        assert_eq!(fair.reworks.len(), saved.reworks.len());
+        assert!(fair.formulas.iter().sum::<f64>() < saved.formulas.iter().sum::<f64>());
         let plain = history(
             Path::new("/osu"),
             &replays[..1],
@@ -807,7 +819,7 @@ mod tests {
     }
 
     #[test]
-    fn a_history_without_overweighted_maps_swaps_in_its_own_series_and_firsts() {
+    fn a_history_without_overweighted_maps_swaps_in_its_own_series_firsts_and_reworks() {
         let mut timeline = sample();
         assert_eq!(timeline.without_overweighted(), None);
         timeline.fair = Some(super::FairHistory {
@@ -816,15 +828,16 @@ mod tests {
             firsts_now: Vec::new(),
             totals_then: Vec::new(),
             totals_now: Vec::new(),
+            reworks: Vec::new(),
+            formulas: vec![1.0],
         });
         let fair = timeline.without_overweighted().unwrap();
         assert_eq!(fair.points, timeline.points[..1]);
         assert!(fair.firsts_then.is_empty());
         assert!(fair.totals_then.is_empty());
-        assert_eq!(
-            (fair.reworks, fair.systems),
-            (timeline.reworks, timeline.systems)
-        );
+        assert!(fair.reworks.is_empty());
+        assert_eq!(fair.formulas, [1.0]);
+        assert_eq!(fair.systems, timeline.systems);
     }
 
     #[test]
