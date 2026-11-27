@@ -2859,7 +2859,7 @@ checksum = "5d15f86d12da44cd8d4ec3c73984537eb7f4cadcb9776a575a0a8a05ca11005c"
 
 [[package]]
 name = "lost-scores-app"
-version = "1.7.27"
+version = "7.27.0"
 dependencies = [
  "anyhow",
  "getrandom 0.3.4",
@@ -2879,7 +2879,7 @@ dependencies = [
 
 [[package]]
 name = "lost-scores-cli"
-version = "1.7.27"
+version = "7.27.0"
 dependencies = [
  "anyhow",
  "clap",
@@ -2897,7 +2897,7 @@ dependencies = [
 
 [[package]]
 name = "lost-scores-core"
-version = "1.7.27"
+version = "7.27.0"
 dependencies = [
  "md-5",
  "osu-formats",
@@ -2912,7 +2912,7 @@ dependencies = [
 
 [[package]]
 name = "lost-scores-gui"
-version = "1.7.27"
+version = "7.27.0"
 dependencies = [
  "anyhow",
  "arboard",
@@ -2995,7 +2995,7 @@ dependencies = [
 
 [[package]]
 name = "map-table"
-version = "1.7.27"
+version = "7.27.0"
 dependencies = [
  "anyhow",
  "lost-scores-core",
@@ -3635,7 +3635,7 @@ dependencies = [
 
 [[package]]
 name = "osu-api"
-version = "1.7.27"
+version = "7.27.0"
 dependencies = [
  "serde",
  "serde_json",
@@ -3645,7 +3645,7 @@ dependencies = [
 
 [[package]]
 name = "osu-formats"
-version = "1.7.27"
+version = "7.27.0"
 dependencies = [
  "lzma-rs",
  "rosu-mods",
