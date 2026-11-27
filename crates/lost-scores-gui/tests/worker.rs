@@ -810,6 +810,7 @@ fn history_milestones_get_their_covers_with_the_scan() {
         totals_then: Vec::new(),
         totals_now: Vec::new(),
         formulas: Vec::new(),
+        fair: None,
     });
     let mut fetch = Pictures { asked: Vec::new() };
     create_images(&job, &scan, root.path(), None, &mut |_| {}, &mut fetch);

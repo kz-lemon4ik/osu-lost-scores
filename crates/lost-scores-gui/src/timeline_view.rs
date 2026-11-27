@@ -62,6 +62,7 @@ pub struct Bar {
     pub up: bool,
     pub text: String,
     pub tone: i32,
+    pub tip: String,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -478,7 +479,7 @@ pub fn view(timeline: &SavedTimeline, zone: &TimeZone) -> Option<TimelineView> {
     };
     let (medals_then, dense_then) = medals(&timeline.firsts_then, &place);
     let (medals_now, dense_now) = medals(&timeline.firsts_now, &place);
-    let changes: Vec<(f64, f64, bool, String, i64, bool)> = timeline
+    let changes: Vec<(f64, f64, bool, String, i64, bool, String)> = timeline
         .reworks
         .iter()
         .filter(|change| (change.after - change.before).abs() >= 0.5)
@@ -492,6 +493,19 @@ pub fn view(timeline: &SavedTimeline, zone: &TimeZone) -> Option<TimelineView> {
                 .checked_sub(1)
                 .and_then(|before| timeline.systems.get(before))
                 .is_some_and(|system| system.approximate);
+            let moved = change
+                .moved
+                .iter()
+                .map(|play| {
+                    format!(
+                        "\n{} [{}]: {} \u{2192} {}",
+                        play.title,
+                        play.version,
+                        thousands(play.before),
+                        thousands(play.after)
+                    )
+                })
+                .collect::<String>();
             (
                 fx(change.time) / VIEW_WIDTH,
                 change.after - change.before,
@@ -499,11 +513,16 @@ pub fn view(timeline: &SavedTimeline, zone: &TimeZone) -> Option<TimelineView> {
                 name,
                 change.time,
                 approximate,
+                if moved.is_empty() {
+                    moved
+                } else {
+                    format!("Moved most:{moved}")
+                },
             )
         })
         .collect();
     let mut merged: Vec<(f64, f64, bool)> = Vec::new();
-    for (x, delta, up, _, _, _) in &changes {
+    for (x, delta, up, _, _, _, _) in &changes {
         match merged.last_mut() {
             Some(last) if (x - last.0) * PLOT_PX < 8.0 => {
                 if delta.abs() > last.1.abs() {
@@ -634,12 +653,13 @@ pub fn view(timeline: &SavedTimeline, zone: &TimeZone) -> Option<TimelineView> {
         .max(1.0);
     let rework_bars = changes
         .iter()
-        .map(|(_, delta, up, name, time, approximate)| Bar {
+        .map(|(_, delta, up, name, time, approximate, moved)| Bar {
             label: format!("{} \u{b7} {name}", month_year(*time, &TimeZone::UTC)),
             value: (delta.abs() / largest) as f32,
             up: *up,
             text: format!("{}{}", about(*approximate), signed(*delta)),
             tone: if *up { 1 } else { 3 },
+            tip: moved.clone(),
         })
         .collect();
     let helped = changes.iter().filter(|change| change.2).count();
@@ -794,6 +814,7 @@ fn formulas(timeline: &SavedTimeline) -> (Vec<Bar>, String, String) {
                     thousands(timeline.formulas[index])
                 },
                 tone,
+                tip: String::new(),
             }
         })
         .collect();
@@ -1009,18 +1030,21 @@ mod tests {
                     time: civil_to_unix(2018, 5, 16),
                     before: 4_000.0,
                     after: 4_000.0,
+                    moved: Vec::new(),
                 },
                 ReworkChange {
                     system: 2,
                     time: civil_to_unix(2019, 2, 5),
                     before: 5_000.0,
                     after: 5_200.0,
+                    moved: Vec::new(),
                 },
                 ReworkChange {
                     system: 3,
                     time: civil_to_unix(2021, 11, 9),
                     before: 7_100.0,
                     after: 6_700.0,
+                    moved: Vec::new(),
                 },
             ],
             firsts_then: vec![first(100, civil_to_unix(2017, 6, 18))],
@@ -1028,6 +1052,7 @@ mod tests {
             totals_then: Vec::new(),
             totals_now: Vec::new(),
             formulas: vec![9_800.0, 8_800.0, 9_050.0, 8_460.0],
+            fair: None,
         }
     }
 
@@ -1088,6 +1113,36 @@ mod tests {
         assert_eq!(shown.rework_bars[0].text, "\u{2248}+100");
         assert_eq!(shown.rework_bars[1].text, "+200");
         assert_eq!(shown.rework_title, "Reworks took \u{2248}100 pp from you");
+    }
+
+    #[test]
+    fn a_rework_bar_names_the_plays_it_moved_most() {
+        let mut shown_timeline = timeline();
+        shown_timeline.reworks[1].moved = vec![
+            lost_scores_core::timeline::Moved {
+                play: 0,
+                title: "Hidamari no Uta".to_owned(),
+                version: "Expert".to_owned(),
+                before: 527.4,
+                after: 219.0,
+            },
+            lost_scores_core::timeline::Moved {
+                play: 1,
+                title: "Lonely Go!".to_owned(),
+                version: "Fiery's Extreme".to_owned(),
+                before: 318.2,
+                after: 345.8,
+            },
+        ];
+        let shown = view(&shown_timeline, &TimeZone::UTC).unwrap();
+        assert_eq!(
+            shown.rework_bars[0].tip,
+            "Moved most:\nHidamari no Uta [Expert]: 527 \u{2192} 219\nLonely Go! [Fiery's Extreme]: 318 \u{2192} 346"
+        );
+        assert_eq!(
+            view(&timeline(), &TimeZone::UTC).unwrap().rework_bars[0].tip,
+            ""
+        );
     }
 
     #[test]

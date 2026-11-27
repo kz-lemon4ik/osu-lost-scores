@@ -99,9 +99,50 @@ component MarkKey inherits HorizontalLayout {
     }
 }
 
+component FairToggle inherits HorizontalLayout {
+    spacing: 6px;
+    VerticalLayout {
+        alignment: center;
+        Rectangle {
+            width: 14px;
+            height: 14px;
+            border-radius: 4px;
+            background: State.history-fair ? #654ab5 : transparent;
+            border-width: 2px;
+            border-color: State.history-fair ? #654ab5 : #6e6978;
+            Text {
+                text: State.history-fair ? "\u{2713}" : "";
+                color: #ffffff;
+                font-size: 10px;
+                font-weight: 700;
+            }
+        }
+    }
+    Text {
+        text: "leave out overweighted maps";
+        color: T.k;
+        font-size: 12px;
+        vertical-alignment: center;
+    }
+    TouchArea {
+        accessible-role: checkbox;
+        accessible-label: "Leave out overweighted maps";
+        accessible-checkable: true;
+        accessible-checked: State.history-fair;
+        accessible-action-default => {
+            State.fair-toggled(!State.history-fair);
+        }
+        mouse-cursor: pointer;
+        clicked => {
+            State.fair-toggled(!State.history-fair);
+        }
+    }
+}
+
 component FirstsToggleRow inherits HorizontalLayout {
     spacing: 16px;
     FirstsToggle { }
+    if State.history-has-fair: FairToggle { }
     Rectangle { horizontal-stretch: 1; }
     if State.firsts-have-deleted: MarkKey {
         hollow: true;
@@ -690,13 +731,22 @@ export component ReworkBars inherits VerticalLayout {
     for r in State.rework-bars: HorizontalLayout {
         height: 22px;
         spacing: 10px;
-        Text {
+        Rectangle {
             width: 210px;
-            text: r.label;
-            color: T.lbl;
-            font-size: 12px;
-            overflow: elide;
-            vertical-alignment: center;
+            Text {
+                width: parent.width;
+                height: parent.height;
+                text: r.label;
+                color: T.lbl;
+                font-size: 12px;
+                overflow: elide;
+                vertical-alignment: center;
+            }
+            if r.tip != "": HintArea {
+                tip: r.tip;
+                anchor: parent.absolute-position;
+                anchor-height: parent.height;
+            }
         }
         Rectangle {
             horizontal-stretch: 1;

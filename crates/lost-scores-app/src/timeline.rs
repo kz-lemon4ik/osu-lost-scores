@@ -6,7 +6,7 @@ use std::sync::LazyLock;
 use lost_scores_core::lost::SCORE_V1_END;
 use lost_scores_core::maps::{MapCatalog, MapInfo, MapStatus};
 use lost_scores_core::timeline::{
-    self, Eras, FirstPlay, RatedPlays, Rater, ReworkChange, TimelinePoint, TotalMark,
+    self, Eras, FirstPlay, RatedPlays, Rater, ReworkChange, TimelinePlay, TimelinePoint, TotalMark,
 };
 use lost_scores_core::{LocalBeatmap, ScannedReplay};
 use osu_formats::{Mods, ReplayHeader};
@@ -61,6 +61,32 @@ pub struct SavedTimeline {
     pub totals_then: Vec<TotalMark>,
     pub totals_now: Vec<TotalMark>,
     pub formulas: Vec<f64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub fair: Option<FairHistory>,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct FairHistory {
+    pub points: Vec<TimelinePoint>,
+    pub firsts_then: Vec<SavedFirst>,
+    pub firsts_now: Vec<SavedFirst>,
+    pub totals_then: Vec<TotalMark>,
+    pub totals_now: Vec<TotalMark>,
+}
+
+impl SavedTimeline {
+    pub fn without_overweighted(&self) -> Option<SavedTimeline> {
+        let fair = self.fair.as_ref()?;
+        Some(SavedTimeline {
+            points: fair.points.clone(),
+            firsts_then: fair.firsts_then.clone(),
+            firsts_now: fair.firsts_now.clone(),
+            totals_then: fair.totals_then.clone(),
+            totals_now: fair.totals_now.clone(),
+            fair: None,
+            ..self.clone()
+        })
+    }
 }
 
 #[derive(Clone, Copy)]
@@ -214,14 +240,22 @@ pub fn history<F: Formulas>(
         now,
     };
     let built = timeline::build(&plays, &eras, &|best, at| formulas.total(best, at));
+    let beatmap_of = |index: usize| {
+        let replay = &replays[index];
+        catalog
+            .get(&replay.header.beatmap_md5)
+            .and_then(|found| found.beatmap_id)
+            .or(replay
+                .beatmap
+                .as_ref()
+                .and_then(|beatmap| beatmap.metadata.beatmap_id))
+            .unwrap_or(0)
+    };
     let named = |first: &FirstPlay, at: i64| {
         let replay = &replays[first.play];
         let info = catalog.get(&replay.header.beatmap_md5);
         let metadata = replay.beatmap.as_ref().map(|beatmap| &beatmap.metadata);
-        let beatmap_id = info
-            .and_then(|found| found.beatmap_id)
-            .or(metadata.and_then(|found| found.beatmap_id))
-            .unwrap_or(0);
+        let beatmap_id = beatmap_of(first.play);
         SavedFirst {
             milestone: first.milestone,
             time: first.time,
@@ -259,6 +293,39 @@ pub fn history<F: Formulas>(
             from_profile: first.online,
         }
     };
+    let fair_plays: Vec<TimelinePlay> = plays
+        .iter()
+        .map(|play| {
+            let beatmap_id = beatmap_of(play.id);
+            let mut fair = play.clone();
+            for (system, start) in starts.iter().enumerate() {
+                if crate::overweighted::overweighted_at(beatmap_id, *start)
+                    && let Some(value) = fair.pp.get_mut(system)
+                {
+                    *value = None;
+                }
+            }
+            fair
+        })
+        .collect();
+    let fair = (fair_plays != plays).then(|| {
+        let fair_built = timeline::build(&fair_plays, &eras, &|best, at| formulas.total(best, at));
+        FairHistory {
+            points: fair_built.points,
+            firsts_then: fair_built
+                .firsts_then
+                .iter()
+                .map(|first| named(first, first.time))
+                .collect(),
+            firsts_now: fair_built
+                .firsts_now
+                .iter()
+                .map(|first| named(first, now))
+                .collect(),
+            totals_then: fair_built.totals_then,
+            totals_now: fair_built.totals_now,
+        }
+    });
     Some(SavedTimeline {
         made_at: now,
         first_play: plays
@@ -268,7 +335,23 @@ pub fn history<F: Formulas>(
             .min(),
         systems,
         points: built.points,
-        reworks: built.reworks,
+        reworks: built
+            .reworks
+            .into_iter()
+            .map(|mut rework| {
+                for change in &mut rework.moved {
+                    if let Some(metadata) = replays
+                        .get(change.play)
+                        .and_then(|replay| replay.beatmap.as_ref())
+                        .map(|beatmap| &beatmap.metadata)
+                    {
+                        change.title.clone_from(&metadata.title);
+                        change.version.clone_from(&metadata.version);
+                    }
+                }
+                rework
+            })
+            .collect(),
         firsts_then: built
             .firsts_then
             .iter()
@@ -282,6 +365,7 @@ pub fn history<F: Formulas>(
         totals_then: built.totals_then,
         totals_now: built.totals_now,
         formulas: built.formulas,
+        fair,
     })
 }
 
@@ -342,6 +426,7 @@ mod tests {
                 time: 1_549_324_800,
                 before: 5_078.1,
                 after: 5_215.5,
+                moved: Vec::new(),
             }],
             firsts_then: vec![SavedFirst {
                 milestone: 300,
@@ -364,6 +449,7 @@ mod tests {
             }],
             totals_now: Vec::new(),
             formulas: vec![8_800.0, 9_053.0],
+            fair: None,
         }
     }
 
@@ -632,6 +718,112 @@ mod tests {
         );
         assert_eq!(saved.formulas, [410.0, 205.0]);
         assert_eq!(saved.first_play, Some(5_000));
+    }
+
+    #[test]
+    fn a_rework_names_the_maps_of_the_plays_it_moved() {
+        let replays = [played("m", 150_000, 5_000, "Kimi no Shiranai Monogatari")];
+        let saved = history(
+            Path::new("/osu"),
+            &replays,
+            Profile::default(),
+            &ranked("m", 11, 22),
+            &TwoEras,
+            20_000,
+            &mut RatedPlays::default(),
+        )
+        .unwrap();
+        let moved: Vec<(&str, &str, f64, f64)> = saved.reworks[0]
+            .moved
+            .iter()
+            .map(|change| {
+                (
+                    change.title.as_str(),
+                    change.version.as_str(),
+                    change.before,
+                    change.after,
+                )
+            })
+            .collect();
+        assert_eq!(
+            moved,
+            [("Kimi no Shiranai Monogatari", "Insane", 150.0, 75.0)]
+        );
+    }
+
+    #[test]
+    fn plays_on_overweighted_maps_can_be_left_out_of_the_history() {
+        let replays = [
+            played("m", 150_000, 5_000, "Kimi no Shiranai Monogatari"),
+            played("h", 300_000, 6_000, "Hidamari no Uta"),
+        ];
+        let mut catalog = ranked("m", 11, 22);
+        catalog.insert(
+            "h".to_owned(),
+            MapInfo {
+                beatmap_id: Some(1_945_175),
+                beatmapset_id: Some(9),
+                status: MapStatus::Ranked,
+                ranked_at: Some(0),
+                outdated: false,
+                checked_at: None,
+            },
+        );
+        let saved = history(
+            Path::new("/osu"),
+            &replays,
+            Profile::default(),
+            &catalog,
+            &TwoEras,
+            20_000,
+            &mut RatedPlays::default(),
+        )
+        .unwrap();
+        let milestones = |firsts: &[SavedFirst]| {
+            firsts
+                .iter()
+                .map(|first| first.milestone)
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(milestones(&saved.firsts_then), [100, 200, 300]);
+        let fair = saved
+            .fair
+            .as_ref()
+            .expect("a history without overweighted maps");
+        assert_eq!(milestones(&fair.firsts_then), [100]);
+        assert!(fair.points.last().unwrap().kept < saved.points.last().unwrap().kept);
+        let plain = history(
+            Path::new("/osu"),
+            &replays[..1],
+            Profile::default(),
+            &ranked("m", 11, 22),
+            &TwoEras,
+            20_000,
+            &mut RatedPlays::default(),
+        )
+        .unwrap();
+        assert_eq!(plain.fair, None);
+    }
+
+    #[test]
+    fn a_history_without_overweighted_maps_swaps_in_its_own_series_and_firsts() {
+        let mut timeline = sample();
+        assert_eq!(timeline.without_overweighted(), None);
+        timeline.fair = Some(super::FairHistory {
+            points: timeline.points[..1].to_vec(),
+            firsts_then: Vec::new(),
+            firsts_now: Vec::new(),
+            totals_then: Vec::new(),
+            totals_now: Vec::new(),
+        });
+        let fair = timeline.without_overweighted().unwrap();
+        assert_eq!(fair.points, timeline.points[..1]);
+        assert!(fair.firsts_then.is_empty());
+        assert!(fair.totals_then.is_empty());
+        assert_eq!(
+            (fair.reworks, fair.systems),
+            (timeline.reworks, timeline.systems)
+        );
     }
 
     #[test]

@@ -92,6 +92,7 @@ export struct BarItem {
     up: bool,
     text: string,
     tone: int,
+    tip: string,
 }
 
 export struct FirstItem {
@@ -159,6 +160,8 @@ export global State {
     in-out property <string> formula-note;
     in-out property <[BarItem]> formula-bars;
     in-out property <bool> firsts-now;
+    in-out property <bool> history-fair;
+    in-out property <bool> history-has-fair;
     in-out property <[FirstItem]> firsts;
     in-out property <[TotalItem]> totals;
     in-out property <bool> firsts-have-deleted;
@@ -173,6 +176,7 @@ export global State {
     callback see-history();
     callback chart-hover(float);
     callback firsts-toggled(bool);
+    callback fair-toggled(bool);
     callback open-map(int);
     in-out property <int> replays-in-top;
     in-out property <bool> offer-with-replays;

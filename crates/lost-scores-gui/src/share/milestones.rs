@@ -237,6 +237,7 @@ mod tests {
                 time: JAN_2019 - 1_000,
                 before: 4_200.0,
                 after: 4_000.0,
+                moved: Vec::new(),
             }],
             firsts_then: vec![
                 first(100, JAN_2017, false, false),
@@ -246,6 +247,7 @@ mod tests {
             totals_then: Vec::new(),
             totals_now: Vec::new(),
             formulas: vec![4_000.0, 3_900.0],
+            fair: None,
         }
     }
 

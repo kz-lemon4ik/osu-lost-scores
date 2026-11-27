@@ -50,6 +50,7 @@ fn bars(items: &[Bar]) -> ModelRc<BarItem> {
                 up: bar.up,
                 text: bar.text.as_str().into(),
                 tone: bar.tone,
+                tip: bar.tip.as_str().into(),
             })
             .collect::<Vec<_>>(),
     ))

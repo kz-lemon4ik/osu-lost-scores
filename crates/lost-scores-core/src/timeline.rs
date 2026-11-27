@@ -48,12 +48,59 @@ pub struct TimelinePoint {
     pub all: f64,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+const MOVED_SHOWN: usize = 3;
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct ReworkChange {
     pub system: usize,
     pub time: i64,
     pub before: f64,
     pub after: f64,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub moved: Vec<Moved>,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Moved {
+    #[serde(skip)]
+    pub play: usize,
+    #[serde(default)]
+    pub title: String,
+    #[serde(default)]
+    pub version: String,
+    pub before: f64,
+    pub after: f64,
+}
+
+fn moved_by(sorted: &[&TimelinePlay], cutoff: i64, system: usize, start: i64) -> Vec<Moved> {
+    let value = |play: &TimelinePlay, system: usize| {
+        play.pp
+            .get(system)
+            .copied()
+            .flatten()
+            .filter(|value| value.is_finite())
+    };
+    let mut moved: Vec<Moved> = kept_at(sorted, cutoff, start)
+        .into_iter()
+        .filter_map(|play| {
+            Some(Moved {
+                play: play.id,
+                title: String::new(),
+                version: String::new(),
+                before: value(play, system.checked_sub(1)?)?,
+                after: value(play, system)?,
+            })
+        })
+        .filter(|change| change.after != change.before)
+        .collect();
+    moved.sort_by(|a, b| {
+        (b.after - b.before)
+            .abs()
+            .total_cmp(&(a.after - a.before).abs())
+            .then(a.play.cmp(&b.play))
+    });
+    moved.truncate(MOVED_SHOWN);
+    moved
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
@@ -352,6 +399,7 @@ pub fn build(plays: &[TimelinePlay], eras: &Eras, total: Total) -> Timeline {
             time: *start,
             before: profile_sorted(&sorted, eras, start - 1, system - 1, start - 1, total).0,
             after: profile_sorted(&sorted, eras, *start, system, *start, total).0,
+            moved: moved_by(&sorted, eras.cutoff, system, *start),
         })
         .collect();
     let rated = |play: &TimelinePlay, system: usize| {
@@ -491,8 +539,8 @@ mod tests {
     use osu_formats::{BeatmapMetadata, Mods, ReplayHeader};
 
     use super::{
-        Earlier, Eras, FirstPlay, RatedPlays, Rater, ReworkChange, TimelinePlay, TotalMark, build,
-        plays, profile_at,
+        Earlier, Eras, FirstPlay, Moved, RatedPlays, Rater, ReworkChange, TimelinePlay, TotalMark,
+        build, plays, profile_at,
     };
     use crate::maps::{MapCatalog, MapInfo, MapStatus};
     use crate::{LocalBeatmap, ScannedReplay};
@@ -842,6 +890,27 @@ mod tests {
     }
 
     #[test]
+    fn a_rework_names_the_kept_plays_it_moved_most() {
+        let plays = [
+            play(0, "a", 0, 100, 100, &[300.0, 200.0]),
+            play(1, "b", 0, 100, 200, &[100.0, 150.0]),
+            play(2, "c", 0, 100, 300, &[50.0, 49.0]),
+            play(3, "d", 0, 100, 400, &[80.0, 70.0]),
+            play(4, "a", 0, 50, 500, &[310.0, 210.0]),
+        ];
+        let timeline = build(&plays, &TWO, &sum);
+        let moved: Vec<(usize, f64, f64)> = timeline.reworks[0]
+            .moved
+            .iter()
+            .map(|change| (change.play, change.before, change.after))
+            .collect();
+        assert_eq!(
+            moved,
+            [(0, 300.0, 200.0), (1, 100.0, 150.0), (3, 80.0, 70.0)]
+        );
+    }
+
+    #[test]
     fn a_play_dated_after_now_is_counted_and_not_called_deleted() {
         let plays = [
             play(0, "m", 0, 100, 100, &[150.0]),
@@ -1066,7 +1135,14 @@ mod tests {
                 system: 1,
                 time: 1_000,
                 before: 300.0,
-                after: 250.0
+                after: 250.0,
+                moved: vec![Moved {
+                    play: 0,
+                    title: String::new(),
+                    version: String::new(),
+                    before: 300.0,
+                    after: 250.0,
+                }],
             }]
         );
     }

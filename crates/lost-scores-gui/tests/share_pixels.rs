@@ -258,6 +258,7 @@ fn a_scan_with_a_history_gets_a_milestones_picture_sized_for_its_firsts() {
         totals_then: Vec::new(),
         totals_now: Vec::new(),
         formulas: vec![5_000.0],
+        fair: None,
     });
     let images = render_images(&scan, &options, &Prepared::default(), &TimeZone::UTC).unwrap();
     let picture = images

@@ -76,6 +76,7 @@ struct Session {
     settings: RefCell<Settings>,
     player: Cell<Option<u32>>,
     shown_player: Cell<Option<u32>>,
+    timeline: RefCell<Option<lost_scores_app::timeline::SavedTimeline>>,
     epoch: Cell<u64>,
     dialog: Arc<AtomicBool>,
     table: Rc<RefCell<Table>>,
@@ -230,6 +231,7 @@ impl Session {
             settings: RefCell::new(Settings::default()),
             player: Cell::new(None),
             shown_player: Cell::new(None),
+            timeline: RefCell::new(None),
             epoch: Cell::new(0),
             dialog: Arc::new(AtomicBool::new(false)),
         })
@@ -578,6 +580,11 @@ impl Session {
             if let Some(view) = session.history.borrow().as_ref() {
                 crate::history_panel::hover(&session.window.global::<State>(), view, x);
             }
+        });
+        let session = self.clone();
+        state.on_fair_toggled(move |fair| {
+            session.window.global::<State>().set_history_fair(fair);
+            session.redraw_history();
         });
         let session = self.clone();
         state.on_firsts_toggled(move |now| {
@@ -2481,15 +2488,33 @@ impl Session {
     }
 
     fn show_history(&self, scan: &history::SavedScan) {
+        *self.timeline.borrow_mut() = scan.timeline.clone();
+        let state = self.window.global::<State>();
+        state.set_history_has_fair(
+            scan.timeline
+                .as_ref()
+                .is_some_and(|timeline| timeline.fair.is_some()),
+        );
+        self.redraw_history();
+        state.set_history_busy(false);
+    }
+
+    fn redraw_history(&self) {
         let zone = TimeZone::system();
         let state = self.window.global::<State>();
-        let history = scan
-            .timeline
+        let timeline = self.timeline.borrow();
+        let shown = timeline.as_ref().map(|timeline| {
+            state
+                .get_history_fair()
+                .then(|| timeline.without_overweighted())
+                .flatten()
+                .unwrap_or_else(|| timeline.clone())
+        });
+        let history = shown
             .as_ref()
             .and_then(|timeline| crate::timeline_view::view(timeline, &zone));
         crate::history_panel::show(&state, history.as_ref(), cache::covers_dir().as_deref());
         *self.history.borrow_mut() = history;
-        state.set_history_busy(false);
     }
 
     fn show_results(&self, scan: &history::SavedScan) {
@@ -3759,6 +3784,7 @@ mod tests {
             totals_then: Vec::new(),
             totals_now: Vec::new(),
             formulas: vec![1_200.0],
+            fair: None,
         }
     }
 
@@ -3818,6 +3844,34 @@ mod tests {
         );
         state.invoke_firsts_toggled(false);
         assert_eq!(shown(&state), then);
+    }
+
+    #[test]
+    fn overweighted_maps_can_be_left_out_of_the_milestones() {
+        let (window, session, _root) = session(650.0);
+        let state = window.global::<State>();
+        session.bind_extras(&state);
+        let mut scan = saved_scan();
+        scan.timeline = Some(small_timeline());
+        session.show_scan(0, None, &scan);
+        assert!(!state.get_history_has_fair());
+        let mut timeline = small_timeline();
+        timeline.fair = Some(lost_scores_app::timeline::FairHistory {
+            points: timeline.points.clone(),
+            firsts_then: Vec::new(),
+            firsts_now: Vec::new(),
+            totals_then: Vec::new(),
+            totals_now: Vec::new(),
+        });
+        scan.timeline = Some(timeline);
+        session.show_scan(0, None, &scan);
+        assert!(state.get_history_has_fair());
+        assert_eq!(state.get_firsts().row_count(), 1);
+        state.invoke_fair_toggled(true);
+        assert!(state.get_history_fair());
+        assert_eq!(state.get_firsts().row_count(), 0);
+        state.invoke_fair_toggled(false);
+        assert_eq!(state.get_firsts().row_count(), 1);
     }
 
     #[test]

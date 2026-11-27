@@ -164,6 +164,7 @@ fn fixture() -> SavedTimeline {
                 time: *start,
                 before: before.kept,
                 after: after.kept,
+                moved: Vec::new(),
             })
         })
         .collect();
@@ -299,6 +300,7 @@ fn fixture() -> SavedTimeline {
             9_822.0, 8_800.0, 9_053.0, 8_859.0, 8_725.0, 8_127.0, 8_329.0, 8_664.0, 8_684.0,
             8_584.0, 8_494.0,
         ],
+        fair: None,
     }
 }
 

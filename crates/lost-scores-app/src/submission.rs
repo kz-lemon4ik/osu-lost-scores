@@ -74,6 +74,7 @@ mod tests {
             totals_then: Vec::new(),
             totals_now: Vec::new(),
             formulas: vec![8_000.0],
+            fair: None,
         });
         kept.potential = Some(PotentialResult {
             current_pp: 8_000.0,
