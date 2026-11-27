@@ -3,7 +3,7 @@ use jiff::tz::TimeZone;
 use lost_scores_app::rows::thousands;
 use lost_scores_app::timeline::{SavedFirst, SavedSystem, SavedTimeline};
 use lost_scores_core::lost::SCORE_V1_END;
-use lost_scores_core::timeline::TotalMark;
+use lost_scores_core::timeline::{Moved, TotalMark};
 
 use crate::table::{month_year, when_short};
 
@@ -376,6 +376,18 @@ pub fn total_rows(
         .collect()
 }
 
+fn moved_name(play: &Moved, all: &[Moved]) -> String {
+    let namesakes = all
+        .iter()
+        .filter(|other| other.title == play.title && other.version == play.version)
+        .count();
+    if namesakes > 1 && !play.creator.is_empty() {
+        format!("{} ({}) [{}]", play.title, play.creator, play.version)
+    } else {
+        format!("{} [{}]", play.title, play.version)
+    }
+}
+
 pub fn medals(firsts: &[SavedFirst], place: &dyn Fn(i64) -> (f32, f32)) -> (Vec<Medal>, bool) {
     let mut by_day: Vec<(i64, Vec<usize>)> = Vec::new();
     for (index, first) in firsts.iter().enumerate() {
@@ -498,9 +510,8 @@ pub fn view(timeline: &SavedTimeline, zone: &TimeZone) -> Option<TimelineView> {
                 .iter()
                 .map(|play| {
                     format!(
-                        "\n{} [{}]: {} \u{2192} {}",
-                        play.title,
-                        play.version,
+                        "\n{}: {} \u{2192} {}",
+                        moved_name(play, &change.moved),
                         thousands(play.before),
                         thousands(play.after)
                     )
@@ -1123,6 +1134,7 @@ mod tests {
                 play: 0,
                 title: "Hidamari no Uta".to_owned(),
                 version: "Expert".to_owned(),
+                creator: String::new(),
                 before: 527.4,
                 after: 219.0,
             },
@@ -1130,6 +1142,7 @@ mod tests {
                 play: 1,
                 title: "Lonely Go!".to_owned(),
                 version: "Fiery's Extreme".to_owned(),
+                creator: String::new(),
                 before: 318.2,
                 after: 345.8,
             },
@@ -1142,6 +1155,31 @@ mod tests {
         assert_eq!(
             view(&timeline(), &TimeZone::UTC).unwrap().rework_bars[0].tip,
             ""
+        );
+    }
+
+    #[test]
+    fn maps_of_one_name_in_a_rework_are_told_apart_by_their_mapper() {
+        let moved = |play: usize, title: &str, creator: &str, before: f64, after: f64| {
+            lost_scores_core::timeline::Moved {
+                play,
+                title: title.to_owned(),
+                version: "Expert".to_owned(),
+                creator: creator.to_owned(),
+                before,
+                after,
+            }
+        };
+        let mut shown_timeline = timeline();
+        shown_timeline.reworks[1].moved = vec![
+            moved(0, "Hidamari no Uta", "-Keitaro", 446.0, 254.0),
+            moved(1, "Hidamari no Uta", "Seto Kousuke", 296.0, 188.0),
+            moved(2, "Zan'ei", "Someone", 316.0, 255.0),
+        ];
+        let shown = view(&shown_timeline, &TimeZone::UTC).unwrap();
+        assert_eq!(
+            shown.rework_bars[0].tip,
+            "Moved most:\nHidamari no Uta (-Keitaro) [Expert]: 446 \u{2192} 254\nHidamari no Uta (Seto Kousuke) [Expert]: 296 \u{2192} 188\nZan'ei [Expert]: 316 \u{2192} 255"
         );
     }
 

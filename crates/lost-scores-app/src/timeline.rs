@@ -330,6 +330,7 @@ pub fn history<F: Formulas>(
                     {
                         change.title.clone_from(&metadata.title);
                         change.version.clone_from(&metadata.version);
+                        change.creator.clone_from(&metadata.creator);
                     }
                 }
                 rework
@@ -534,6 +535,7 @@ mod tests {
                 metadata: BeatmapMetadata {
                     title: title.to_owned(),
                     version: "Insane".to_owned(),
+                    creator: "Mapper".to_owned(),
                     ..BeatmapMetadata::default()
                 },
             }),
@@ -744,13 +746,14 @@ mod tests {
             &mut RatedPlays::default(),
         )
         .unwrap();
-        let moved: Vec<(&str, &str, f64, f64)> = saved.reworks[0]
+        let moved: Vec<(&str, &str, &str, f64, f64)> = saved.reworks[0]
             .moved
             .iter()
             .map(|change| {
                 (
                     change.title.as_str(),
                     change.version.as_str(),
+                    change.creator.as_str(),
                     change.before,
                     change.after,
                 )
@@ -758,7 +761,13 @@ mod tests {
             .collect();
         assert_eq!(
             moved,
-            [("Kimi no Shiranai Monogatari", "Insane", 150.0, 75.0)]
+            [(
+                "Kimi no Shiranai Monogatari",
+                "Insane",
+                "Mapper",
+                150.0,
+                75.0
+            )]
         );
     }
 

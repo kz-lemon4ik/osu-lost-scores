@@ -68,6 +68,8 @@ pub struct Moved {
     pub title: String,
     #[serde(default)]
     pub version: String,
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub creator: String,
     pub before: f64,
     pub after: f64,
 }
@@ -102,6 +104,7 @@ fn moved_by(sorted: &[&TimelinePlay], cutoff: i64, system: usize, start: i64) ->
                 play,
                 title: String::new(),
                 version: String::new(),
+                creator: String::new(),
                 before: before?,
                 after: after?,
             })
@@ -1171,6 +1174,7 @@ mod tests {
                     play: 0,
                     title: String::new(),
                     version: String::new(),
+                    creator: String::new(),
                     before: 300.0,
                     after: 250.0,
                 }],
