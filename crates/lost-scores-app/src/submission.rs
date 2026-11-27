@@ -13,7 +13,6 @@ struct Body<'a> {
 
 pub fn body(scan: &SavedScan) -> Result<Vec<u8>> {
     let mut sent = scan.clone();
-    sent.timeline = None;
     if let Some(top) = sent.potential.as_mut() {
         top.unranked = None;
     }
@@ -62,7 +61,7 @@ mod tests {
     }
 
     #[test]
-    fn the_history_and_the_unranked_top_stay_on_the_computer() {
+    fn the_history_goes_with_the_scan_and_the_unranked_top_stays() {
         let mut kept = scan();
         kept.timeline = Some(SavedTimeline {
             made_at: 1_800_000_000,
@@ -94,10 +93,12 @@ mod tests {
         });
         let sent: serde_json::Value = serde_json::from_slice(&body(&kept).unwrap()).unwrap();
         let mut expected = kept.clone();
-        expected.timeline = None;
         expected.potential.as_mut().unwrap().unranked = None;
         assert_eq!(sent["scan"], serde_json::to_value(&expected).unwrap());
-        assert!(sent["scan"].get("timeline").is_none());
+        assert_eq!(
+            sent["scan"]["timeline"]["formulas"],
+            serde_json::json!([8_000.0])
+        );
         assert!(sent["scan"]["potential"].get("unranked").is_none());
     }
 }
