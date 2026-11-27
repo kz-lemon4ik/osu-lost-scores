@@ -5,10 +5,18 @@ use osu_api::Picture;
 
 use crate::share::render::ShareImage;
 
+const WEBP_SIDE: u32 = 16_383;
+
 pub fn webp_of(png: &[u8]) -> Result<Vec<u8>> {
     let pixels = image::load_from_memory_with_format(png, ImageFormat::Png)
         .context("cannot read the picture")?
         .into_rgba8();
+    let side = pixels.width().max(pixels.height());
+    if side > WEBP_SIDE {
+        anyhow::bail!(
+            "this picture is too tall to share ({side} px; WebP takes {WEBP_SIDE}): show fewer plays in Scores to show"
+        );
+    }
     let mut webp = Vec::new();
     WebPEncoder::new_lossless(&mut webp)
         .encode(
@@ -126,6 +134,19 @@ pub fn progress_label(done: usize, total: usize) -> String {
 mod tests {
     use std::io::Cursor;
     use std::path::PathBuf;
+
+    #[test]
+    fn a_picture_too_tall_for_webp_says_what_to_change() {
+        let mut png = Vec::new();
+        image::RgbaImage::new(2, 16_384)
+            .write_to(&mut std::io::Cursor::new(&mut png), image::ImageFormat::Png)
+            .unwrap();
+        let error = super::webp_of(&png).unwrap_err().to_string();
+        assert_eq!(
+            error,
+            "this picture is too tall to share (16384 px; WebP takes 16383): show fewer plays in Scores to show"
+        );
+    }
 
     use image::{ImageFormat, Rgba, RgbaImage};
     use osu_api::Picture;

@@ -115,8 +115,10 @@ pub enum ApiError {
     PicturesPaused { retry_after: u64 },
     #[error("the Lost Scores server takes no more pictures from you this month")]
     PictureQuota,
+    #[error("the Lost Scores server takes no pictures from your account")]
+    PicturesBlocked,
     #[error(
-        "this picture is too big to share ({:.1} MB; the server takes 4 MB)",
+        "this picture is too big to share ({:.1} MB; the server takes 4 MB): show fewer plays in Scores to show",
         megabytes(.bytes)
     )]
     PictureTooBig { bytes: usize },
@@ -710,6 +712,7 @@ fn refusal(url: &str, response: Response) -> ApiError {
         (409, Some("quota")) => ApiError::ReplayQuota,
         (401, Some("login_required")) => ApiError::LoginRequired,
         (403, Some("not_your_scan")) => ApiError::NotYourScan,
+        (403, Some("pictures_blocked")) => ApiError::PicturesBlocked,
         (409, Some("no_potential_top")) => ApiError::NoPotentialTop,
         (404, Some("not_found")) => ApiError::NotOnServer,
         (404, Some("no_such_play")) => ApiError::NoSuchPlay,
@@ -1321,7 +1324,8 @@ mod tests {
             .answer(503, r#"{"error":"images_paused","retry_after":3600}"#)
             .answer(401, r#"{"error":"login_required"}"#)
             .answer(409, r#"{"error":"quota"}"#)
-            .answer(413, r#"{"error":"too_big"}"#);
+            .answer(413, r#"{"error":"too_big"}"#)
+            .answer(403, r#"{"error":"pictures_blocked"}"#);
         let mut api = server(fake).with_session("tok");
         let mut next = || api.upload_picture("badge", b"RIFF").unwrap_err();
         let paused = next();
@@ -1336,11 +1340,23 @@ mod tests {
         assert!(matches!(next(), ApiError::LoginRequired));
         assert!(matches!(next(), ApiError::PictureQuota));
         assert!(matches!(next(), ApiError::ServerStatus { status: 413, .. }));
+        let blocked = next();
+        assert!(matches!(blocked, ApiError::PicturesBlocked));
+        assert_eq!(
+            blocked.to_string(),
+            "the Lost Scores server takes no pictures from your account"
+        );
         let huge = vec![0; MAX_PICTURE + 1];
-        assert!(matches!(
-            server(Fake::default()).upload_picture("lost", &huge),
-            Err(ApiError::PictureTooBig { .. })
-        ));
+        let too_big = server(Fake::default())
+            .upload_picture("lost", &huge)
+            .unwrap_err();
+        assert!(matches!(too_big, ApiError::PictureTooBig { .. }));
+        assert!(
+            too_big
+                .to_string()
+                .ends_with("show fewer plays in Scores to show"),
+            "{too_big}"
+        );
     }
 
     #[test]
