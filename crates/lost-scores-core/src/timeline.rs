@@ -80,15 +80,30 @@ fn moved_by(sorted: &[&TimelinePlay], cutoff: i64, system: usize, start: i64) ->
             .flatten()
             .filter(|value| value.is_finite())
     };
-    let mut moved: Vec<Moved> = kept_at(sorted, cutoff, start)
-        .into_iter()
-        .filter_map(|play| {
+    let Some(previous) = system.checked_sub(1) else {
+        return Vec::new();
+    };
+    let best = |current: Option<f64>, value: Option<f64>| {
+        [current, value].into_iter().flatten().reduce(f64::max)
+    };
+    let mut by_map: HashMap<&str, (usize, Option<f64>, Option<f64>)> = HashMap::new();
+    for play in kept_at(sorted, cutoff, start) {
+        let slot = by_map
+            .entry(play.md5.as_str())
+            .or_insert((play.id, None, None));
+        slot.0 = slot.0.min(play.id);
+        slot.1 = best(slot.1, value(play, previous));
+        slot.2 = best(slot.2, value(play, system));
+    }
+    let mut moved: Vec<Moved> = by_map
+        .into_values()
+        .filter_map(|(play, before, after)| {
             Some(Moved {
-                play: play.id,
+                play,
                 title: String::new(),
                 version: String::new(),
-                before: value(play, system.checked_sub(1)?)?,
-                after: value(play, system)?,
+                before: before?,
+                after: after?,
             })
         })
         .filter(|change| change.after != change.before)
@@ -908,6 +923,22 @@ mod tests {
             moved,
             [(0, 300.0, 200.0), (1, 100.0, 150.0), (3, 80.0, 70.0)]
         );
+    }
+
+    #[test]
+    fn a_rework_names_each_map_it_moved_once_with_its_best_play_before_and_after() {
+        let plays = [
+            play(0, "a", 0, 100, 100, &[300.0, 200.0]),
+            play(1, "a", 1, 90, 200, &[250.0, 220.0]),
+            play(2, "b", 0, 100, 300, &[100.0, 90.0]),
+        ];
+        let timeline = build(&plays, &TWO, &sum);
+        let moved: Vec<(usize, f64, f64)> = timeline.reworks[0]
+            .moved
+            .iter()
+            .map(|change| (change.play, change.before, change.after))
+            .collect();
+        assert_eq!(moved, [(0, 300.0, 220.0), (2, 100.0, 90.0)]);
     }
 
     #[test]
