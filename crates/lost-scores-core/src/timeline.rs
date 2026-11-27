@@ -697,7 +697,7 @@ pub fn build(plays: &[TimelinePlay], eras: &Eras, total: Total) -> Timeline {
     }
 }
 
-const STAR_SLACK: f64 = 0.005;
+const STAR_SLACK: f64 = 0.0;
 
 type Event<'p> = (i64, u8, Option<&'p TimelinePlay>);
 
@@ -1390,10 +1390,10 @@ mod tests {
     }
 
     #[test]
-    fn stars_count_the_way_osu_shows_them_with_two_decimals() {
+    fn stars_count_the_way_osu_shows_them_cut_to_two_decimals() {
         let plays = [
-            starred(play(0, "a", 0, 100, 100, &[100.0]), &[6.994], false, false),
-            starred(play(1, "b", 0, 100, 200, &[100.0]), &[6.996], false, false),
+            starred(play(0, "a", 0, 100, 100, &[100.0]), &[6.999], false, false),
+            starred(play(1, "b", 0, 100, 200, &[100.0]), &[7.0], false, false),
         ];
         let timeline = build(&plays, &ONE, &sum);
         assert_eq!(
@@ -1403,6 +1403,10 @@ mod tests {
                 .last()
                 .map(|first| (first.milestone, first.play)),
             Some((7, 1))
+        );
+        assert_eq!(
+            timeline.stars_now.pass.last().map(|first| first.play),
+            Some(1)
         );
     }
 
