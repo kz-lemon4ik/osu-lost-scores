@@ -165,7 +165,12 @@ fn a_rating_gives_the_pp_and_the_stars_of_every_system_from_one_count() {
             );
         }
     }
-    assert_eq!(map.max_combo(), 7);
+    let live = losu_pp::rated(System::July2026, &map, &score(0));
+    assert_eq!(live.max_combo, Some(7));
+    assert_eq!(
+        losu_pp::rated(System::Launch2014, &map, &score(0)).max_combo,
+        None
+    );
 }
 
 #[test]

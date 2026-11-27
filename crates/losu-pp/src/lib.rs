@@ -123,28 +123,21 @@ pub struct Score {
 pub struct Map {
     older: rosu_pp::Beatmap,
     live: rosu_pp_live::Beatmap,
-    max_combo: u32,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Rated {
     pub pp: f64,
     pub stars: f64,
+    pub max_combo: Option<u32>,
 }
 
 impl Map {
     pub fn from_bytes(bytes: &[u8]) -> io::Result<Self> {
-        let live = rosu_pp_live::Beatmap::from_bytes(bytes)?;
-        let max_combo = rosu_pp_live::Difficulty::new().calculate(&live).max_combo();
         Ok(Self {
             older: rosu_pp::Beatmap::from_bytes(bytes)?,
-            live,
-            max_combo,
+            live: rosu_pp_live::Beatmap::from_bytes(bytes)?,
         })
-    }
-
-    pub fn max_combo(&self) -> u32 {
-        self.max_combo
     }
 
     pub fn from_path(path: impl AsRef<Path>) -> io::Result<Self> {
@@ -169,8 +162,9 @@ pub fn performance(system: System, map: &Map, score: &Score) -> f64 {
 }
 
 pub fn rated(system: System, map: &Map, score: &Score) -> Rated {
-    let (pp, stars) = rate(system, map, score);
+    let (pp, stars, max_combo) = rate(system, map, score);
     Rated {
+        max_combo,
         pp: if score.mods & UNRANKED_MODS != 0 || !pp.is_finite() {
             0.0
         } else {
@@ -183,11 +177,11 @@ pub fn rated(system: System, map: &Map, score: &Score) -> Rated {
 macro_rules! both {
     ($attributes:expr) => {{
         let attributes = $attributes;
-        (attributes.pp, attributes.difficulty.stars)
+        (attributes.pp, attributes.difficulty.stars, None)
     }};
 }
 
-fn rate(system: System, map: &Map, score: &Score) -> (f64, f64) {
+fn rate(system: System, map: &Map, score: &Score) -> (f64, f64, Option<u32>) {
     let older = &map.older;
     match system {
         System::Launch2014 => both!(older!(osu_2014_may, older, score).calculate()),
@@ -210,8 +204,8 @@ fn rate(system: System, map: &Map, score: &Score) -> (f64, f64) {
             .lazer(false)
             .calculate()
             .map_or_else(
-                |_| (0.0, stars(system, map, score.mods)),
-                |attributes| (attributes.pp, attributes.difficulty.stars),
+                |_| (0.0, stars(system, map, score.mods), None),
+                |attributes| (attributes.pp, attributes.difficulty.stars, None),
             ),
         System::October2025 => {
             let mut calculator = rosu_pp::Performance::new(older)
@@ -226,7 +220,11 @@ fn rate(system: System, map: &Map, score: &Score) -> (f64, f64) {
                 calculator = calculator.legacy_total_score(total);
             }
             let attributes = calculator.calculate();
-            (attributes.pp(), attributes.stars())
+            (
+                attributes.pp(),
+                attributes.stars(),
+                Some(attributes.max_combo()),
+            )
         }
         System::July2026 => {
             let mut calculator = rosu_pp_live::Performance::new(&map.live)
@@ -241,7 +239,11 @@ fn rate(system: System, map: &Map, score: &Score) -> (f64, f64) {
                 calculator = calculator.legacy_total_score(total);
             }
             let attributes = calculator.calculate();
-            (attributes.pp(), attributes.stars())
+            (
+                attributes.pp(),
+                attributes.stars(),
+                Some(attributes.max_combo()),
+            )
         }
     }
 }

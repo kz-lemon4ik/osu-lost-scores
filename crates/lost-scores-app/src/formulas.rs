@@ -36,17 +36,21 @@ impl Rater for Losu {
             legacy_total_score: (header.score > 0).then_some(header.score),
         };
         let ranked = score.mods & UNRANKED_MODS == 0;
-        let (pp, stars) = System::ALL
+        let found: Vec<_> = System::ALL
             .iter()
-            .map(|system| {
-                let found = rated(*system, map, &score);
-                (Some(found.pp), ranked.then_some(found.stars))
-            })
-            .unzip();
+            .map(|system| rated(*system, map, &score))
+            .collect();
         Rating {
-            pp,
-            stars,
-            max_combo: map.max_combo(),
+            pp: found.iter().map(|rating| Some(rating.pp)).collect(),
+            stars: found
+                .iter()
+                .map(|rating| ranked.then_some(rating.stars))
+                .collect(),
+            max_combo: found
+                .iter()
+                .rev()
+                .find_map(|rating| rating.max_combo)
+                .unwrap_or(0),
         }
     }
 }
@@ -162,7 +166,10 @@ mod tests {
             .map(|system| Some(losu_pp::stars(*system, &map, 0)))
             .collect();
         assert_eq!(rating.stars, stars);
-        assert_eq!(rating.max_combo, map.max_combo());
+        assert_eq!(
+            Some(rating.max_combo),
+            losu_pp::rated(System::July2026, &map, &Score::default()).max_combo
+        );
         assert!(rating.max_combo >= 20, "{}", rating.max_combo);
     }
 
