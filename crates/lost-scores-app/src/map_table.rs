@@ -8,7 +8,7 @@ use crate::updates::Download;
 use crate::{online, setup, shared};
 
 const TIMEOUT: Duration = Duration::from_secs(60);
-const LIMIT: u64 = 64 << 20;
+const LIMIT: u64 = 16 << 20;
 const NEWER_AFTER: i64 = 32 * 24 * 60 * 60;
 const ASK_AGAIN_AFTER: i64 = 24 * 60 * 60;
 
@@ -57,7 +57,8 @@ pub fn refresh(path: &Path, download: &mut dyn Download, url: &str, now: i64) ->
             .ok()
             .and_then(|time| time.duration_since(UNIX_EPOCH).ok())
             .map_or(0, |since| since.as_secs() as i64);
-        if now - table.made_at < NEWER_AFTER || now - written < ASK_AGAIN_AFTER {
+        let fresh = (-ASK_AGAIN_AFTER..NEWER_AFTER).contains(&now.saturating_sub(table.made_at));
+        if fresh || now.saturating_sub(written) < ASK_AGAIN_AFTER {
             return Refresh::Kept;
         }
     }
@@ -195,6 +196,22 @@ mod tests {
         );
         assert_eq!(fake.calls.get(), 1);
         assert_eq!(load(&path), Some(table(now - 2 * DAY, 8)));
+    }
+
+    #[test]
+    fn a_table_made_in_the_future_counts_as_old() {
+        let dir = tempfile::tempdir().unwrap();
+        let now = unix_now();
+        for made_at in [now + 40 * DAY, i64::MAX, i64::MIN] {
+            let path = stored(dir.path(), made_at);
+            let mut fake = Fake::serving(table(now - DAY, 9).to_bytes());
+            assert_eq!(
+                refresh(&path, &mut fake, URL, now + 2 * DAY),
+                Refresh::Fetched(1),
+                "{made_at}"
+            );
+            assert_eq!(load(&path), Some(table(now - DAY, 9)));
+        }
     }
 
     #[test]

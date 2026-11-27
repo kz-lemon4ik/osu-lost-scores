@@ -147,12 +147,15 @@ impl MapTable {
                 ranked_at: (ranked_at > 0).then_some(i64::from(ranked_at)),
             });
         }
-        let sets = read_sets(&bytes[HEADER + size..])?;
+        let mut listed: Vec<u32> = maps.iter().map(|map| map.beatmapset_id).collect();
+        listed.sort_unstable();
+        listed.dedup();
+        let sets = read_sets(&bytes[HEADER + size..], &listed)?;
         Ok(Self::new(made_at, maps).with_sets(sets))
     }
 }
 
-fn read_sets(mut rest: &[u8]) -> Result<Vec<(u32, TableSet)>, TableError> {
+fn read_sets(mut rest: &[u8], listed: &[u32]) -> Result<Vec<(u32, TableSet)>, TableError> {
     let (count, tail) = rest.split_at_checked(4).ok_or(TableError::Truncated)?;
     let count = u32::from_le_bytes(count.try_into().expect("four bytes"));
     rest = tail;
@@ -163,13 +166,16 @@ fn read_sets(mut rest: &[u8]) -> Result<Vec<(u32, TableSet)>, TableError> {
         let length = usize::from(u16::from_le_bytes(head[5..].try_into().expect("two bytes")));
         let (text, tail) = tail.split_at_checked(length).ok_or(TableError::Truncated)?;
         let title = std::str::from_utf8(text).map_err(|_| TableError::Title)?;
-        sets.push((
-            id,
-            TableSet {
-                title: title.to_owned(),
-                download_disabled: head[4] & DOWNLOAD_DISABLED != 0,
-            },
-        ));
+        let download_disabled = head[4] & DOWNLOAD_DISABLED != 0;
+        if (!title.is_empty() || download_disabled) && listed.binary_search(&id).is_ok() {
+            sets.push((
+                id,
+                TableSet {
+                    title: title.to_owned(),
+                    download_disabled,
+                },
+            ));
+        }
         rest = tail;
     }
     if rest.is_empty() {
