@@ -6,6 +6,8 @@ use osu_formats::ReplayHeader;
 
 use crate::timeline::{Formulas, SavedSystem};
 
+const EARLIEST_PLAY: i64 = 1_167_609_600;
+
 pub struct Losu;
 
 impl Rater for Losu {
@@ -58,6 +60,10 @@ impl Formulas for Losu {
 
     fn total(&self, best: &[f64], at: i64) -> f64 {
         total_pp(best, at)
+    }
+
+    fn earliest(&self) -> i64 {
+        EARLIEST_PLAY
     }
 }
 

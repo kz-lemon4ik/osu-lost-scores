@@ -205,12 +205,16 @@ fn with_profile_maps<'c>(catalog: &'c MapCatalog, profile: Profile<'_>) -> Cow<'
     Cow::Owned(known)
 }
 
+const DAY: i64 = 86_400;
+
 pub trait Formulas: Rater {
     fn systems(&self) -> Vec<SavedSystem>;
 
     fn breaks(&self) -> Vec<i64>;
 
     fn total(&self, best: &[f64], at: i64) -> f64;
+
+    fn earliest(&self) -> i64;
 }
 
 pub fn history<F: Formulas>(
@@ -233,6 +237,8 @@ pub fn history<F: Formulas>(
     for play in &mut plays {
         play.online = play.id >= local.len();
     }
+    let possible = formulas.earliest()..=now + DAY;
+    plays.retain(|play| possible.contains(&play.time));
     if plays.iter().all(|play| play.early) {
         return None;
     }
@@ -485,6 +491,10 @@ mod tests {
     }
 
     impl Formulas for TwoEras {
+        fn earliest(&self) -> i64 {
+            1_000
+        }
+
         fn systems(&self) -> Vec<SavedSystem> {
             vec![
                 SavedSystem {
@@ -541,6 +551,53 @@ mod tests {
             }),
             pp: Some(1.0),
         }
+    }
+
+    #[test]
+    fn plays_dated_before_osu_or_days_ahead_stay_out_of_the_history() {
+        let replays = [
+            played("m", 150_000, 5_000, "Kimi no Shiranai Monogatari"),
+            played("r", 300_000, 500, "Clock Reset"),
+            played("f", 300_000, 20_000 + 3 * 86_400, "Clock Ahead"),
+        ];
+        let mut catalog = ranked("m", 11, 22);
+        for (md5, beatmap_id) in [("r", 12), ("f", 13)] {
+            catalog.insert(
+                md5.to_owned(),
+                MapInfo {
+                    beatmap_id: Some(beatmap_id),
+                    beatmapset_id: Some(beatmap_id + 10),
+                    status: MapStatus::Ranked,
+                    ranked_at: Some(0),
+                    outdated: false,
+                    checked_at: None,
+                },
+            );
+        }
+        let saved = history(
+            Path::new("/osu"),
+            &replays,
+            Profile::default(),
+            &catalog,
+            &TwoEras,
+            20_000,
+            &mut RatedPlays::default(),
+        )
+        .unwrap();
+        assert_eq!(saved.first_play, Some(5_000));
+        assert!(
+            saved
+                .firsts_then
+                .iter()
+                .chain(&saved.firsts_now)
+                .all(|first| first.title == "Kimi no Shiranai Monogatari")
+        );
+        assert!(
+            saved
+                .points
+                .iter()
+                .all(|point| point.time <= 20_000 + 86_400)
+        );
     }
 
     fn ranked(md5: &str, beatmap_id: u32, beatmapset_id: u32) -> MapCatalog {
