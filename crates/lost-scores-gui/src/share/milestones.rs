@@ -8,8 +8,6 @@ use crate::table::when_short;
 
 pub const CHART_WIDTH: f32 = 924.0;
 pub const CHART_HEIGHT: f32 = 190.0;
-const VIEW_WIDTH: f64 = 1000.0;
-const VIEW_HEIGHT: f64 = 190.0;
 const LEFT: f64 = 20.0;
 const RIGHT: f64 = 20.0;
 const TOP: f64 = 34.0;
@@ -80,9 +78,10 @@ pub fn milestones_card(timeline: &SavedTimeline, zone: &TimeZone) -> Option<Mile
     let (start, end) = (first.time, last.time);
     let high = points.iter().map(|point| point.all).fold(1.0, f64::max) * 1.08;
     let vx = |at: i64| {
-        LEFT + (at - start) as f64 / (end - start).max(1) as f64 * (VIEW_WIDTH - LEFT - RIGHT)
+        LEFT + (at - start) as f64 / (end - start).max(1) as f64
+            * (f64::from(CHART_WIDTH) - LEFT - RIGHT)
     };
-    let vy = |pp: f64| TOP + (1.0 - pp / high) * (VIEW_HEIGHT - TOP - BOTTOM);
+    let vy = |pp: f64| TOP + (1.0 - pp / high) * (f64::from(CHART_HEIGHT) - TOP - BOTTOM);
     let path = |pick: fn(&lost_scores_core::timeline::TimelinePoint) -> f64| {
         points
             .iter()
@@ -94,8 +93,6 @@ pub fn milestones_card(timeline: &SavedTimeline, zone: &TimeZone) -> Option<Mile
             .collect::<Vec<_>>()
             .join(" ")
     };
-    let px = |value: f64| (value / VIEW_WIDTH * f64::from(CHART_WIDTH)) as f32;
-    let py = |value: f64| (value / VIEW_HEIGHT * f64::from(CHART_HEIGHT)) as f32;
     let dots = timeline
         .firsts_then
         .iter()
@@ -105,8 +102,8 @@ pub fn milestones_card(timeline: &SavedTimeline, zone: &TimeZone) -> Option<Mile
                 .min_by_key(|point| (point.time - milestone.time).abs())
                 .unwrap_or(first);
             Mark {
-                x: px(vx(milestone.time)),
-                y: py(vy(near.kept)),
+                x: vx(milestone.time) as f32,
+                y: vy(near.kept) as f32,
                 label: milestone.milestone.to_string(),
             }
         })
@@ -115,7 +112,7 @@ pub fn milestones_card(timeline: &SavedTimeline, zone: &TimeZone) -> Option<Mile
         .filter_map(|year| {
             let at = date(year, 1, 1).to_zoned(TimeZone::UTC).ok()?.timestamp();
             Some(Mark {
-                x: px(vx(at.as_second())),
+                x: vx(at.as_second()) as f32,
                 y: 0.0,
                 label: year.to_string(),
             })

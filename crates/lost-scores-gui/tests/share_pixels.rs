@@ -268,6 +268,90 @@ fn a_scan_with_a_history_gets_a_milestones_picture_sized_for_its_firsts() {
     assert_eq!((picture.width, picture.height), (1960, (436 + 3 * 62) * 2));
 }
 
+#[test]
+fn a_milestone_dot_sits_on_the_line_it_marks() {
+    use lost_scores_app::timeline::{SavedFirst, SavedTimeline};
+    use lost_scores_core::timeline::TimelinePoint;
+
+    const ACCENT: [u8; 3] = [0xa2, 0x8a, 0xea];
+    const START: i64 = 1_500_000_000;
+    use_offscreen_platform().unwrap();
+    let options = ShareOptions {
+        count: 12,
+        include_all: false,
+        show_lost_in_top: true,
+    };
+    let flat = |time: i64| TimelinePoint {
+        time,
+        kept: 4_000.0,
+        all: 4_000.0,
+    };
+    let mut scan = synthetic_scan();
+    scan.timeline = Some(SavedTimeline {
+        made_at: MADE_AT,
+        first_play: Some(START),
+        systems: Vec::new(),
+        points: vec![flat(START), flat(MADE_AT)],
+        reworks: Vec::new(),
+        firsts_then: vec![SavedFirst {
+            milestone: 100,
+            time: (START + MADE_AT) / 2,
+            then: 105.0,
+            now: 95.0,
+            deleted: false,
+            overweighted: false,
+            title: "Song".into(),
+            version: "Insane".into(),
+            beatmap_id: 1,
+            beatmapset_id: 1,
+            earlier: None,
+            from_profile: false,
+        }],
+        firsts_now: Vec::new(),
+        totals_then: Vec::new(),
+        totals_now: Vec::new(),
+        formulas: vec![4_000.0],
+        fair: None,
+    });
+    let images = render_images(&scan, &options, &Prepared::default(), &TimeZone::UTC).unwrap();
+    let picture = images
+        .iter()
+        .find(|image| image.file == MILESTONES_FILE)
+        .expect("a milestones picture");
+    let width = picture.width as usize;
+    let pixel = |x: usize, y: usize| {
+        let at = (y * width + x) * 4;
+        [picture.rgba[at], picture.rgba[at + 1], picture.rgba[at + 2]]
+    };
+    let rows = 0..picture.height as usize;
+    let line: Vec<usize> = rows
+        .clone()
+        .filter(|y| {
+            (0..width)
+                .filter(|x| pixel(*x, *y).iter().all(|value| *value > 245))
+                .count()
+                > width / 2
+        })
+        .collect();
+    let line_middle = (line[0] + line[line.len() - 1]) as f64 / 2.0;
+    let ring: Vec<usize> = rows
+        .filter(|y| (*y as f64 - line_middle).abs() < 80.0)
+        .filter(|y| {
+            (0..width).any(|x| {
+                pixel(x, *y)
+                    .iter()
+                    .zip(ACCENT)
+                    .all(|(value, wanted)| value.abs_diff(wanted) <= 6)
+            })
+        })
+        .collect();
+    let dot_middle = (ring[0] + ring[ring.len() - 1]) as f64 / 2.0;
+    assert!(
+        (dot_middle - line_middle).abs() <= 2.0,
+        "dot centred at y {dot_middle}, line at y {line_middle}"
+    );
+}
+
 fn synthetic_scan() -> SavedScan {
     let lost_rows: Vec<LostRow> = (0..12).map(lost).collect();
     SavedScan {
