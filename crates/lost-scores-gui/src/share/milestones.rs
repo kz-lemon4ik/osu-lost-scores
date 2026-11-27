@@ -177,7 +177,7 @@ pub fn milestones_card(timeline: &SavedTimeline, zone: &TimeZone) -> Option<Mile
         ));
     }
     Some(MilestonesCard {
-        subtitle: format!("pp over time, {since} to {}", year_of(end)),
+        subtitle: format!("pp over time, {} to {}", year_of(start), year_of(end)),
         kept_path: path(|point| point.kept),
         all_path: path(|point| point.all),
         dots,
@@ -277,7 +277,7 @@ mod tests {
         assert!(card.dots[0].y > card.dots[1].y);
         let years: Vec<&str> = card.years.iter().map(|year| year.label.as_str()).collect();
         assert_eq!(years, ["2018", "2019"]);
-        assert_eq!(card.subtitle, "pp over time, 2016 to 2019");
+        assert_eq!(card.subtitle, "pp over time, 2017 to 2019");
     }
 
     #[test]
