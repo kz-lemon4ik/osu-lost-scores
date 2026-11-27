@@ -75,6 +75,7 @@ struct Session {
     closed: Arc<AtomicBool>,
     settings: RefCell<Settings>,
     player: Cell<Option<u32>>,
+    shown_player: Cell<Option<u32>>,
     epoch: Cell<u64>,
     dialog: Arc<AtomicBool>,
     table: Rc<RefCell<Table>>,
@@ -228,6 +229,7 @@ impl Session {
             closed: Arc::new(AtomicBool::new(false)),
             settings: RefCell::new(Settings::default()),
             player: Cell::new(None),
+            shown_player: Cell::new(None),
             epoch: Cell::new(0),
             dialog: Arc::new(AtomicBool::new(false)),
         })
@@ -780,6 +782,7 @@ impl Session {
         state.set_has_unranked_potential(table.has_unranked_potential());
         *self.table.borrow_mut() = table;
         *self.folder.borrow_mut() = folder;
+        self.shown_player.set(Some(scan.player_id));
         *self.top_rows.borrow_mut() = replays::in_top(scan);
         self.marks.borrow_mut().clear();
         self.relist(index);
@@ -1474,11 +1477,19 @@ impl Session {
             self.toast("An upload is already running");
             return;
         }
-        if self.sending_login().is_none() {
+        let Some(login) = self.sending_login() else {
             self.log(
                 "Sharing pictures needs your osu! login in Lost Scores: log in on the account card",
             );
             self.toast("Log in with osu! to share pictures");
+            return;
+        };
+        if self.shown_player.get() != Some(login.osu_id) {
+            self.log(&format!(
+                "These pictures are of another player's scan: only scans of {}, the account you logged in with, can be shared",
+                login.username
+            ));
+            self.toast("Only pictures of your own scans can be shared");
             return;
         }
         if self.consent.get().must_ask() {
@@ -3426,6 +3437,7 @@ mod tests {
             "Log in with osu! to share pictures"
         );
         *session.login.borrow_mut() = Some(login());
+        session.shown_player.set(Some(login().osu_id));
         session.ask_upload_all();
         assert!(state.get_upload_confirm_open());
         session.confirm_upload(false);
@@ -3433,6 +3445,27 @@ mod tests {
             calls(&received, 2),
             ["tok picture lost true", "tok picture lost true"]
         );
+    }
+
+    #[test]
+    fn pictures_of_another_players_scan_are_not_shared() {
+        let (window, session, root) = nobody(650.0);
+        let state = window.global::<State>();
+        let received = record_calls(&session);
+        for path in shared(&session, root.path()) {
+            image::RgbaImage::from_pixel(2, 2, image::Rgba([1, 2, 3, 255]))
+                .save(&path)
+                .unwrap();
+        }
+        *session.login.borrow_mut() = Some(login());
+        session.shown_player.set(Some(5));
+        session.ask_upload_all();
+        assert!(!state.get_upload_confirm_open());
+        assert_eq!(
+            state.get_copied_text(),
+            "Only pictures of your own scans can be shared"
+        );
+        assert!(calls(&received, 0).is_empty());
     }
 
     #[test]
