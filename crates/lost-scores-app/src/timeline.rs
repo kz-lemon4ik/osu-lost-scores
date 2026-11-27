@@ -1,12 +1,18 @@
+use std::borrow::Cow;
+use std::collections::{HashMap, HashSet};
 use std::path::Path;
+use std::sync::LazyLock;
 
-use lost_scores_core::ScannedReplay;
 use lost_scores_core::lost::SCORE_V1_END;
-use lost_scores_core::maps::MapCatalog;
+use lost_scores_core::maps::{MapCatalog, MapInfo, MapStatus};
 use lost_scores_core::timeline::{
     self, Eras, FirstPlay, RatedPlays, Rater, ReworkChange, TimelinePoint, TotalMark,
 };
+use lost_scores_core::{LocalBeatmap, ScannedReplay};
+use osu_formats::{Mods, ReplayHeader};
 use serde::{Deserialize, Serialize};
+
+use crate::rows::OnlineRow;
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct SavedSystem {
@@ -30,6 +36,8 @@ pub struct SavedFirst {
     pub beatmapset_id: u32,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub earlier: Option<SavedEarlier>,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub from_profile: bool,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -55,6 +63,116 @@ pub struct SavedTimeline {
     pub formulas: Vec<f64>,
 }
 
+#[derive(Clone, Copy)]
+pub struct Profile<'a> {
+    pub rows: &'a [OnlineRow],
+    pub songs: &'a HashMap<String, LocalBeatmap>,
+}
+
+static NO_SONGS: LazyLock<HashMap<String, LocalBeatmap>> = LazyLock::new(HashMap::new);
+
+impl Default for Profile<'_> {
+    fn default() -> Self {
+        Self {
+            rows: &[],
+            songs: &NO_SONGS,
+        }
+    }
+}
+
+fn stable_mods(acronyms: &str) -> Option<Mods> {
+    let mut kept = String::new();
+    for pair in acronyms.as_bytes().chunks(2) {
+        if pair != b"CL" {
+            kept.push_str(std::str::from_utf8(pair).ok()?);
+        }
+    }
+    Mods::from_acronyms(&kept)
+}
+
+fn count(value: u32) -> u16 {
+    u16::try_from(value).unwrap_or(u16::MAX)
+}
+
+fn profile_replays(replays: &[ScannedReplay], profile: Profile<'_>) -> Vec<ScannedReplay> {
+    let local: HashSet<(&str, u64)> = replays
+        .iter()
+        .map(|replay| {
+            (
+                replay.header.beatmap_md5.as_str(),
+                u64::from(replay.header.score),
+            )
+        })
+        .collect();
+    profile
+        .rows
+        .iter()
+        .filter(|row| row.unix_time > 0)
+        .filter_map(|row| {
+            let md5 = row.beatmap_md5.as_deref()?;
+            if local.contains(&(md5, row.score)) {
+                return None;
+            }
+            let beatmap = profile.songs.get(md5)?;
+            Some(ScannedReplay {
+                file_name: format!("profile-{md5}-{}-{}", row.score, row.unix_time),
+                header: ReplayHeader {
+                    mode: 0,
+                    version: 0,
+                    beatmap_md5: md5.to_owned(),
+                    player_name: String::new(),
+                    replay_md5: String::new(),
+                    count_300: count(row.hits.n300),
+                    count_100: count(row.hits.n100),
+                    count_50: count(row.hits.n50),
+                    count_geki: 0,
+                    count_katu: 0,
+                    count_miss: count(row.hits.misses),
+                    score: u32::try_from(row.score).unwrap_or(u32::MAX),
+                    max_combo: count(row.max_combo),
+                    perfect: false,
+                    mods: stable_mods(&row.mods)?,
+                    timestamp_ticks: ReplayHeader::ticks_at(row.unix_time),
+                },
+                beatmap: Some(beatmap.clone()),
+                pp: Some(row.pp),
+            })
+        })
+        .collect()
+}
+
+fn with_profile_maps<'c>(catalog: &'c MapCatalog, profile: Profile<'_>) -> Cow<'c, MapCatalog> {
+    let ranked: Vec<(String, MapInfo)> = profile
+        .rows
+        .iter()
+        .filter_map(|row| {
+            let md5 = row.beatmap_md5.as_deref()?;
+            let known = catalog.get(md5).is_some_and(|info| info.status.gives_pp());
+            (!known).then(|| {
+                (
+                    md5.to_owned(),
+                    MapInfo {
+                        beatmap_id: Some(row.beatmap_id),
+                        beatmapset_id: row.beatmapset_id,
+                        status: MapStatus::Ranked,
+                        ranked_at: None,
+                        outdated: false,
+                        checked_at: None,
+                    },
+                )
+            })
+        })
+        .collect();
+    if ranked.is_empty() {
+        return Cow::Borrowed(catalog);
+    }
+    let mut known = catalog.clone();
+    for (md5, info) in ranked {
+        known.insert(md5, info);
+    }
+    Cow::Owned(known)
+}
+
 pub trait Formulas: Rater {
     fn systems(&self) -> Vec<SavedSystem>;
 
@@ -65,13 +183,24 @@ pub trait Formulas: Rater {
 
 pub fn history<F: Formulas>(
     osu_dir: &Path,
-    replays: &[ScannedReplay],
+    local: &[ScannedReplay],
+    profile: Profile<'_>,
     catalog: &MapCatalog,
     formulas: &F,
     now: i64,
     rated: &mut RatedPlays,
 ) -> Option<SavedTimeline> {
-    let plays = timeline::plays(osu_dir, replays, catalog, formulas, rated);
+    let extra = profile_replays(local, profile);
+    let replays: Cow<[ScannedReplay]> = if extra.is_empty() {
+        Cow::Borrowed(local)
+    } else {
+        Cow::Owned(local.iter().cloned().chain(extra).collect())
+    };
+    let catalog = with_profile_maps(catalog, profile);
+    let mut plays = timeline::plays(osu_dir, &replays, &catalog, formulas, rated);
+    for play in &mut plays {
+        play.online = play.id >= local.len();
+    }
     if plays.iter().all(|play| play.early) {
         return None;
     }
@@ -127,6 +256,7 @@ pub fn history<F: Formulas>(
                         .unwrap_or_default(),
                 }
             }),
+            from_profile: first.online,
         }
     };
     Some(SavedTimeline {
@@ -157,6 +287,7 @@ pub fn history<F: Formulas>(
 
 #[cfg(test)]
 mod tests {
+    use std::collections::HashMap;
     use std::path::{Path, PathBuf};
 
     use lost_scores_core::maps::{MapCatalog, MapInfo, MapStatus};
@@ -164,8 +295,14 @@ mod tests {
     use lost_scores_core::{LocalBeatmap, ScannedReplay};
     use osu_formats::{BeatmapMetadata, Mods, ReplayHeader};
 
-    use super::{Formulas, SavedEarlier, SavedFirst, SavedSystem, SavedTimeline, history};
+    use lost_scores_core::grade::Grade;
+
+    use super::{
+        Formulas, Profile, SavedEarlier, SavedFirst, SavedSystem, SavedTimeline, history,
+        stable_mods,
+    };
     use crate::history::SavedScan;
+    use crate::rows::{Hits, OnlineRow};
 
     pub(crate) fn sample() -> SavedTimeline {
         SavedTimeline {
@@ -218,6 +355,7 @@ mod tests {
                 beatmap_id: 1_860_433,
                 beatmapset_id: 889_855,
                 earlier: None,
+                from_profile: false,
             }],
             firsts_now: Vec::new(),
             totals_then: vec![TotalMark {
@@ -328,6 +466,7 @@ mod tests {
         let saved = history(
             Path::new("/osu"),
             &replays,
+            Profile::default(),
             &ranked("m", 11, 22),
             &TwoEras,
             20_000,
@@ -371,6 +510,7 @@ mod tests {
         let saved = history(
             Path::new("/osu"),
             &replays,
+            Profile::default(),
             &catalog,
             &TwoEras,
             20_000,
@@ -396,6 +536,7 @@ mod tests {
             history(
                 Path::new("/osu"),
                 &replays[..1],
+                Profile::default(),
                 &catalog,
                 &TwoEras,
                 20_000,
@@ -405,12 +546,109 @@ mod tests {
         );
     }
 
+    fn profile_row(md5: &str, score: u64, unix_time: i64, mods: &str) -> OnlineRow {
+        OnlineRow {
+            place: 1,
+            pp: score as f64 / 1_000.0,
+            weight: 1.0,
+            weighted: score as f64 / 1_000.0,
+            beatmap_id: 99,
+            beatmapset_id: Some(98),
+            artist: "Artist".to_owned(),
+            title: "Profile Song".to_owned(),
+            version: "Extra".to_owned(),
+            creator: "Mapper".to_owned(),
+            mods: mods.to_owned(),
+            accuracy: 99.0,
+            grade: Grade::S,
+            hits: Hits {
+                n300: 100,
+                n100: 0,
+                n50: 0,
+                misses: 0,
+            },
+            score,
+            max_combo: 120,
+            beatmap_md5: Some(md5.to_owned()),
+            unix_time,
+            played: String::new(),
+        }
+    }
+
+    fn song(md5: &str, title: &str) -> (String, LocalBeatmap) {
+        (
+            md5.to_owned(),
+            LocalBeatmap {
+                path: PathBuf::from("Songs").join(md5),
+                metadata: BeatmapMetadata {
+                    title: title.to_owned(),
+                    version: "Extra".to_owned(),
+                    ..BeatmapMetadata::default()
+                },
+            },
+        )
+    }
+
+    #[test]
+    fn plays_from_the_profile_fill_the_history_when_their_replay_is_gone() {
+        let replays = [played("m", 150_000, 5_000, "Kimi no Shiranai Monogatari")];
+        let songs: HashMap<String, LocalBeatmap> = [
+            song("m", "Kimi no Shiranai Monogatari"),
+            song("p", "Profile Song"),
+            song("l", "Lazer Song"),
+        ]
+        .into();
+        let rows = [
+            profile_row("p", 260_000, 6_000, "HDCL"),
+            profile_row("m", 150_000, 5_000, ""),
+            profile_row("q", 400_000, 7_000, ""),
+            profile_row("l", 500_000, 8_000, "HDDA"),
+            profile_row("l", 600_000, 0, ""),
+        ];
+        let saved = history(
+            Path::new("/osu"),
+            &replays,
+            Profile {
+                rows: &rows,
+                songs: &songs,
+            },
+            &ranked("m", 11, 22),
+            &TwoEras,
+            20_000,
+            &mut RatedPlays::default(),
+        )
+        .unwrap();
+        let marks: Vec<(u32, bool, &str)> = saved
+            .firsts_then
+            .iter()
+            .map(|first| (first.milestone, first.from_profile, first.title.as_str()))
+            .collect();
+        assert_eq!(
+            marks,
+            [
+                (100, false, "Kimi no Shiranai Monogatari"),
+                (200, true, "Profile Song")
+            ]
+        );
+        assert_eq!(saved.formulas, [410.0, 205.0]);
+        assert_eq!(saved.first_play, Some(5_000));
+    }
+
+    #[test]
+    fn mods_from_the_profile_drop_classic_and_refuse_lazer_only_mods() {
+        assert_eq!(stable_mods("HDDTCL"), Some(Mods::from_bits(8 | 64)));
+        assert_eq!(stable_mods("CL"), Some(Mods::from_bits(0)));
+        assert_eq!(stable_mods("HDDA"), None);
+        assert_eq!(stable_mods("HDC"), None);
+    }
+
     #[test]
     fn a_first_on_a_listed_map_is_marked_while_the_map_was_broken() {
         let replays = [played("h", 300_000, 1_593_302_400, "Hidamari no Uta")];
         let saved = history(
             Path::new("/osu"),
             &replays,
+            Profile::default(),
             &ranked("h", 1_945_175, 931_596),
             &TwoEras,
             1_795_000_000,
@@ -439,6 +677,7 @@ mod tests {
         let saved = history(
             Path::new("/osu"),
             &replays,
+            Profile::default(),
             &MapCatalog::default(),
             &TwoEras,
             20_000,

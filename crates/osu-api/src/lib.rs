@@ -196,6 +196,8 @@ pub struct Score {
     pub accuracy: f64,
     pub mods: Vec<String>,
     pub score: u64,
+    #[serde(default)]
+    pub max_combo: u32,
     pub rank: String,
     pub created_at: String,
     pub statistics: ScoreStatistics,
@@ -1584,7 +1586,7 @@ mod tests {
 
     fn score_json(id: u64) -> String {
         format!(
-            r#"{{"id":{id},"pp":412.3,"accuracy":0.9865,"mods":["HD","DT"],"score":52083331,"rank":"A","created_at":"2024-09-03T23:39:00Z","statistics":{{"count_300":900,"count_100":20,"count_50":1,"count_miss":2,"count_geki":0,"count_katu":0}},"beatmap":{{"id":4633040,"version":"Extra","checksum":"abc","status":"ranked"}},"beatmapset":{{"id":2190501,"artist":"Drop","title":"Granat","creator":"Sotarks","status":"ranked"}},"weight":{{"percentage":100,"pp":412.3}}}}"#
+            r#"{{"id":{id},"pp":412.3,"accuracy":0.9865,"mods":["HD","DT"],"score":52083331,"max_combo":1234,"rank":"A","created_at":"2024-09-03T23:39:00Z","statistics":{{"count_300":900,"count_100":20,"count_50":1,"count_miss":2,"count_geki":0,"count_katu":0}},"beatmap":{{"id":4633040,"version":"Extra","checksum":"abc","status":"ranked"}},"beatmapset":{{"id":2190501,"artist":"Drop","title":"Granat","creator":"Sotarks","status":"ranked"}},"weight":{{"percentage":100,"pp":412.3}}}}"#
         )
     }
 
@@ -1607,6 +1609,7 @@ mod tests {
                 accuracy: 0.9865,
                 mods: vec!["HD".into(), "DT".into()],
                 score: 52083331,
+                max_combo: 1234,
                 rank: "A".into(),
                 created_at: "2024-09-03T23:39:00Z".into(),
                 statistics: ScoreStatistics {

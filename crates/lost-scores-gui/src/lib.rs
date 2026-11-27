@@ -1511,7 +1511,8 @@ mod tests {
         assert_eq!(
             shown("deleted by osu!")
                 + shown("overweighted map")
-                + shown("\u{b7}  earlier: 18 Aug 2024"),
+                + shown("\u{b7}  earlier: 18 Aug 2024")
+                + shown("\u{b7}  from your osu! profile"),
             0
         );
         state.set_firsts(ModelRc::new(VecModel::from(vec![
@@ -1537,6 +1538,13 @@ mod tests {
                 beatmap_id: 7,
                 ..Default::default()
             },
+            FirstItem {
+                pp: "700".into(),
+                map: "Profile Song [Extra]".into(),
+                from_profile: true,
+                beatmap_id: 8,
+                ..Default::default()
+            },
         ])));
         state.set_firsts_have_deleted(true);
         state.set_firsts_have_overweighted(true);
@@ -1546,6 +1554,7 @@ mod tests {
         assert_eq!(shown("\u{b7}  deleted by osu!"), 1);
         assert_eq!(shown("\u{b7}  overweighted map"), 1);
         assert_eq!(shown("\u{b7}  earlier: 18 Aug 2024"), 1);
+        assert_eq!(shown("\u{b7}  from your osu! profile"), 1);
     }
 
     #[test]

@@ -191,6 +191,11 @@ component FirstsList inherits VerticalLayout {
                     color: #b9b4c6;
                     font-size: 12px;
                 }
+                if f.from-profile: Text {
+                    text: "\u{b7}  from your osu! profile";
+                    color: #b9b4c6;
+                    font-size: 12px;
+                }
                 if f.earlier != "": Rectangle {
                     width: earlier-mark.preferred-width;
                     height: earlier-mark.preferred-height;

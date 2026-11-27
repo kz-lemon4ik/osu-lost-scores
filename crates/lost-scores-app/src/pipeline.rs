@@ -586,6 +586,7 @@ const NO_STATISTICS: &str =
 pub fn history(
     osu_dir: &Path,
     replays: &[ScannedReplay],
+    profile: crate::timeline::Profile<'_>,
     catalog: &MapCatalog,
     timings: &mut Timings,
     events: &mut dyn FnMut(Event),
@@ -599,6 +600,7 @@ pub fn history(
         crate::timeline::history(
             osu_dir,
             replays,
+            profile,
             catalog,
             &crate::formulas::Losu,
             unix_now(),

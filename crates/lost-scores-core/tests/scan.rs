@@ -127,6 +127,19 @@ fn found_beatmap_carries_its_metadata() {
 }
 
 #[test]
+fn the_scan_keeps_every_beatmap_of_songs_by_md5() {
+    let dir = osu_folder();
+    let report = scan(dir.path(), &dir.path().join("Songs"), &["Lemon".into()]).unwrap();
+    assert_eq!(report.beatmaps.len(), 2);
+    let unplayed = report
+        .beatmaps
+        .values()
+        .find(|beatmap| beatmap.metadata.title == "D")
+        .expect("the map nobody played is indexed too");
+    assert!(unplayed.path.ends_with("C - D (m) [y].osu"));
+}
+
+#[test]
 fn duplicate_beatmaps_resolve_to_the_smallest_path() {
     for (copy, expected) in [
         ("Songs/0 copy/x.osu", "Songs/0 copy/x.osu"),

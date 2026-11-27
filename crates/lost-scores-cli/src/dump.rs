@@ -222,6 +222,7 @@ mod tests {
             beatmap_files: 7,
             unreadable_beatmaps: 1,
             timings: Default::default(),
+            beatmaps: Default::default(),
             replays: vec![
                 ScannedReplay {
                     file_name: "a.osr".into(),

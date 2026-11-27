@@ -14,6 +14,7 @@ use lost_scores_app::pipeline::{
     self, Api, Event, PlayerLookup, Source, Step, find, load_catalog, lost, read, refresh_statuses,
 };
 use lost_scores_app::shared::Left;
+use lost_scores_app::timeline::Profile;
 use lost_scores_app::timings::Timings;
 use lost_scores_core::Scan;
 use lost_scores_core::maps::MapCatalog;
@@ -191,6 +192,10 @@ fn execute(job: &Job, api: &mut dyn Api, sink: &dyn Sink) -> Result<Outcome> {
     scan.timeline = pipeline::history(
         &read.osu_dir,
         &read.scan.replays,
+        Profile {
+            rows: scan.online(),
+            songs: &read.scan.beatmaps,
+        },
         &known,
         &mut timings,
         &mut events,
@@ -289,7 +294,17 @@ fn refresh(
         }
     };
     let mut updated = pipeline::saved(&job.source, job.include_all, player, found, result);
-    updated.timeline = pipeline::history(osu, &scan.replays, &known, timings, events);
+    updated.timeline = pipeline::history(
+        osu,
+        &scan.replays,
+        Profile {
+            rows: updated.online(),
+            songs: &scan.beatmaps,
+        },
+        &known,
+        timings,
+        events,
+    );
     match history::replace(folder, &updated) {
         Ok(()) => {
             create_images(job, &updated, folder, None, events, &mut HttpFetch::new());

@@ -23,6 +23,7 @@ use lost_scores_app::session::{self, Session};
 use lost_scores_app::setup;
 use lost_scores_app::shared::{self, Shared};
 use lost_scores_app::submission;
+use lost_scores_app::timeline::Profile;
 use lost_scores_app::timings::Timings;
 use osu_api::{Credentials, Http, Server, Submission, Transport};
 use serde::Serialize;
@@ -589,7 +590,17 @@ fn submit(
     let include_all =
         setup::config_file().is_some_and(|path| setup::load_settings(&path).include_all);
     let mut scan = pipeline::saved(&from, include_all, &player, found, top);
-    scan.timeline = pipeline::history(&read.osu_dir, &read.scan.replays, &known, timings, events);
+    scan.timeline = pipeline::history(
+        &read.osu_dir,
+        &read.scan.replays,
+        Profile {
+            rows: scan.online(),
+            songs: &read.scan.beatmaps,
+        },
+        &known,
+        timings,
+        events,
+    );
     let folder = history::save(&scans_dir, &scan)?;
     let mut server = Server::new(Http::new(USER_AGENT), &base).with_session(&session.token);
     let mut sent = server.submit(&submission::body(&scan)?)?;

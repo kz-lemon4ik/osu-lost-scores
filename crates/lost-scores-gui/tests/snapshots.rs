@@ -390,6 +390,8 @@ fn online_row(place: usize, title: &str, pp: f64) -> OnlineRow {
         grade: Grade::A,
         hits: hits(20, 3, 2),
         score: 1_900_000,
+        max_combo: 0,
+        beatmap_md5: None,
         unix_time: SEPTEMBER_2024 - place as i64 * 7200,
         played: "2024-09-03".into(),
     }

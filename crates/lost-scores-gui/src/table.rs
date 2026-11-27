@@ -996,6 +996,8 @@ mod tests {
             grade: Grade::S,
             hits: hits(),
             score: 2_000_000,
+            max_combo: 0,
+            beatmap_md5: None,
             unix_time: SEPTEMBER_2024,
             played: "2024-09-03".into(),
         }

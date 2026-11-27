@@ -1,3 +1,4 @@
+use std::collections::HashMap;
 use std::ffi::OsStr;
 use std::fs;
 use std::io;
@@ -24,6 +25,7 @@ pub struct Scan {
     pub beatmap_files: usize,
     pub unreadable_beatmaps: usize,
     pub replays: Vec<ScannedReplay>,
+    pub beatmaps: HashMap<String, LocalBeatmap>,
     pub timings: ScanTimings,
 }
 
@@ -33,7 +35,7 @@ pub struct ScanTimings {
     pub replays: Duration,
 }
 
-#[derive(Debug)]
+#[derive(Clone, Debug)]
 pub struct ScannedReplay {
     pub file_name: String,
     pub header: ReplayHeader,
@@ -116,6 +118,7 @@ pub fn scan_with(
         beatmap_files: songs.files,
         unreadable_beatmaps: songs.unreadable,
         replays: Vec::new(),
+        beatmaps: HashMap::new(),
         timings: ScanTimings::default(),
     };
     for (file_name, header) in parsed {
@@ -139,6 +142,7 @@ pub fn scan_with(
             }
         }
     }
+    report.beatmaps = songs.beatmaps;
     report.replays.sort_by(|a, b| {
         (a.header.timestamp_ticks, &a.file_name).cmp(&(b.header.timestamp_ticks, &b.file_name))
     });

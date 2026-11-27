@@ -27,7 +27,7 @@ impl Rater for Losu {
             n100: u32::from(header.count_100),
             n50: u32::from(header.count_50),
             misses: u32::from(header.count_miss),
-            legacy_total_score: Some(header.score),
+            legacy_total_score: (header.score > 0).then_some(header.score),
         };
         System::ALL
             .iter()
@@ -59,10 +59,72 @@ impl Formulas for Losu {
 
 #[cfg(test)]
 mod tests {
-    use losu_pp::{BONUS_CHANGE, bonus_pp};
+    use lost_scores_core::timeline::Rater;
+    use losu_pp::{BONUS_CHANGE, Map, Score, System, bonus_pp, performance};
+    use osu_formats::{Mods, ReplayHeader};
 
     use super::Losu;
     use crate::timeline::Formulas;
+
+    fn jumps() -> Map {
+        let mut text = String::from(
+            "osu file format v14\n\n[General]\nMode: 0\n\n[Difficulty]\nHPDrainRate:5\nCircleSize:4\nOverallDifficulty:8\nApproachRate:9\nSliderMultiplier:1.4\nSliderTickRate:1\n\n[TimingPoints]\n0,400,4,2,0,100,1,0\n\n[HitObjects]\n",
+        );
+        for jump in 0..20 {
+            let time = 1_000 + jump * 600;
+            if jump % 2 == 0 {
+                text.push_str(&format!("20,20,{time},1,0,0:0:0:0:\n"));
+            } else {
+                text.push_str(&format!("480,360,{time},2,0,L|480:200,1,140\n"));
+            }
+        }
+        Map::from_bytes(text.as_bytes()).unwrap()
+    }
+
+    fn header(score: u32) -> ReplayHeader {
+        ReplayHeader {
+            mode: 0,
+            version: 0,
+            beatmap_md5: String::new(),
+            player_name: String::new(),
+            replay_md5: String::new(),
+            count_300: 16,
+            count_100: 4,
+            count_50: 0,
+            count_geki: 0,
+            count_katu: 0,
+            count_miss: 0,
+            score,
+            max_combo: 15,
+            perfect: false,
+            mods: Mods::from_bits(0),
+            timestamp_ticks: 0,
+        }
+    }
+
+    fn rated(map: &Map, legacy_total_score: Option<u32>) -> Vec<Option<f64>> {
+        let score = Score {
+            mods: 0,
+            max_combo: 15,
+            n300: 16,
+            n100: 4,
+            n50: 0,
+            misses: 0,
+            legacy_total_score,
+        };
+        System::ALL
+            .iter()
+            .map(|system| Some(performance(*system, map, &score)))
+            .collect()
+    }
+
+    #[test]
+    fn a_play_without_a_stable_score_is_rated_without_one() {
+        let map = jumps();
+        assert_eq!(Losu.rate(&map, &header(0)), rated(&map, None));
+        assert_eq!(Losu.rate(&map, &header(1_234)), rated(&map, Some(1_234)));
+        assert_ne!(rated(&map, None), rated(&map, Some(0)));
+    }
 
     #[test]
     fn the_total_counts_the_bonus_of_its_date() {

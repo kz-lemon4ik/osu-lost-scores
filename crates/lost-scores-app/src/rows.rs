@@ -141,6 +141,10 @@ pub struct OnlineRow {
     pub grade: Grade,
     pub hits: Hits,
     pub score: u64,
+    #[serde(default)]
+    pub max_combo: u32,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub beatmap_md5: Option<String>,
     pub unix_time: i64,
     pub played: String,
 }
@@ -192,6 +196,8 @@ pub fn online_rows(online: &[Score]) -> Vec<OnlineRow> {
                 grade: api_grade(score),
                 hits: api_hits(score),
                 score: score.score,
+                max_combo: score.max_combo,
+                beatmap_md5: score.beatmap.checksum.clone(),
                 unix_time: api_unix_time(score),
                 played: api_date(score),
             }
@@ -418,6 +424,7 @@ mod tests {
             accuracy: 0.98,
             mods: vec!["HD".into(), "DT".into()],
             score: 1_000_000,
+            max_combo: 500,
             rank: "S".into(),
             created_at: "2024-09-07T21:44:00Z".into(),
             statistics: ScoreStatistics {
@@ -727,6 +734,12 @@ mod tests {
         }];
         assert_eq!(rows(&old, &catalog)[0].beatmapset_id, Some(44));
         assert_eq!(online_rows(&[score()])[0].beatmapset_id, Some(2));
+        let mut known = score();
+        known.beatmap.checksum = Some("c".repeat(32));
+        let row = &online_rows(&[known])[0];
+        assert_eq!(row.beatmap_md5.as_deref(), Some("c".repeat(32).as_str()));
+        assert_eq!(row.max_combo, 500);
+        assert_eq!(online_rows(&[score()])[0].beatmap_md5, None);
         let (potential, scores, played) = sample();
         let found = [LostScore {
             play: &played,

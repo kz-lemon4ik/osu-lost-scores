@@ -3716,6 +3716,7 @@ mod tests {
                 beatmap_id: 5,
                 beatmapset_id: 4242,
                 earlier: None,
+                from_profile: false,
             }],
             firsts_now: Vec::new(),
             totals_then: Vec::new(),
@@ -3738,6 +3739,7 @@ mod tests {
             beatmap_id: 6,
             beatmapset_id: 4343,
             earlier: None,
+            from_profile: false,
         }];
         timeline
     }

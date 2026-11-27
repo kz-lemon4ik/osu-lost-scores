@@ -152,6 +152,12 @@ impl ReplayHeader {
         ))
     }
 
+    pub const fn ticks_at(unix_time: i64) -> i64 {
+        unix_time
+            .saturating_mul(TICKS_PER_SECOND)
+            .saturating_add(TICKS_AT_UNIX_EPOCH)
+    }
+
     pub fn unix_time(&self) -> i64 {
         self.timestamp_ticks
             .saturating_sub(TICKS_AT_UNIX_EPOCH)
@@ -771,5 +777,18 @@ mod tests {
             });
             assert_eq!(header.unix_time(), expected, "{ticks}");
         }
+    }
+
+    #[test]
+    fn ticks_at_a_unix_time_read_back_as_that_time() {
+        assert_eq!(
+            ReplayHeader::ticks_at(1_730_114_220),
+            TICKS_2024_10_28_11_17_00
+        );
+        let header = parse(Sample {
+            ticks: ReplayHeader::ticks_at(1_600_000_000),
+            ..Sample::default()
+        });
+        assert_eq!(header.unix_time(), 1_600_000_000);
     }
 }

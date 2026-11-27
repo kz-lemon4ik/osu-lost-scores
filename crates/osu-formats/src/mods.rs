@@ -25,6 +25,17 @@ impl Mods {
         self.0
     }
 
+    pub fn from_acronyms(text: &str) -> Option<Self> {
+        let mut mods: GameModsLegacy = text.parse().ok()?;
+        if mods.contains(GameModsLegacy::Nightcore) {
+            mods.insert(GameModsLegacy::DoubleTime);
+        }
+        if mods.contains(GameModsLegacy::Perfect) {
+            mods.insert(GameModsLegacy::SuddenDeath);
+        }
+        Some(Self(mods.bits()))
+    }
+
     pub const fn is_ranked_in_standard(self) -> bool {
         GameModsLegacy::from_bits_retain(self.0)
             .difference(RANKED_IN_STANDARD)
@@ -57,6 +68,25 @@ mod tests {
         ] {
             assert_eq!(Mods::from_bits(bits).acronyms(), expected, "{bits}");
         }
+    }
+
+    #[test]
+    fn acronyms_read_back_with_the_mods_they_imply() {
+        for (text, bits) in [
+            ("", 0),
+            ("HDDT", HD | DT),
+            ("HDNC", HD | DT | NC),
+            ("PF", SD | PF),
+            ("EZHDHTFL", EZ | HD | HT | FL),
+        ] {
+            assert_eq!(
+                Mods::from_acronyms(text),
+                Some(Mods::from_bits(bits)),
+                "{text}"
+            );
+        }
+        assert_eq!(Mods::from_acronyms("HDCL"), None);
+        assert_eq!(Mods::from_acronyms("H"), None);
     }
 
     const NF: u32 = 1;

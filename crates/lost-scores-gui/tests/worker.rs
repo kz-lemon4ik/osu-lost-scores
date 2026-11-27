@@ -797,6 +797,7 @@ fn history_milestones_get_their_covers_with_the_scan() {
         beatmap_id: 5,
         beatmapset_id,
         earlier: None,
+        from_profile: false,
     };
     scan.timeline = Some(SavedTimeline {
         made_at: 1_794_649_471,

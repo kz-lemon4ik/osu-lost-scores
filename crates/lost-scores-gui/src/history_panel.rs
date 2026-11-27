@@ -163,6 +163,7 @@ pub fn firsts(state: &State, view: &TimelineView, now: bool, covers: Option<&Pat
                     overweighted: row.overweighted,
                     earlier: row.earlier.as_str().into(),
                     earlier_tip: row.earlier_tip.as_str().into(),
+                    from_profile: row.from_profile,
                     beatmap_id: row.beatmap_id as i32,
                     cover: image,
                     has_cover,

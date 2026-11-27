@@ -77,6 +77,7 @@ pub struct FirstRow {
     pub beatmapset_id: u32,
     pub earlier: String,
     pub earlier_tip: String,
+    pub from_profile: bool,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -342,6 +343,7 @@ pub fn first_rows(
                         when_short(earlier.time, zone)
                     )
                 }),
+                from_profile: first.from_profile,
             };
             previous = Some(first.time);
             row
@@ -837,6 +839,7 @@ mod tests {
             beatmap_id: 1,
             beatmapset_id: 2,
             earlier: None,
+            from_profile: false,
         }
     }
 
@@ -906,6 +909,18 @@ mod tests {
             rows[1].earlier_tip,
             "1,269 pp on Qualified Song [Extra] on 18 Aug 2024. The map was not ranked yet, so osu! did not count it."
         );
+    }
+
+    #[test]
+    fn a_first_from_the_profile_is_marked() {
+        let mut online = first(400, civil_to_unix(2023, 5, 1));
+        online.from_profile = true;
+        let rows = first_rows(
+            &[first(300, civil_to_unix(2023, 1, 2)), online],
+            &[],
+            &TimeZone::UTC,
+        );
+        assert_eq!((rows[0].from_profile, rows[1].from_profile), (false, true));
     }
 
     #[test]

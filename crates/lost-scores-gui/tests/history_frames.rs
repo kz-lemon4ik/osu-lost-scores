@@ -95,6 +95,7 @@ fn first(
         beatmap_id: 1_000 + milestone,
         beatmapset_id: 2_000 + milestone,
         earlier: None,
+        from_profile: false,
     }
 }
 

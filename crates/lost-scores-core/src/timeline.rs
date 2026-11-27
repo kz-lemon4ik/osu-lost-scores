@@ -20,6 +20,7 @@ pub struct TimelinePlay {
     pub time: i64,
     pub pp: Vec<Option<f64>>,
     pub early: bool,
+    pub online: bool,
 }
 
 pub struct Eras<'a> {
@@ -65,6 +66,8 @@ pub struct FirstPlay {
     pub deleted: bool,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub earlier: Option<Earlier>,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub online: bool,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
@@ -171,6 +174,7 @@ pub fn plays<R: Rater>(
                     .get(&header.beatmap_md5)
                     .and_then(|info| info.ranked_at)
                     .is_some_and(|at| time < at),
+                online: false,
             }
         })
         .collect()
@@ -419,6 +423,7 @@ pub fn build(plays: &[TimelinePlay], eras: &Eras, total: Total) -> Timeline {
                     now: live_pp(play),
                     deleted: deleted(play),
                     earlier: earlier(at, milestone, &then_pp),
+                    online: play.online,
                 });
             }
         }
@@ -437,6 +442,7 @@ pub fn build(plays: &[TimelinePlay], eras: &Eras, total: Total) -> Timeline {
                 now: value,
                 deleted: deleted(play),
                 earlier: earlier(play.time, milestone, &|play| rated(play, live)),
+                online: play.online,
             });
         }
     }
@@ -674,6 +680,14 @@ mod tests {
             time,
             pp: pp.iter().copied().map(Some).collect(),
             early: false,
+            online: false,
+        }
+    }
+
+    fn from_profile(play: TimelinePlay) -> TimelinePlay {
+        TimelinePlay {
+            online: true,
+            ..play
         }
     }
 
@@ -766,6 +780,7 @@ mod tests {
                 now: 105.0,
                 deleted: false,
                 earlier: None,
+                online: false,
             }]
         );
     }
@@ -787,6 +802,7 @@ mod tests {
                 now: 110.0,
                 deleted: false,
                 earlier: None,
+                online: false,
             }]
         );
     }
@@ -818,6 +834,22 @@ mod tests {
         let late_only = build(&plays[1..], &ONE, &sum);
         assert_eq!(late_only.firsts_now[0].earlier, None);
         assert!(build(&plays[2..], &ONE, &sum).points.is_empty());
+    }
+
+    #[test]
+    fn a_first_set_by_a_play_from_the_profile_says_so() {
+        let plays = [
+            play(0, "m", 0, 100, 100, &[150.0]),
+            from_profile(play(1, "n", 0, 100, 200, &[250.0])),
+        ];
+        let timeline = build(&plays, &ONE, &sum);
+        let marks: Vec<(u32, bool)> = timeline
+            .firsts_now
+            .iter()
+            .map(|first| (first.milestone, first.online))
+            .collect();
+        assert_eq!(marks, [(100, false), (200, true)]);
+        assert!(timeline.firsts_then.iter().any(|first| first.online));
     }
 
     #[test]

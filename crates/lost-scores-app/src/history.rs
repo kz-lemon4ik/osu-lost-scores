@@ -14,7 +14,7 @@ use serde::{Deserialize, Serialize};
 use crate::timeline::SavedTimeline;
 
 use crate::pipeline::PotentialResult;
-use crate::rows::LostRow;
+use crate::rows::{LostRow, OnlineRow};
 use crate::setup;
 
 pub const VERSION: u32 = 1;
@@ -41,6 +41,12 @@ pub struct SavedScan {
 }
 
 impl SavedScan {
+    pub fn online(&self) -> &[OnlineRow] {
+        self.potential
+            .as_ref()
+            .map_or(&[], |top| top.online.as_slice())
+    }
+
     pub fn zero_reason(&self) -> Option<String> {
         zero_reason(
             self.lost_total,
@@ -352,6 +358,8 @@ mod tests {
                     grade: Grade::XH,
                     hits,
                     score: 987_654_321,
+                    max_combo: 1_200,
+                    beatmap_md5: Some(format!("{i:032x}")),
                     unix_time: 1_690_000_000 + i64::from(i),
                     played: "2023-07-22".into(),
                 }
@@ -396,6 +404,15 @@ mod tests {
             unranked: None,
         });
         scan
+    }
+
+    #[test]
+    fn the_online_top_of_a_scan_is_its_profile_rows() {
+        assert!(scan(1_700_000_000).online().is_empty());
+        let mut with_top = empty(None, 0, Some(0));
+        let (_, online) = weighted_rows();
+        with_top.potential.as_mut().unwrap().online = online.clone();
+        assert_eq!(with_top.online(), online.as_slice());
     }
 
     #[test]

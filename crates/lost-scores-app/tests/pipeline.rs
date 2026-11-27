@@ -12,6 +12,7 @@ use lost_scores_app::pipeline::{
 };
 use lost_scores_app::rows::{Hits, LostRow, OnlineRow};
 use lost_scores_app::setup;
+use lost_scores_app::timeline::Profile;
 use lost_scores_app::timings::Timings;
 use lost_scores_core::grade::Grade;
 use lost_scores_core::map_table::{MapTable, TableMap, parse_md5};
@@ -138,6 +139,7 @@ fn online_score(beatmap_id: u32, pp: f64) -> Score {
         accuracy: 0.98,
         mods: Vec::new(),
         score: 1_000_000,
+        max_combo: 500,
         rank: "S".into(),
         created_at: "2024-09-07T21:44:00Z".into(),
         statistics: ScoreStatistics {
@@ -672,6 +674,7 @@ fn a_play_made_before_its_map_was_ranked_stays_out_of_the_history() {
         lost_scores_app::pipeline::history(
             &read.osu_dir,
             &read.scan.replays,
+            Profile::default(),
             &read.local,
             &mut timings,
             &mut |_| {},
@@ -711,6 +714,7 @@ fn a_scan_builds_its_pp_history_and_keeps_the_rated_pp_for_the_next_one() {
     let first = lost_scores_app::pipeline::history(
         &read.osu_dir,
         &read.scan.replays,
+        Profile::default(),
         &catalog,
         &mut timings,
         &mut |_| {},
@@ -725,6 +729,7 @@ fn a_scan_builds_its_pp_history_and_keeps_the_rated_pp_for_the_next_one() {
     let again = lost_scores_app::pipeline::history(
         &read.osu_dir,
         &read.scan.replays,
+        Profile::default(),
         &MapCatalog::default(),
         &mut timings,
         &mut |_| {},
@@ -1121,6 +1126,59 @@ fn the_saved_scan_counts_what_the_online_top_shows_on_the_map() {
     assert_eq!(scan.lost[1].counted_pp, Some(220.0));
 }
 
+#[test]
+fn a_play_from_the_profile_joins_the_history_when_its_map_is_in_songs() {
+    let osu = osu_folder();
+    let dir = osu.path();
+    let work = tempfile::tempdir().unwrap();
+    let mut timings = Timings::new();
+    let read = read(
+        &source(dir, Some(work.path().join("maps.json"))),
+        None,
+        "",
+        &mut timings,
+        &mut |_| {},
+    )
+    .unwrap();
+    let mut row = online_row(7, 120.0);
+    row.beatmap_md5 = Some(SAMPLE_MD5.to_owned());
+    row.score = 700_000;
+    row.max_combo = 8;
+    row.hits = Hits {
+        n300: 6,
+        n100: 1,
+        n50: 0,
+        misses: 0,
+    };
+    row.unix_time = 1_400_000_000;
+    let mut known = online_row(7, 110.0);
+    known.beatmap_md5 = Some(SAMPLE_MD5.to_owned());
+    known.score = 900_000;
+    let rows = [row, known];
+    let history = lost_scores_app::pipeline::history(
+        &read.osu_dir,
+        &read.scan.replays,
+        Profile {
+            rows: &rows,
+            songs: &read.scan.beatmaps,
+        },
+        &MapCatalog::default(),
+        &mut timings,
+        &mut |_| {},
+    )
+    .unwrap();
+    assert_eq!(history.first_play, Some(1_400_000_000));
+    let kept = lost_scores_app::cache::load_rated(&lost_scores_app::cache::rated_file().unwrap());
+    assert_eq!(kept.pp.len(), 3);
+    assert_eq!(
+        kept.pp
+            .keys()
+            .filter(|name| name.starts_with("profile-"))
+            .count(),
+        1
+    );
+}
+
 fn online_row(beatmap_id: u32, pp: f64) -> OnlineRow {
     OnlineRow {
         place: 1,
@@ -1143,6 +1201,8 @@ fn online_row(beatmap_id: u32, pp: f64) -> OnlineRow {
             misses: 0,
         },
         score: 1_000_000,
+        max_combo: 500,
+        beatmap_md5: None,
         unix_time: 1_700_000_000,
         played: "2023-11-14 22:13".into(),
     }
