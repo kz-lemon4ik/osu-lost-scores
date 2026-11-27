@@ -2869,6 +2869,7 @@ dependencies = [
  "minisign-verify",
  "osu-api",
  "osu-formats",
+ "rayon",
  "serde",
  "serde_json",
  "sha2",

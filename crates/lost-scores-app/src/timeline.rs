@@ -239,7 +239,6 @@ pub fn history<F: Formulas>(
         cutoff: SCORE_V1_END,
         now,
     };
-    let built = timeline::build(&plays, &eras, &|best, at| formulas.total(best, at));
     let beatmap_of = |index: usize| {
         let replay = &replays[index];
         catalog
@@ -251,6 +250,26 @@ pub fn history<F: Formulas>(
                 .and_then(|beatmap| beatmap.metadata.beatmap_id))
             .unwrap_or(0)
     };
+    let fair_plays: Vec<TimelinePlay> = plays
+        .iter()
+        .map(|play| {
+            let beatmap_id = beatmap_of(play.id);
+            let mut fair = play.clone();
+            for (system, start) in starts.iter().enumerate() {
+                if crate::overweighted::overweighted_at(beatmap_id, *start)
+                    && let Some(value) = fair.pp.get_mut(system)
+                {
+                    *value = None;
+                }
+            }
+            fair
+        })
+        .collect();
+    let total = |best: &[f64], at: i64| formulas.total(best, at);
+    let (built, fair_built) = rayon::join(
+        || timeline::build(&plays, &eras, &total),
+        || (fair_plays != plays).then(|| timeline::build(&fair_plays, &eras, &total)),
+    );
     let named = |first: &FirstPlay, at: i64| {
         let replay = &replays[first.play];
         let info = catalog.get(&replay.header.beatmap_md5);
@@ -293,38 +312,20 @@ pub fn history<F: Formulas>(
             from_profile: first.online,
         }
     };
-    let fair_plays: Vec<TimelinePlay> = plays
-        .iter()
-        .map(|play| {
-            let beatmap_id = beatmap_of(play.id);
-            let mut fair = play.clone();
-            for (system, start) in starts.iter().enumerate() {
-                if crate::overweighted::overweighted_at(beatmap_id, *start)
-                    && let Some(value) = fair.pp.get_mut(system)
-                {
-                    *value = None;
-                }
-            }
-            fair
-        })
-        .collect();
-    let fair = (fair_plays != plays).then(|| {
-        let fair_built = timeline::build(&fair_plays, &eras, &|best, at| formulas.total(best, at));
-        FairHistory {
-            points: fair_built.points,
-            firsts_then: fair_built
-                .firsts_then
-                .iter()
-                .map(|first| named(first, first.time))
-                .collect(),
-            firsts_now: fair_built
-                .firsts_now
-                .iter()
-                .map(|first| named(first, now))
-                .collect(),
-            totals_then: fair_built.totals_then,
-            totals_now: fair_built.totals_now,
-        }
+    let fair = fair_built.map(|fair_built| FairHistory {
+        points: fair_built.points,
+        firsts_then: fair_built
+            .firsts_then
+            .iter()
+            .map(|first| named(first, first.time))
+            .collect(),
+        firsts_now: fair_built
+            .firsts_now
+            .iter()
+            .map(|first| named(first, now))
+            .collect(),
+        totals_then: fair_built.totals_then,
+        totals_now: fair_built.totals_now,
     });
     Some(SavedTimeline {
         made_at: now,
