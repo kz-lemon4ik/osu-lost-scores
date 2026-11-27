@@ -12,7 +12,11 @@ impl Rater for Losu {
     type Map = Map;
 
     fn formulas(&self) -> String {
-        format!("losu-pp {VERSION}, {} systems", System::ALL.len())
+        format!(
+            "losu-pp {VERSION}, {} systems, live {}",
+            System::ALL.len(),
+            lost_scores_core::pp::FORMULA
+        )
     }
 
     fn load(&self, path: &Path) -> Option<Map> {
@@ -116,6 +120,13 @@ mod tests {
             .iter()
             .map(|system| Some(performance(*system, map, &score)))
             .collect()
+    }
+
+    #[test]
+    fn the_rated_cache_changes_with_the_live_formula() {
+        let key = Losu.formulas();
+        assert!(key.contains(lost_scores_core::pp::FORMULA), "{key}");
+        assert!(key.starts_with("losu-pp "), "{key}");
     }
 
     #[test]
