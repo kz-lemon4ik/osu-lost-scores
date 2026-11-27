@@ -102,7 +102,7 @@ mod tests {
     }
 
     #[test]
-    fn the_tiles_open_history_and_lost_scores_without_a_mouse() {
+    fn the_tiles_open_milestones_and_lost_scores_without_a_mouse() {
         let (window, calls) = keyboard_window();
         let state = window.global::<State>();
         let record = |name: &'static str| {
@@ -112,19 +112,19 @@ mod tests {
         state.on_see_history(record("see-history"));
         state.on_see_full_results(record("see-full-results"));
         settle();
-        activate(&window, "History");
+        activate(&window, "Milestones");
         activate(&window, "Lost scores");
         assert!(calls.borrow().is_empty());
 
         state.set_has_results(true);
         settle();
-        activate(&window, "History");
+        activate(&window, "Milestones");
         activate(&window, "Lost scores");
         assert_eq!(*calls.borrow(), ["see-history", "see-full-results"]);
 
         window.window().set_size(LogicalSize::new(1400.0, 800.0));
         settle();
-        activate(&window, "History");
+        activate(&window, "Milestones");
         assert_eq!(state.get_feature(), 2);
         activate(&window, "Lost scores");
         assert_eq!(state.get_feature(), 1);

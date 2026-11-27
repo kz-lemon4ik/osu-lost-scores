@@ -132,7 +132,7 @@ export component Roster inherits HorizontalLayout {
     Tile {
         compact: root.compact;
         icon: @image-url("../assets/i-chart.svg");
-        title: "History";
+        title: "Milestones";
         ready: State.has-results;
         spark: State.has-results && State.history-ready ? State.tile-spark : "";
         caption: !State.has-results ? "after a scan" : (State.history-ready ? State.tile-spark-caption : (State.history-busy ? "counting…" : ""));

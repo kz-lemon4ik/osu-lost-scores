@@ -792,7 +792,7 @@ export component HistoryPanel inherits Rectangle {
         Rectangle { height: 22px; }
         if !State.history-ready: Text {
             vertical-stretch: 1;
-            text: State.history-busy ? "Counting your pp history…" : (State.has-results ? "Scan again to see your history" : "No analysis results found. Please run a scan first.");
+            text: State.history-busy ? "Counting your milestones…" : (State.has-results ? "Scan again to see your milestones" : "No analysis results found. Please run a scan first.");
             color: T.k;
             font-size: 16px;
             font-italic: true;
@@ -809,7 +809,7 @@ export component HistoryPanel inherits Rectangle {
                 HorizontalLayout {
                     spacing: 16px;
                     Text {
-                        text: "History";
+                        text: "Milestones";
                         color: #ffffff;
                         font-size: 20px;
                         font-weight: 600;
