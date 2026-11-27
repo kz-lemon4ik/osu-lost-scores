@@ -526,7 +526,9 @@ pub fn build(plays: &[TimelinePlay], eras: &Eras, total: Total) -> Timeline {
         {
             best = Some((play, value));
         }
-        let reached = best.map_or(0, |(_, value)| (value / 100.0).floor().max(0.0) as usize);
+        let reached = best.map_or(0, |(_, value)| {
+            ((value + 0.5) / 100.0).floor().max(0.0) as usize
+        });
         if reached > gained.len() {
             gained.resize(reached, false);
             held.resize(reached, false);
@@ -953,6 +955,20 @@ mod tests {
         let plays = [play(0, "a", 0, 100, 100, &[550.0, 400.0, 520.0])];
         let timeline = build(&plays, &eras, &sum);
         assert_eq!(timeline.regains, [regain(500, 2_000, 0, 520.0, 520.0)]);
+    }
+
+    #[test]
+    fn a_milestone_reached_by_rounding_is_lost_and_won_back_by_the_same_rounding() {
+        let plays = [
+            play(0, "a", 0, 100, 100, &[499.6, 450.0]),
+            play(1, "b", 0, 100, 2_000, &[0.0, 499.7]),
+        ];
+        let timeline = build(&plays, &TWO, &sum);
+        assert_eq!(
+            timeline.firsts_then.last().map(|first| first.milestone),
+            Some(500)
+        );
+        assert_eq!(timeline.regains, [regain(500, 2_000, 1, 499.7, 499.7)]);
     }
 
     #[test]
