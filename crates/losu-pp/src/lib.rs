@@ -123,14 +123,28 @@ pub struct Score {
 pub struct Map {
     older: rosu_pp::Beatmap,
     live: rosu_pp_live::Beatmap,
+    max_combo: u32,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Rated {
+    pub pp: f64,
+    pub stars: f64,
 }
 
 impl Map {
     pub fn from_bytes(bytes: &[u8]) -> io::Result<Self> {
+        let live = rosu_pp_live::Beatmap::from_bytes(bytes)?;
+        let max_combo = rosu_pp_live::Difficulty::new().calculate(&live).max_combo();
         Ok(Self {
             older: rosu_pp::Beatmap::from_bytes(bytes)?,
-            live: rosu_pp_live::Beatmap::from_bytes(bytes)?,
+            live,
+            max_combo,
         })
+    }
+
+    pub fn max_combo(&self) -> u32 {
+        self.max_combo
     }
 
     pub fn from_path(path: impl AsRef<Path>) -> io::Result<Self> {
@@ -151,37 +165,54 @@ macro_rules! older {
 }
 
 pub fn performance(system: System, map: &Map, score: &Score) -> f64 {
-    if score.mods & UNRANKED_MODS != 0 {
-        return 0.0;
-    }
-    let pp = rate(system, map, score);
-    if pp.is_finite() { pp } else { 0.0 }
+    rated(system, map, score).pp
 }
 
-fn rate(system: System, map: &Map, score: &Score) -> f64 {
+pub fn rated(system: System, map: &Map, score: &Score) -> Rated {
+    let (pp, stars) = rate(system, map, score);
+    Rated {
+        pp: if score.mods & UNRANKED_MODS != 0 || !pp.is_finite() {
+            0.0
+        } else {
+            pp
+        },
+        stars: if stars.is_finite() { stars } else { 0.0 },
+    }
+}
+
+macro_rules! both {
+    ($attributes:expr) => {{
+        let attributes = $attributes;
+        (attributes.pp, attributes.difficulty.stars)
+    }};
+}
+
+fn rate(system: System, map: &Map, score: &Score) -> (f64, f64) {
     let older = &map.older;
     match system {
-        System::Launch2014 => older!(osu_2014_may, older, score).calculate().pp,
-        System::July2014 => older!(osu_2014_july, older, score).calculate().pp,
-        System::February2015 => older!(osu_2015_february, older, score).calculate().pp,
-        System::April2015 => older!(osu_2015_april, older, score).calculate().pp,
-        System::December2017 => {
+        System::Launch2014 => both!(older!(osu_2014_may, older, score).calculate()),
+        System::July2014 => both!(older!(osu_2014_july, older, score).calculate()),
+        System::February2015 => both!(older!(osu_2015_february, older, score).calculate()),
+        System::April2015 => both!(older!(osu_2015_april, older, score).calculate()),
+        System::December2017 => both!(
             older!(osu_2015_april, older, score)
                 .touch_device_penalty(true)
                 .calculate()
-                .pp
-        }
-        System::May2018 => older!(osu_2018, older, score).calculate().pp,
-        System::February2019 => older!(osu_2019, older, score).calculate().pp,
-        System::January2021 => older!(osu_2021_january, older, score).calculate().pp,
-        System::July2021 => older!(osu_2021_july, older, score).calculate().pp,
-        System::November2021 => older!(osu_2021_november, older, score).calculate().pp,
-        System::September2022 => older!(osu_2022, older, score).calculate().pp,
-        System::October2024 => older!(osu_2024, older, score).lazer(false).calculate().pp,
+        ),
+        System::May2018 => both!(older!(osu_2018, older, score).calculate()),
+        System::February2019 => both!(older!(osu_2019, older, score).calculate()),
+        System::January2021 => both!(older!(osu_2021_january, older, score).calculate()),
+        System::July2021 => both!(older!(osu_2021_july, older, score).calculate()),
+        System::November2021 => both!(older!(osu_2021_november, older, score).calculate()),
+        System::September2022 => both!(older!(osu_2022, older, score).calculate()),
+        System::October2024 => both!(older!(osu_2024, older, score).lazer(false).calculate()),
         System::March2025 => older!(osu_2025, older, score)
             .lazer(false)
             .calculate()
-            .map_or(0.0, |attributes| attributes.pp),
+            .map_or_else(
+                |_| (0.0, stars(system, map, score.mods)),
+                |attributes| (attributes.pp, attributes.difficulty.stars),
+            ),
         System::October2025 => {
             let mut calculator = rosu_pp::Performance::new(older)
                 .mods(score.mods)
@@ -194,7 +225,8 @@ fn rate(system: System, map: &Map, score: &Score) -> f64 {
             if let Some(total) = score.legacy_total_score {
                 calculator = calculator.legacy_total_score(total);
             }
-            calculator.calculate().pp()
+            let attributes = calculator.calculate();
+            (attributes.pp(), attributes.stars())
         }
         System::July2026 => {
             let mut calculator = rosu_pp_live::Performance::new(&map.live)
@@ -208,7 +240,8 @@ fn rate(system: System, map: &Map, score: &Score) -> f64 {
             if let Some(total) = score.legacy_total_score {
                 calculator = calculator.legacy_total_score(total);
             }
-            calculator.calculate().pp()
+            let attributes = calculator.calculate();
+            (attributes.pp(), attributes.stars())
         }
     }
 }

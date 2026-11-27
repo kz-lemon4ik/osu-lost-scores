@@ -149,3 +149,28 @@ fn total_pp_weights_the_best_plays_first() {
         "{total}"
     );
 }
+
+#[test]
+fn a_rating_gives_the_pp_and_the_stars_of_every_system_from_one_count() {
+    let map = map();
+    for mods in [0, 64 | 16] {
+        let play = score(mods);
+        for system in System::ALL {
+            let rated = losu_pp::rated(system, &map, &play);
+            assert_eq!(rated.pp, performance(system, &map, &play), "{system:?}");
+            assert_eq!(
+                rated.stars,
+                losu_pp::stars(system, &map, mods),
+                "{system:?}"
+            );
+        }
+    }
+    assert_eq!(map.max_combo(), 7);
+}
+
+#[test]
+fn a_play_with_mods_osu_does_not_rank_still_has_stars_but_no_pp() {
+    let rated = losu_pp::rated(System::July2026, &map(), &score(128));
+    assert_eq!(rated.pp, 0.0);
+    assert!(rated.stars > 0.0);
+}

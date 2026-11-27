@@ -162,6 +162,7 @@ fn the_milestones_picture_shows_each_play_in_its_round_cover() {
         regains: Vec::new(),
         totals_then: Vec::new(),
         totals_now: Vec::new(),
+        stars: Default::default(),
         formulas: Vec::new(),
         fair: None,
     });

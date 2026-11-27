@@ -810,6 +810,7 @@ fn history_milestones_get_their_covers_with_the_scan() {
         regains: Vec::new(),
         totals_then: Vec::new(),
         totals_now: Vec::new(),
+        stars: Default::default(),
         formulas: Vec::new(),
         fair: None,
     });

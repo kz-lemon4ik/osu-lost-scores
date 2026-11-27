@@ -246,6 +246,7 @@ mod tests {
             regains: vec![first(5)],
             totals_then: Vec::new(),
             totals_now: Vec::new(),
+            stars: Default::default(),
             formulas: Vec::new(),
             fair: Some(FairHistory {
                 points: Vec::new(),

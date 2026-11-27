@@ -77,7 +77,7 @@ fn count_files(dir: &Path) -> io::Result<usize> {
 mod tests {
     use std::fs;
 
-    use lost_scores_core::timeline::RatedPlays;
+    use lost_scores_core::timeline::{RatedPlays, Rating};
 
     use super::{clear, load_rated, save_rated};
 
@@ -88,7 +88,15 @@ mod tests {
         assert_eq!(load_rated(&path), RatedPlays::default());
         let rated = RatedPlays {
             formulas: "two".into(),
-            pp: [("a.osr".to_owned(), vec![Some(1.5), None])].into(),
+            plays: [(
+                "a.osr".to_owned(),
+                Rating {
+                    pp: vec![Some(1.5), None],
+                    stars: vec![Some(4.5), None],
+                    max_combo: 300,
+                },
+            )]
+            .into(),
         };
         save_rated(&path, &rated).unwrap();
         assert_eq!(load_rated(&path), rated);

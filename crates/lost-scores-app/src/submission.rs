@@ -77,6 +77,7 @@ mod tests {
             regains: Vec::new(),
             totals_then: Vec::new(),
             totals_now: Vec::new(),
+            stars: Default::default(),
             formulas: vec![8_000.0],
             fair: None,
         });
@@ -121,6 +122,7 @@ mod tests {
             regains: Vec::new(),
             totals_then: Vec::new(),
             totals_now: Vec::new(),
+            stars: Default::default(),
             formulas: vec![8_000.0],
             fair: Some(crate::timeline::FairHistory {
                 points: Vec::new(),

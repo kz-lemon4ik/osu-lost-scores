@@ -3833,6 +3833,7 @@ mod tests {
             regains: Vec::new(),
             totals_then: Vec::new(),
             totals_now: Vec::new(),
+            stars: Default::default(),
             formulas: vec![1_200.0],
             fair: None,
         }

@@ -262,6 +262,7 @@ fn a_scan_with_a_history_gets_a_milestones_picture_a_row_taller_for_each_row_of_
         ],
         totals_then: Vec::new(),
         totals_now: Vec::new(),
+        stars: Default::default(),
         formulas: vec![5_000.0],
         fair: None,
     });
@@ -316,6 +317,7 @@ fn a_milestone_dot_sits_on_the_line_it_marks() {
         regains: Vec::new(),
         totals_then: Vec::new(),
         totals_now: Vec::new(),
+        stars: Default::default(),
         formulas: vec![4_000.0],
         fair: None,
     });

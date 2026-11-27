@@ -1,7 +1,7 @@
 use std::path::Path;
 
-use lost_scores_core::timeline::Rater;
-use losu_pp::{BONUS_CHANGE, Map, Score, System, VERSION, performance, total_pp};
+use lost_scores_core::timeline::{Rater, Rating};
+use losu_pp::{BONUS_CHANGE, Map, Score, System, UNRANKED_MODS, VERSION, rated, total_pp};
 use osu_formats::ReplayHeader;
 
 use crate::timeline::{Formulas, SavedSystem};
@@ -15,7 +15,7 @@ impl Rater for Losu {
 
     fn formulas(&self) -> String {
         format!(
-            "losu-pp {VERSION}, {} systems, live {}",
+            "losu-pp {VERSION}, {} systems, live {}, stars",
             System::ALL.len(),
             lost_scores_core::pp::FORMULA
         )
@@ -25,7 +25,7 @@ impl Rater for Losu {
         Map::from_path(path).ok()
     }
 
-    fn rate(&self, map: &Map, header: &ReplayHeader) -> Vec<Option<f64>> {
+    fn rate(&self, map: &Map, header: &ReplayHeader) -> Rating {
         let score = Score {
             mods: header.mods.bits(),
             max_combo: u32::from(header.max_combo),
@@ -35,10 +35,19 @@ impl Rater for Losu {
             misses: u32::from(header.count_miss),
             legacy_total_score: (header.score > 0).then_some(header.score),
         };
-        System::ALL
+        let ranked = score.mods & UNRANKED_MODS == 0;
+        let (pp, stars) = System::ALL
             .iter()
-            .map(|system| Some(performance(*system, map, &score)))
-            .collect()
+            .map(|system| {
+                let found = rated(*system, map, &score);
+                (Some(found.pp), ranked.then_some(found.stars))
+            })
+            .unzip();
+        Rating {
+            pp,
+            stars,
+            max_combo: map.max_combo(),
+        }
     }
 }
 
@@ -133,14 +142,39 @@ mod tests {
         let key = Losu.formulas();
         assert!(key.contains(lost_scores_core::pp::FORMULA), "{key}");
         assert!(key.starts_with("losu-pp "), "{key}");
+        assert!(key.ends_with(", stars"), "{key}");
     }
 
     #[test]
     fn a_play_without_a_stable_score_is_rated_without_one() {
         let map = jumps();
-        assert_eq!(Losu.rate(&map, &header(0)), rated(&map, None));
-        assert_eq!(Losu.rate(&map, &header(1_234)), rated(&map, Some(1_234)));
+        assert_eq!(Losu.rate(&map, &header(0)).pp, rated(&map, None));
+        assert_eq!(Losu.rate(&map, &header(1_234)).pp, rated(&map, Some(1_234)));
         assert_ne!(rated(&map, None), rated(&map, Some(0)));
+    }
+
+    #[test]
+    fn a_rating_has_the_stars_of_every_system_and_the_maps_full_combo() {
+        let map = jumps();
+        let rating = Losu.rate(&map, &header(1_234));
+        let stars: Vec<Option<f64>> = System::ALL
+            .iter()
+            .map(|system| Some(losu_pp::stars(*system, &map, 0)))
+            .collect();
+        assert_eq!(rating.stars, stars);
+        assert_eq!(rating.max_combo, map.max_combo());
+        assert!(rating.max_combo >= 20, "{}", rating.max_combo);
+    }
+
+    #[test]
+    fn a_play_with_relax_autopilot_or_autoplay_has_no_stars() {
+        let map = jumps();
+        for mods in [128, 8_192, 2_048] {
+            let mut play = header(1_234);
+            play.mods = Mods::from_bits(mods);
+            let rating = Losu.rate(&map, &play);
+            assert!(rating.stars.iter().all(Option::is_none), "{mods}");
+        }
     }
 
     #[test]

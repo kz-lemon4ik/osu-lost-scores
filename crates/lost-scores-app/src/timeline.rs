@@ -6,7 +6,8 @@ use std::sync::LazyLock;
 use lost_scores_core::lost::SCORE_V1_END;
 use lost_scores_core::maps::{MapCatalog, MapInfo, MapStatus};
 use lost_scores_core::timeline::{
-    self, Eras, FirstPlay, RatedPlays, Rater, ReworkChange, TimelinePlay, TimelinePoint, TotalMark,
+    self, Eras, FirstPlay, RatedPlays, Rater, ReworkChange, StarFirsts, TimelinePlay,
+    TimelinePoint, TotalMark,
 };
 use lost_scores_core::{LocalBeatmap, ScannedReplay};
 use osu_formats::{Mods, ReplayHeader};
@@ -62,9 +63,32 @@ pub struct SavedTimeline {
     pub regains: Vec<SavedFirst>,
     pub totals_then: Vec<TotalMark>,
     pub totals_now: Vec<TotalMark>,
+    #[serde(default, skip_serializing_if = "StarMilestones::is_empty")]
+    pub stars: StarMilestones,
     pub formulas: Vec<f64>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub fair: Option<FairHistory>,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+pub struct SavedStars {
+    pub pass: Vec<SavedFirst>,
+    pub full_combo: Vec<SavedFirst>,
+    pub perfect: Vec<SavedFirst>,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+pub struct StarMilestones {
+    pub then: SavedStars,
+    pub now: SavedStars,
+}
+
+impl StarMilestones {
+    pub fn is_empty(&self) -> bool {
+        [&self.then, &self.now].iter().all(|stars| {
+            stars.pass.is_empty() && stars.full_combo.is_empty() && stars.perfect.is_empty()
+        })
+    }
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -397,9 +421,22 @@ pub fn history<F: Formulas>(
             .collect(),
         totals_then: built.totals_then,
         totals_now: built.totals_now,
+        stars: StarMilestones {
+            then: saved_stars(&built.stars_then, &|first| named(first, first.time)),
+            now: saved_stars(&built.stars_now, &|first| named(first, now)),
+        },
         formulas: built.formulas,
         fair,
     })
+}
+
+fn saved_stars(stars: &StarFirsts, named: &dyn Fn(&FirstPlay) -> SavedFirst) -> SavedStars {
+    let all = |firsts: &[FirstPlay]| firsts.iter().map(named).collect();
+    SavedStars {
+        pass: all(&stars.pass),
+        full_combo: all(&stars.full_combo),
+        perfect: all(&stars.perfect),
+    }
 }
 
 #[cfg(test)]
@@ -408,7 +445,9 @@ mod tests {
     use std::path::{Path, PathBuf};
 
     use lost_scores_core::maps::{MapCatalog, MapInfo, MapStatus};
-    use lost_scores_core::timeline::{RatedPlays, Rater, ReworkChange, TimelinePoint, TotalMark};
+    use lost_scores_core::timeline::{
+        RatedPlays, Rater, Rating, ReworkChange, TimelinePoint, TotalMark,
+    };
     use lost_scores_core::{LocalBeatmap, ScannedReplay};
     use osu_formats::{BeatmapMetadata, Mods, ReplayHeader};
 
@@ -482,6 +521,7 @@ mod tests {
                 time: 1_548_892_800,
             }],
             totals_now: Vec::new(),
+            stars: Default::default(),
             formulas: vec![8_800.0, 9_053.0],
             fair: None,
         }
@@ -500,9 +540,13 @@ mod tests {
             Some(())
         }
 
-        fn rate(&self, _: &(), header: &ReplayHeader) -> Vec<Option<f64>> {
+        fn rate(&self, _: &(), header: &ReplayHeader) -> Rating {
             let pp = f64::from(header.score) / 1_000.0;
-            vec![Some(pp), Some(pp / 2.0)]
+            Rating {
+                pp: vec![Some(pp), Some(pp / 2.0)],
+                stars: vec![Some(pp / 100.0), Some(pp / 50.0)],
+                max_combo: u32::from(header.max_combo) + 10,
+            }
         }
     }
 
@@ -618,6 +662,56 @@ mod tests {
                 (500, 15_000, "Congrathalations", 550.0, 22),
             ]
         );
+    }
+
+    #[test]
+    fn star_milestones_are_saved_with_their_maps_then_and_by_todays_formula() {
+        let replays = [
+            played("a", 150_000, 5_000, "Hidamari no Uta"),
+            played("b", 300_000, 15_000, "Congrathalations"),
+        ];
+        let mut catalog = ranked("a", 11, 21);
+        catalog.insert(
+            "b".to_owned(),
+            MapInfo {
+                beatmap_id: Some(12),
+                beatmapset_id: Some(22),
+                status: MapStatus::Ranked,
+                ranked_at: Some(0),
+                outdated: false,
+                checked_at: None,
+            },
+        );
+        let saved = history(
+            Path::new("/osu"),
+            &replays,
+            Profile::default(),
+            &catalog,
+            &TwoEras,
+            20_000,
+            &mut RatedPlays::default(),
+        )
+        .unwrap();
+        let named = |firsts: &[SavedFirst]| -> Vec<(u32, String, i64)> {
+            firsts
+                .iter()
+                .map(|first| (first.milestone, first.title.clone(), first.time))
+                .collect()
+        };
+        assert_eq!(
+            named(&saved.stars.then.pass),
+            [
+                (1, "Hidamari no Uta".to_owned(), 5_000),
+                (2, "Hidamari no Uta".to_owned(), 10_000),
+                (3, "Hidamari no Uta".to_owned(), 10_000),
+                (4, "Congrathalations".to_owned(), 15_000),
+                (5, "Congrathalations".to_owned(), 15_000),
+                (6, "Congrathalations".to_owned(), 15_000),
+            ]
+        );
+        assert_eq!(named(&saved.stars.now.pass).len(), 6);
+        assert!(saved.stars.then.full_combo.is_empty());
+        assert_eq!(saved.stars.now.pass[0].beatmapset_id, 21);
     }
 
     #[test]

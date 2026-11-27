@@ -724,7 +724,7 @@ fn a_scan_builds_its_pp_history_and_keeps_the_rated_pp_for_the_next_one() {
     assert!(!first.points.is_empty());
     assert_eq!(timings.count("history"), 1);
     let kept = lost_scores_app::cache::load_rated(&lost_scores_app::cache::rated_file().unwrap());
-    assert_eq!(kept.pp.len(), 2);
+    assert_eq!(kept.plays.len(), 2);
     assert!(kept.formulas.starts_with("losu-pp "), "{}", kept.formulas);
     let again = lost_scores_app::pipeline::history(
         &read.osu_dir,
@@ -1169,9 +1169,9 @@ fn a_play_from_the_profile_joins_the_history_when_its_map_is_in_songs() {
     .unwrap();
     assert_eq!(history.first_play, Some(1_400_000_000));
     let kept = lost_scores_app::cache::load_rated(&lost_scores_app::cache::rated_file().unwrap());
-    assert_eq!(kept.pp.len(), 3);
+    assert_eq!(kept.plays.len(), 3);
     assert_eq!(
-        kept.pp
+        kept.plays
             .keys()
             .filter(|name| name.starts_with("profile-"))
             .count(),

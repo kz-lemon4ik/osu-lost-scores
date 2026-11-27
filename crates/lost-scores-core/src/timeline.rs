@@ -19,6 +19,9 @@ pub struct TimelinePlay {
     pub score: u32,
     pub time: i64,
     pub pp: Vec<Option<f64>>,
+    pub stars: Vec<Option<f64>>,
+    pub full_combo: bool,
+    pub perfect: bool,
     pub early: bool,
     pub online: bool,
 }
@@ -40,7 +43,18 @@ pub struct Timeline {
     pub regains: Vec<FirstPlay>,
     pub totals_then: Vec<TotalMark>,
     pub totals_now: Vec<TotalMark>,
+    #[serde(default)]
+    pub stars_then: StarFirsts,
+    #[serde(default)]
+    pub stars_now: StarFirsts,
     pub formulas: Vec<f64>,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+pub struct StarFirsts {
+    pub pass: Vec<FirstPlay>,
+    pub full_combo: Vec<FirstPlay>,
+    pub perfect: Vec<FirstPlay>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
@@ -153,9 +167,16 @@ pub struct TotalMark {
 pub type Total<'t> = &'t dyn Fn(&[f64], i64) -> f64;
 
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+pub struct Rating {
+    pub pp: Vec<Option<f64>>,
+    pub stars: Vec<Option<f64>>,
+    pub max_combo: u32,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 pub struct RatedPlays {
     pub formulas: String,
-    pub pp: HashMap<String, Vec<Option<f64>>>,
+    pub plays: HashMap<String, Rating>,
 }
 
 pub trait Rater: Sync {
@@ -165,7 +186,21 @@ pub trait Rater: Sync {
 
     fn load(&self, path: &Path) -> Option<Self::Map>;
 
-    fn rate(&self, map: &Self::Map, header: &ReplayHeader) -> Vec<Option<f64>>;
+    fn rate(&self, map: &Self::Map, header: &ReplayHeader) -> Rating;
+}
+
+pub fn full_combo(header: &ReplayHeader, max_combo: u32) -> bool {
+    let dropped = u32::from(header.count_100) + u32::from(header.count_50);
+    header.perfect
+        || (header.count_miss == 0
+            && max_combo.saturating_sub(u32::from(header.max_combo)) <= dropped)
+}
+
+fn finite(values: Vec<Option<f64>>) -> Vec<Option<f64>> {
+    values
+        .into_iter()
+        .map(|value| value.filter(|found| found.is_finite()))
+        .collect()
 }
 
 pub fn plays<R: Rater>(
@@ -179,7 +214,7 @@ pub fn plays<R: Rater>(
     if rated.formulas != formulas {
         *rated = RatedPlays {
             formulas,
-            pp: HashMap::new(),
+            plays: HashMap::new(),
         };
     }
     let mut by_map: HashMap<&Path, Vec<usize>> = HashMap::new();
@@ -191,8 +226,8 @@ pub fn plays<R: Rater>(
             by_map.entry(&beatmap.path).or_default().push(index);
         }
     }
-    let known = &rated.pp;
-    let mut found: Vec<(usize, Vec<Option<f64>>)> = by_map
+    let known = &rated.plays;
+    let mut found: Vec<(usize, Rating)> = by_map
         .into_par_iter()
         .flat_map_iter(|(path, indices)| {
             let needed = indices
@@ -207,27 +242,30 @@ pub fn plays<R: Rater>(
                 .into_iter()
                 .filter_map(|index| {
                     let replay = &replays[index];
-                    let pp = match known.get(&replay.file_name) {
-                        Some(pp) => pp.clone(),
-                        None => rater
-                            .rate(map.as_ref()?, &replay.header)
-                            .into_iter()
-                            .map(|value| value.filter(|pp| pp.is_finite()))
-                            .collect(),
+                    let rating = match known.get(&replay.file_name) {
+                        Some(rating) => rating.clone(),
+                        None => {
+                            let rating = rater.rate(map.as_ref()?, &replay.header);
+                            Rating {
+                                pp: finite(rating.pp),
+                                stars: finite(rating.stars),
+                                max_combo: rating.max_combo,
+                            }
+                        }
                     };
-                    Some((index, pp))
+                    Some((index, rating))
                 })
                 .collect::<Vec<_>>()
         })
         .collect();
     found.sort_unstable_by_key(|(index, _)| *index);
-    rated.pp = found
+    rated.plays = found
         .iter()
-        .map(|(index, pp)| (replays[*index].file_name.clone(), pp.clone()))
+        .map(|(index, rating)| (replays[*index].file_name.clone(), rating.clone()))
         .collect();
     found
         .into_iter()
-        .map(|(index, pp)| {
+        .map(|(index, rating)| {
             let header = &replays[index].header;
             let time = header.unix_time();
             TimelinePlay {
@@ -236,7 +274,10 @@ pub fn plays<R: Rater>(
                 group: reference_mod_bits(header.mods),
                 score: header.score,
                 time,
-                pp,
+                full_combo: full_combo(header, rating.max_combo),
+                perfect: header.perfect,
+                pp: rating.pp,
+                stars: rating.stars,
                 early: catalog
                     .get(&header.beatmap_md5)
                     .and_then(|info| info.ranked_at)
@@ -321,8 +362,12 @@ fn profile_sorted(
 }
 
 fn milestones_of(value: f64, next: &mut u32, step: u32) -> Vec<u32> {
+    reached_by(value, next, step, 0.5)
+}
+
+fn reached_by(value: f64, next: &mut u32, step: u32, slack: f64) -> Vec<u32> {
     let mut reached = Vec::new();
-    while value >= f64::from(*next) - 0.5 {
+    while value >= f64::from(*next) - slack {
         reached.push(*next);
         *next += step;
     }
@@ -573,6 +618,21 @@ pub fn build(plays: &[TimelinePlay], eras: &Eras, total: Total) -> Timeline {
             });
         }
     }
+    let star_firsts =
+        |keep: fn(&TimelinePlay) -> bool| star_firsts(&sorted, &events, eras, live, keep, &deleted);
+    let (pass_then, pass_now) = star_firsts(|_| true);
+    let (full_combo_then, full_combo_now) = star_firsts(|play| play.full_combo);
+    let (perfect_then, perfect_now) = star_firsts(|play| play.perfect);
+    let stars_then = StarFirsts {
+        pass: pass_then,
+        full_combo: full_combo_then,
+        perfect: perfect_then,
+    };
+    let stars_now = StarFirsts {
+        pass: pass_now,
+        full_combo: full_combo_now,
+        perfect: perfect_now,
+    };
     let play_times: Vec<i64> = sorted
         .iter()
         .map(|play| play.time)
@@ -602,8 +662,80 @@ pub fn build(plays: &[TimelinePlay], eras: &Eras, total: Total) -> Timeline {
         regains,
         totals_then,
         totals_now,
+        stars_then,
+        stars_now,
         formulas,
     }
+}
+
+const STAR_SLACK: f64 = 0.005;
+
+type Event<'p> = (i64, u8, Option<&'p TimelinePlay>);
+
+fn star_firsts(
+    sorted: &[&TimelinePlay],
+    events: &[Event<'_>],
+    eras: &Eras,
+    live: usize,
+    keep: fn(&TimelinePlay) -> bool,
+    deleted: &dyn Fn(&TimelinePlay) -> bool,
+) -> (Vec<FirstPlay>, Vec<FirstPlay>) {
+    let stars = |play: &TimelinePlay, system: usize| play.stars.get(system).copied().flatten();
+    let first = |milestone: u32, time: i64, play: &TimelinePlay, then: f64, now: f64| FirstPlay {
+        milestone,
+        time,
+        play: play.id,
+        then,
+        now,
+        deleted: deleted(play),
+        earlier: None,
+        online: play.online,
+    };
+    let mut then = Vec::new();
+    let mut seen: Vec<&TimelinePlay> = Vec::new();
+    let mut next = 1;
+    for &(at, _, play) in events {
+        let candidates: Vec<&TimelinePlay> = match play {
+            Some(play) if keep(play) => {
+                seen.push(play);
+                vec![play]
+            }
+            Some(_) => continue,
+            None => seen.clone(),
+        };
+        let Some(system) = system_at(eras.starts, at) else {
+            continue;
+        };
+        let best = candidates
+            .into_iter()
+            .filter_map(|play| stars(play, system).map(|value| (play, value)))
+            .max_by(|a, b| a.1.total_cmp(&b.1));
+        if let Some((play, value)) = best {
+            for milestone in reached_by(value, &mut next, 1, STAR_SLACK) {
+                then.push(first(
+                    milestone,
+                    at,
+                    play,
+                    value,
+                    stars(play, live).unwrap_or(0.0),
+                ));
+            }
+        }
+    }
+    let mut now = Vec::new();
+    let mut next = 1;
+    for play in sorted.iter().copied().filter(|play| keep(play)) {
+        let Some(value) = stars(play, live) else {
+            continue;
+        };
+        let then = system_at(eras.starts, play.time)
+            .and_then(|system| stars(play, system))
+            .unwrap_or(0.0);
+        for milestone in reached_by(value, &mut next, 1, STAR_SLACK) {
+            now.push(first(milestone, play.time, play, then, value));
+        }
+    }
+    (then, now)
 }
 
 #[cfg(test)]
@@ -614,8 +746,8 @@ mod tests {
     use osu_formats::{BeatmapMetadata, Mods, ReplayHeader};
 
     use super::{
-        Earlier, Eras, FirstPlay, Moved, RatedPlays, Rater, ReworkChange, TimelinePlay, TotalMark,
-        build, plays, profile_at,
+        Earlier, Eras, FirstPlay, Moved, RatedPlays, Rater, Rating, ReworkChange, TimelinePlay,
+        TotalMark, build, full_combo, plays, profile_at,
     };
     use crate::maps::{MapCatalog, MapInfo, MapStatus};
     use crate::{LocalBeatmap, ScannedReplay};
@@ -636,8 +768,12 @@ mod tests {
             (path.file_name()? != "broken").then_some(())
         }
 
-        fn rate(&self, _: &(), header: &ReplayHeader) -> Vec<Option<f64>> {
-            vec![Some(f64::from(header.score) / 1_000.0)]
+        fn rate(&self, _: &(), header: &ReplayHeader) -> Rating {
+            Rating {
+                pp: vec![Some(f64::from(header.score) / 1_000.0)],
+                stars: vec![Some(f64::from(header.score) / 100_000.0)],
+                max_combo: 100,
+            }
         }
     }
 
@@ -728,6 +864,61 @@ mod tests {
     }
 
     #[test]
+    fn a_play_is_a_full_combo_with_no_misses_when_only_dropped_slider_ends_cost_combo() {
+        let header = |misses: u16, combo: u16, n100: u16, n50: u16, perfect: bool| ReplayHeader {
+            count_miss: misses,
+            max_combo: combo,
+            count_100: n100,
+            count_50: n50,
+            perfect,
+            ..replay("m", 0, 1, Some(1.0), 2_000).header
+        };
+        assert!(full_combo(&header(0, 500, 0, 0, true), 500));
+        assert!(full_combo(&header(0, 498, 2, 0, false), 500));
+        assert!(full_combo(&header(0, 498, 1, 1, false), 500));
+        assert!(!full_combo(&header(0, 497, 1, 1, false), 500));
+        assert!(full_combo(&header(0, 501, 0, 0, false), 500));
+        assert!(!full_combo(&header(0, 450, 3, 0, false), 500));
+        assert!(!full_combo(&header(1, 500, 0, 0, false), 500));
+    }
+
+    #[test]
+    fn a_rated_play_carries_its_stars_and_whether_it_was_a_full_combo_or_perfect() {
+        let catalog = catalog(&[("ranked", MapStatus::Ranked, 0)]);
+        let mut perfect = replay("ranked", 0, 300_000, Some(1.0), 2_000);
+        perfect.header.perfect = true;
+        let mut broken = replay("ranked", 0, 200_000, Some(1.0), 3_000);
+        broken.header.max_combo = 40;
+        broken.header.count_100 = 2;
+        let replays = [
+            perfect,
+            broken,
+            replay("ranked", 0, 100_000, Some(1.0), 4_000),
+        ];
+        let rated = plays(
+            Path::new("/osu"),
+            &replays,
+            &catalog,
+            &Thousandths {
+                loads: AtomicUsize::new(0),
+            },
+            &mut RatedPlays::default(),
+        );
+        let found: Vec<_> = rated
+            .iter()
+            .map(|play| (play.stars.clone(), play.full_combo, play.perfect))
+            .collect();
+        assert_eq!(
+            found,
+            [
+                (vec![Some(3.0)], true, true),
+                (vec![Some(2.0)], false, false),
+                (vec![Some(1.0)], true, false),
+            ]
+        );
+    }
+
+    #[test]
     fn touch_device_keeps_the_mod_group_and_an_unreadable_map_drops_its_plays() {
         let catalog = catalog(&[
             ("ranked", MapStatus::Ranked, 0),
@@ -764,7 +955,7 @@ mod tests {
         let mut cache = RatedPlays::default();
         let before = plays(Path::new("/osu"), &first, &catalog, &rater, &mut cache);
         assert_eq!(rater.loads.load(Ordering::Relaxed), 1);
-        assert_eq!(cache.pp.len(), 2);
+        assert_eq!(cache.plays.len(), 2);
         let again = plays(Path::new("/osu"), &first, &catalog, &rater, &mut cache);
         assert_eq!(again, before);
         assert_eq!(rater.loads.load(Ordering::Relaxed), 1);
@@ -776,7 +967,7 @@ mod tests {
         let grown = plays(Path::new("/osu"), &more, &catalog, &rater, &mut cache);
         assert_eq!(rater.loads.load(Ordering::Relaxed), 2);
         assert_eq!(grown[2].pp, [Some(300.0)]);
-        assert_eq!(cache.pp.len(), 3);
+        assert_eq!(cache.plays.len(), 3);
     }
 
     #[test]
@@ -788,15 +979,22 @@ mod tests {
         };
         let mut cache = RatedPlays {
             formulas: "older".to_owned(),
-            pp: [(replays[0].file_name.clone(), vec![Some(5.0)])].into(),
+            plays: [(
+                replays[0].file_name.clone(),
+                Rating {
+                    pp: vec![Some(5.0)],
+                    ..Rating::default()
+                },
+            )]
+            .into(),
         };
         let rated = plays(Path::new("/osu"), &replays, &catalog, &rater, &mut cache);
         assert_eq!(rated[0].pp, [Some(100.0)]);
         assert_eq!(cache.formulas, "thousandths");
-        cache.pp.insert("gone.osr".to_owned(), vec![Some(1.0)]);
+        cache.plays.insert("gone.osr".to_owned(), Rating::default());
         plays(Path::new("/osu"), &replays, &catalog, &rater, &mut cache);
-        assert!(!cache.pp.contains_key("gone.osr"));
-        assert_eq!(cache.pp.len(), 1);
+        assert!(!cache.plays.contains_key("gone.osr"));
+        assert_eq!(cache.plays.len(), 1);
     }
 
     fn play(id: usize, md5: &str, group: u32, score: u32, time: i64, pp: &[f64]) -> TimelinePlay {
@@ -807,6 +1005,9 @@ mod tests {
             score,
             time,
             pp: pp.iter().copied().map(Some).collect(),
+            stars: Vec::new(),
+            full_combo: false,
+            perfect: false,
             early: false,
             online: false,
         }
@@ -992,6 +1193,118 @@ mod tests {
                 regain(500, 3_500, 2, 530.0, 530.0),
             ]
         );
+    }
+
+    fn starred(play: TimelinePlay, stars: &[f64], full_combo: bool, perfect: bool) -> TimelinePlay {
+        TimelinePlay {
+            stars: stars.iter().copied().map(Some).collect(),
+            full_combo,
+            perfect,
+            ..play
+        }
+    }
+
+    fn reached(firsts: &[FirstPlay]) -> Vec<(u32, usize, i64)> {
+        firsts
+            .iter()
+            .map(|first| (first.milestone, first.play, first.time))
+            .collect()
+    }
+
+    #[test]
+    fn star_milestones_count_passes_full_combos_and_perfect_plays_apart() {
+        let plays = [
+            starred(
+                play(0, "a", 0, 100, 100, &[100.0, 100.0]),
+                &[3.2, 2.9],
+                false,
+                false,
+            ),
+            starred(
+                play(1, "b", 0, 100, 200, &[100.0, 100.0]),
+                &[2.4, 2.6],
+                true,
+                false,
+            ),
+            starred(
+                play(2, "c", 0, 100, 300, &[100.0, 100.0]),
+                &[1.5, 1.7],
+                true,
+                true,
+            ),
+        ];
+        let timeline = build(&plays, &TWO, &sum);
+        assert_eq!(
+            reached(&timeline.stars_then.pass),
+            [(1, 0, 100), (2, 0, 100), (3, 0, 100)]
+        );
+        assert_eq!(
+            reached(&timeline.stars_then.full_combo),
+            [(1, 1, 200), (2, 1, 200)]
+        );
+        assert_eq!(reached(&timeline.stars_then.perfect), [(1, 2, 300)]);
+        assert_eq!(
+            reached(&timeline.stars_now.pass),
+            [(1, 0, 100), (2, 0, 100)]
+        );
+        assert_eq!(
+            reached(&timeline.stars_now.full_combo),
+            [(1, 1, 200), (2, 1, 200)]
+        );
+        let first = &timeline.stars_then.pass[2];
+        assert_eq!((first.then, first.now), (3.2, 2.9));
+    }
+
+    #[test]
+    fn a_rework_that_raises_the_stars_of_an_old_pass_gives_the_milestone_at_the_rework() {
+        let plays = [starred(
+            play(0, "a", 0, 100, 100, &[100.0, 100.0]),
+            &[4.9, 5.1],
+            false,
+            false,
+        )];
+        let timeline = build(&plays, &TWO, &sum);
+        assert_eq!(
+            timeline
+                .stars_then
+                .pass
+                .last()
+                .map(|first| (first.milestone, first.time)),
+            Some((5, 1_000))
+        );
+        assert_eq!(
+            timeline
+                .stars_now
+                .pass
+                .last()
+                .map(|first| (first.milestone, first.time)),
+            Some((5, 100))
+        );
+    }
+
+    #[test]
+    fn stars_count_the_way_osu_shows_them_with_two_decimals() {
+        let plays = [
+            starred(play(0, "a", 0, 100, 100, &[100.0]), &[6.994], false, false),
+            starred(play(1, "b", 0, 100, 200, &[100.0]), &[6.996], false, false),
+        ];
+        let timeline = build(&plays, &ONE, &sum);
+        assert_eq!(
+            timeline
+                .stars_then
+                .pass
+                .last()
+                .map(|first| (first.milestone, first.play)),
+            Some((7, 1))
+        );
+    }
+
+    #[test]
+    fn plays_without_stars_give_no_star_milestones() {
+        let plays = [from_profile(play(0, "a", 0, 100, 100, &[150.0]))];
+        let timeline = build(&plays, &ONE, &sum);
+        assert!(timeline.stars_then.pass.is_empty());
+        assert!(timeline.stars_now.pass.is_empty());
     }
 
     #[test]
@@ -1225,8 +1538,12 @@ mod tests {
                 Some(())
             }
 
-            fn rate(&self, _: &(), _: &ReplayHeader) -> Vec<Option<f64>> {
-                vec![Some(f64::NAN), Some(f64::NEG_INFINITY), Some(80.0)]
+            fn rate(&self, _: &(), _: &ReplayHeader) -> Rating {
+                Rating {
+                    pp: vec![Some(f64::NAN), Some(f64::NEG_INFINITY), Some(80.0)],
+                    stars: vec![Some(f64::INFINITY), Some(4.0), None],
+                    max_combo: 100,
+                }
             }
         }
 
@@ -1235,7 +1552,11 @@ mod tests {
         let mut cache = RatedPlays::default();
         let rated = plays(Path::new("/osu"), &replays, &catalog, &Odd, &mut cache);
         assert_eq!(rated[0].pp, [None, None, Some(80.0)]);
-        assert_eq!(cache.pp[&replays[0].file_name], [None, None, Some(80.0)]);
+        assert_eq!(rated[0].stars, [None, Some(4.0), None]);
+        assert_eq!(
+            cache.plays[&replays[0].file_name].pp,
+            [None, None, Some(80.0)]
+        );
     }
 
     #[test]

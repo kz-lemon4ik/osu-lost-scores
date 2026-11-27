@@ -510,6 +510,7 @@ mod tests {
             regains: vec![play(4, 300, JAN_2018 + 100 * DAY, 305.0, 301.0)],
             totals_then: Vec::new(),
             totals_now: Vec::new(),
+            stars: Default::default(),
             formulas: vec![3_000.0, 4_000.0],
             fair: None,
         }
