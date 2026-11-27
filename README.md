@@ -68,11 +68,12 @@ On Linux the launcher entry and the icons come from `install.sh`. It copies `kz.
 
 ## Share images
 
-After every scan the window saves three pictures into the scan's folder:
+After every scan the window saves these pictures into the scan's folder:
 
 - `summary_badge.png`: a small card with the main numbers;
 - `lost_scores.png`: your lost plays on ranked maps, or on all maps when the scan included unranked and loved ones;
-- `potential_top.png`: your top 200 as it would be with the lost plays kept, with the pp and accuracy it would give.
+- `potential_top.png`: your top 200 as it would be with the lost plays kept, with the pp and accuracy it would give;
+- `milestones.png`, when the scan has a pp history: your pp over time, your first 100, 200… pp plays and what the reworks did, in short.
 
 <p align="center">
   <img src="docs/images/summary-badge.webp" width="520" alt="The summary badge: the pp and accuracy now and with the lost plays kept"><br>
@@ -81,9 +82,9 @@ After every scan the window saves three pictures into the scan's folder:
 
 "Scores to show" sets how many plays the two big pictures list, up to 250. "Ensure at least one lost score is visible" extends the Potential Top down to its first lost play. The pictures are drawn at twice their size from images prepared at exactly that size, so they stay sharp when a chat shows them in full.
 
-The Images mode shows the three pictures of the shown scan one under the other, in that order. A click on a picture opens it in your image viewer, and a right click offers Copy image and Open. The arrows in the corner jump to the previous or the next picture.
+The Images mode shows the pictures of the shown scan one under the other, in that order. A click on a picture opens it in your image viewer, and a right click offers Copy image and Open. The arrows in the corner jump to the previous or the next picture.
 
-The Copy link button next to the switch puts all three pictures on the Lost Scores site and copies the link to their page, where each one can be opened, downloaded or linked on its own. It needs the osu! login. While it uploads, the button counts the pictures. Then it says whether the link was copied, and after a failure its tooltip shows why. A scan made before the images existed has none, and the view says so.
+The Copy link button next to the switch puts the pictures on the Lost Scores site and copies the link to their page, where each one can be opened, downloaded or linked on its own. It needs the osu! login. While it uploads, the button counts the pictures. Then it says whether the link was copied, and after a failure its tooltip shows why. A scan made before the images existed has none, and the view says so.
 
 Shared pictures are public: anyone with the link can see them. The window sends them as lossless WebP, the site keeps only your newest picture of each kind, and Remove my pictures on their page deletes them. The window asks before the first upload, and nothing is uploaded without a click.
 
@@ -91,7 +92,7 @@ Covers come from assets.ppy.sh and are cached; Clear cache removes them.
 
 ## Milestones
 
-After a scan the window rates every play you have a replay of, and the plays of your online top 200 whose replays are gone (deleted, set on another computer or in lazer), with every pp system since 2014. The chart shows your pp over time: what osu! kept and what you would have without deletions, with the reworks marked. When you got it lists your first 100, 200, 300… pp plays as osu! rated them then, and Today's formula as they are worth now; below come the total pp milestones and what each rework did to your pp. A play known only from the online top says from your osu! profile, a first that osu! deleted later says deleted by osu!, and a play on a map that broke a pp system for a while says overweighted map. Plays set before their map was ranked never counted and are left out; the next first names the earlier one. The history is saved with the scan, so an earlier scan opens without counting again.
+After a scan the window rates every play you have a replay of, and the plays of your online top 200 whose replays are gone (deleted, set on another computer or in lazer), with every pp system since 2014. The chart shows your pp over time: what osu! kept and what you would have without deletions, with the reworks marked. When you got it lists your first 100, 200, 300… pp plays as osu! rated them then, and Today's formula as they are worth now; below come the total pp milestones and what each rework did to your pp. A play known only from the online top says from your osu! profile, a first that osu! deleted later says deleted by osu!, and a play on a map that broke a pp system for a while says overweighted map. Plays set before their map was ranked never counted and are left out; the next first names the earlier one. Hover a rework to see the three plays it moved most. The switch leave out overweighted maps draws the history again without the plays on those maps under the pp systems that overrated them. The history is saved with the scan, so an earlier scan opens without counting again.
 
 ## Scan history
 
