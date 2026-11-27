@@ -51,7 +51,9 @@ fn year_of(unix: i64) -> i16 {
 }
 
 fn signed(value: f64) -> String {
-    if value < 0.0 {
+    if value.abs() < 0.5 {
+        "0".to_owned()
+    } else if value < 0.0 {
         format!("\u{2212}{}", thousands(-value))
     } else {
         format!("+{}", thousands(value))
@@ -147,13 +149,17 @@ pub fn milestones_card(timeline: &SavedTimeline, zone: &TimeZone) -> Option<Mile
     let since = year_of(timeline.first_play.unwrap_or(start));
     let peak = points.iter().map(|point| point.kept).fold(0.0, f64::max);
     let mut summary = format!("Playing since {since}  \u{b7}  peak {} pp", thousands(peak));
-    if !timeline.reworks.is_empty() {
+    let mut biggest: Vec<_> = timeline
+        .reworks
+        .iter()
+        .filter(|rework| (rework.after - rework.before).abs() >= 0.5)
+        .collect();
+    if !biggest.is_empty() {
         let net: f64 = timeline
             .reworks
             .iter()
             .map(|rework| rework.after - rework.before)
             .sum();
-        let mut biggest: Vec<_> = timeline.reworks.iter().collect();
         biggest.sort_by(|a, b| {
             (b.after - b.before)
                 .abs()
@@ -313,6 +319,24 @@ mod tests {
         assert_eq!(
             card.summary,
             "Playing since 2016  \u{b7}  peak 4,000 pp  \u{b7}  reworks \u{2212}200 pp: New \u{2212}200"
+        );
+    }
+
+    #[test]
+    fn reworks_that_moved_less_than_half_a_pp_stay_out_of_the_summary() {
+        let mut history = timeline();
+        history.reworks[0].after = history.reworks[0].before - 0.3;
+        let card = milestones_card(&history, &TimeZone::UTC).unwrap();
+        assert_eq!(card.summary, "Playing since 2016  \u{b7}  peak 4,000 pp");
+        let mut even = timeline();
+        let mut gain = even.reworks[0].clone();
+        gain.after = gain.before + 99.9;
+        even.reworks[0].after = even.reworks[0].before - 100.2;
+        even.reworks.push(gain);
+        let card = milestones_card(&even, &TimeZone::UTC).unwrap();
+        assert_eq!(
+            card.summary,
+            "Playing since 2016  \u{b7}  peak 4,000 pp  \u{b7}  reworks 0 pp: New \u{2212}100, New +100"
         );
     }
 
