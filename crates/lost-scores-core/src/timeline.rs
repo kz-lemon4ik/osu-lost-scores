@@ -302,6 +302,11 @@ pub fn build(plays: &[TimelinePlay], eras: &Eras, total: Total) -> Timeline {
     let (Some(first), Some(live)) = (sorted.first(), eras.starts.len().checked_sub(1)) else {
         return Timeline::default();
     };
+    let latest = sorted.last().map_or(eras.now, |play| play.time);
+    let eras = &Eras {
+        now: eras.now.max(latest),
+        ..*eras
+    };
     let first = first.time;
     let mut times: BTreeSet<i64> = BTreeSet::new();
     let mut at = first;
@@ -834,6 +839,23 @@ mod tests {
         let late_only = build(&plays[1..], &ONE, &sum);
         assert_eq!(late_only.firsts_now[0].earlier, None);
         assert!(build(&plays[2..], &ONE, &sum).points.is_empty());
+    }
+
+    #[test]
+    fn a_play_dated_after_now_is_counted_and_not_called_deleted() {
+        let plays = [
+            play(0, "m", 0, 100, 100, &[150.0]),
+            play(1, "n", 0, 100, ONE.now + 500, &[250.0]),
+        ];
+        let timeline = build(&plays, &ONE, &sum);
+        let marks: Vec<(u32, bool)> = timeline
+            .firsts_now
+            .iter()
+            .map(|first| (first.milestone, first.deleted))
+            .collect();
+        assert_eq!(marks, [(100, false), (200, false)]);
+        let last = timeline.points.last().unwrap();
+        assert_eq!((last.time, last.kept), (ONE.now + 500, 400.0));
     }
 
     #[test]
