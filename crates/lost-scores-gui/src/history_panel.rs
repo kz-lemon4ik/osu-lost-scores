@@ -9,10 +9,15 @@ use crate::timeline_view::{Bar, FirstRow, Medal, Tick, TimelineView};
 use crate::{BarItem, ChartMark, ChartMedal, ChartTick, FirstItem, KpiItem, State, TotalItem};
 
 pub fn cover_keys(timeline: &SavedTimeline) -> Vec<CoverKey> {
+    let fair = timeline
+        .fair
+        .iter()
+        .flat_map(|fair| fair.firsts_then.iter().chain(&fair.firsts_now));
     let mut keys: Vec<CoverKey> = timeline
         .firsts_then
         .iter()
         .chain(&timeline.firsts_now)
+        .chain(fair)
         .filter(|first| first.beatmapset_id > 0)
         .map(|first| CoverKey::Set(first.beatmapset_id))
         .collect();
@@ -199,4 +204,58 @@ pub fn hover(state: &State, view: &TimelineView, x: f32) {
     state.set_history_hover_pp(point.head.as_str().into());
     state.set_history_hover_lost(point.lost.as_str().into());
     state.set_history_hover_all(point.all.as_str().into());
+}
+
+#[cfg(test)]
+mod tests {
+    use lost_scores_app::timeline::{FairHistory, SavedFirst, SavedTimeline};
+
+    use super::cover_keys;
+    use crate::share::rasters::CoverKey;
+
+    fn first(beatmapset_id: u32) -> SavedFirst {
+        SavedFirst {
+            milestone: 100,
+            time: 1_500_000_000,
+            then: 110.0,
+            now: 90.0,
+            deleted: false,
+            overweighted: false,
+            title: "Song".to_owned(),
+            version: "Insane".to_owned(),
+            beatmap_id: beatmapset_id * 10,
+            beatmapset_id,
+            earlier: None,
+            from_profile: false,
+        }
+    }
+
+    #[test]
+    fn covers_are_fetched_for_the_firsts_of_the_history_without_overweighted_maps_too() {
+        let timeline = SavedTimeline {
+            made_at: 1_600_000_000,
+            first_play: Some(1_500_000_000),
+            systems: Vec::new(),
+            points: Vec::new(),
+            reworks: Vec::new(),
+            firsts_then: vec![first(1)],
+            firsts_now: vec![first(2)],
+            totals_then: Vec::new(),
+            totals_now: Vec::new(),
+            formulas: Vec::new(),
+            fair: Some(FairHistory {
+                points: Vec::new(),
+                firsts_then: vec![first(3)],
+                firsts_now: vec![first(4), first(1)],
+                totals_then: Vec::new(),
+                totals_now: Vec::new(),
+                reworks: Vec::new(),
+                formulas: Vec::new(),
+            }),
+        };
+        assert_eq!(
+            cover_keys(&timeline),
+            [1, 2, 3, 4].map(CoverKey::Set).to_vec()
+        );
+    }
 }
