@@ -81,13 +81,19 @@ pub struct SavedStars {
 pub struct StarMilestones {
     pub then: SavedStars,
     pub now: SavedStars,
+    #[serde(default)]
+    pub then_strict: SavedStars,
+    #[serde(default)]
+    pub now_strict: SavedStars,
 }
 
 impl StarMilestones {
     pub fn is_empty(&self) -> bool {
-        [&self.then, &self.now].iter().all(|stars| {
-            stars.pass.is_empty() && stars.full_combo.is_empty() && stars.perfect.is_empty()
-        })
+        [&self.then, &self.now, &self.then_strict, &self.now_strict]
+            .iter()
+            .all(|stars| {
+                stars.pass.is_empty() && stars.full_combo.is_empty() && stars.perfect.is_empty()
+            })
     }
 }
 
@@ -424,6 +430,8 @@ pub fn history<F: Formulas>(
         stars: StarMilestones {
             then: saved_stars(&built.stars_then, &|first| named(first, first.time)),
             now: saved_stars(&built.stars_now, &|first| named(first, now)),
+            then_strict: saved_stars(&built.stars_then_strict, &|first| named(first, first.time)),
+            now_strict: saved_stars(&built.stars_now_strict, &|first| named(first, now)),
         },
         formulas: built.formulas,
         fair,
@@ -712,6 +720,52 @@ mod tests {
         assert_eq!(named(&saved.stars.now.pass).len(), 6);
         assert!(saved.stars.then.full_combo.is_empty());
         assert_eq!(saved.stars.now.pass[0].beatmapset_id, 21);
+    }
+
+    #[test]
+    fn a_no_fail_play_is_no_pass_and_easier_mods_stay_out_of_the_strict_milestones() {
+        let mut easy = played("a", 150_000, 5_000, "Hidamari no Uta");
+        easy.header.mods = osu_formats::Mods::from_bits(2);
+        let mut no_fail = played("b", 300_000, 15_000, "Remote Control");
+        no_fail.header.mods = osu_formats::Mods::from_bits(1);
+        let mut catalog = ranked("a", 11, 21);
+        catalog.insert(
+            "b".to_owned(),
+            MapInfo {
+                beatmap_id: Some(12),
+                beatmapset_id: Some(22),
+                status: MapStatus::Ranked,
+                ranked_at: Some(0),
+                outdated: false,
+                checked_at: None,
+            },
+        );
+        let saved = history(
+            Path::new("/osu"),
+            &[easy, no_fail],
+            Profile::default(),
+            &catalog,
+            &TwoEras,
+            20_000,
+            &mut RatedPlays::default(),
+        )
+        .unwrap();
+        let titles = |firsts: &[SavedFirst]| -> Vec<(u32, String)> {
+            firsts
+                .iter()
+                .map(|first| (first.milestone, first.title.clone()))
+                .collect()
+        };
+        assert_eq!(
+            titles(&saved.stars.then.pass),
+            [
+                (1, "Hidamari no Uta".to_owned()),
+                (2, "Hidamari no Uta".to_owned()),
+                (3, "Hidamari no Uta".to_owned()),
+            ]
+        );
+        assert!(saved.stars.then_strict.pass.is_empty());
+        assert!(saved.stars.now_strict.pass.is_empty());
     }
 
     #[test]

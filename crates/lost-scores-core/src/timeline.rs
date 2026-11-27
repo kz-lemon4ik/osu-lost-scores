@@ -22,6 +22,8 @@ pub struct TimelinePlay {
     pub stars: Vec<Option<f64>>,
     pub full_combo: bool,
     pub perfect: bool,
+    pub no_fail: bool,
+    pub easier: bool,
     pub early: bool,
     pub online: bool,
 }
@@ -47,6 +49,10 @@ pub struct Timeline {
     pub stars_then: StarFirsts,
     #[serde(default)]
     pub stars_now: StarFirsts,
+    #[serde(default)]
+    pub stars_then_strict: StarFirsts,
+    #[serde(default)]
+    pub stars_now_strict: StarFirsts,
     pub formulas: Vec<f64>,
 }
 
@@ -196,6 +202,9 @@ pub fn full_combo(header: &ReplayHeader, max_combo: u32) -> bool {
             && max_combo.saturating_sub(u32::from(header.max_combo)) <= dropped)
 }
 
+const NO_FAIL: u32 = 1;
+const EASIER: u32 = 2 | 256 | 4_096;
+
 fn finite(values: Vec<Option<f64>>) -> Vec<Option<f64>> {
     values
         .into_iter()
@@ -276,6 +285,8 @@ pub fn plays<R: Rater>(
                 time,
                 full_combo: full_combo(header, rating.max_combo),
                 perfect: header.perfect,
+                no_fail: header.mods.bits() & NO_FAIL != 0,
+                easier: header.mods.bits() & EASIER != 0,
                 pp: rating.pp,
                 stars: rating.stars,
                 early: catalog
@@ -620,19 +631,35 @@ pub fn build(plays: &[TimelinePlay], eras: &Eras, total: Total) -> Timeline {
     }
     let star_firsts =
         |keep: fn(&TimelinePlay) -> bool| star_firsts(&sorted, &events, eras, live, keep, &deleted);
-    let (pass_then, pass_now) = star_firsts(|_| true);
-    let (full_combo_then, full_combo_now) = star_firsts(|play| play.full_combo);
-    let (perfect_then, perfect_now) = star_firsts(|play| play.perfect);
-    let stars_then = StarFirsts {
-        pass: pass_then,
-        full_combo: full_combo_then,
-        perfect: perfect_then,
+    let kinds = |pass: fn(&TimelinePlay) -> bool,
+                 full_combo: fn(&TimelinePlay) -> bool,
+                 perfect: fn(&TimelinePlay) -> bool| {
+        let (pass_then, pass_now) = star_firsts(pass);
+        let (full_combo_then, full_combo_now) = star_firsts(full_combo);
+        let (perfect_then, perfect_now) = star_firsts(perfect);
+        (
+            StarFirsts {
+                pass: pass_then,
+                full_combo: full_combo_then,
+                perfect: perfect_then,
+            },
+            StarFirsts {
+                pass: pass_now,
+                full_combo: full_combo_now,
+                perfect: perfect_now,
+            },
+        )
     };
-    let stars_now = StarFirsts {
-        pass: pass_now,
-        full_combo: full_combo_now,
-        perfect: perfect_now,
-    };
+    let (stars_then, stars_now) = kinds(
+        |play| !play.no_fail,
+        |play| play.full_combo,
+        |play| play.perfect,
+    );
+    let (stars_then_strict, stars_now_strict) = kinds(
+        |play| !play.no_fail && !play.easier,
+        |play| play.full_combo && !play.no_fail && !play.easier,
+        |play| play.perfect && !play.no_fail && !play.easier,
+    );
     let play_times: Vec<i64> = sorted
         .iter()
         .map(|play| play.time)
@@ -664,6 +691,8 @@ pub fn build(plays: &[TimelinePlay], eras: &Eras, total: Total) -> Timeline {
         totals_now,
         stars_then,
         stars_now,
+        stars_then_strict,
+        stars_now_strict,
         formulas,
     }
 }
@@ -887,13 +916,13 @@ mod tests {
         let catalog = catalog(&[("ranked", MapStatus::Ranked, 0)]);
         let mut perfect = replay("ranked", 0, 300_000, Some(1.0), 2_000);
         perfect.header.perfect = true;
-        let mut broken = replay("ranked", 0, 200_000, Some(1.0), 3_000);
+        let mut broken = replay("ranked", 1, 200_000, Some(1.0), 3_000);
         broken.header.max_combo = 40;
         broken.header.count_100 = 2;
         let replays = [
             perfect,
             broken,
-            replay("ranked", 0, 100_000, Some(1.0), 4_000),
+            replay("ranked", 256, 100_000, Some(1.0), 4_000),
         ];
         let rated = plays(
             Path::new("/osu"),
@@ -906,14 +935,22 @@ mod tests {
         );
         let found: Vec<_> = rated
             .iter()
-            .map(|play| (play.stars.clone(), play.full_combo, play.perfect))
+            .map(|play| {
+                (
+                    play.stars.clone(),
+                    play.full_combo,
+                    play.perfect,
+                    play.no_fail,
+                    play.easier,
+                )
+            })
             .collect();
         assert_eq!(
             found,
             [
-                (vec![Some(3.0)], true, true),
-                (vec![Some(2.0)], false, false),
-                (vec![Some(1.0)], true, false),
+                (vec![Some(3.0)], true, true, false, false),
+                (vec![Some(2.0)], false, false, true, false),
+                (vec![Some(1.0)], true, false, false, true),
             ]
         );
     }
@@ -1008,6 +1045,8 @@ mod tests {
             stars: Vec::new(),
             full_combo: false,
             perfect: false,
+            no_fail: false,
+            easier: false,
             early: false,
             online: false,
         }
@@ -1253,6 +1292,74 @@ mod tests {
         );
         let first = &timeline.stars_then.pass[2];
         assert_eq!((first.then, first.now), (3.2, 2.9));
+    }
+
+    fn with_mods(play: TimelinePlay, no_fail: bool, easier: bool) -> TimelinePlay {
+        TimelinePlay {
+            no_fail,
+            easier,
+            ..play
+        }
+    }
+
+    #[test]
+    fn a_play_finished_with_no_fail_is_no_pass_but_its_full_combo_still_counts() {
+        let plays = [
+            with_mods(
+                starred(play(0, "a", 0, 100, 100, &[100.0]), &[8.06], false, false),
+                true,
+                false,
+            ),
+            with_mods(
+                starred(play(1, "b", 0, 100, 200, &[100.0]), &[4.2], true, false),
+                true,
+                false,
+            ),
+            starred(play(2, "c", 0, 100, 300, &[100.0]), &[5.5], false, false),
+        ];
+        let timeline = build(&plays, &ONE, &sum);
+        assert_eq!(
+            reached(&timeline.stars_then.pass),
+            [
+                (1, 2, 300),
+                (2, 2, 300),
+                (3, 2, 300),
+                (4, 2, 300),
+                (5, 2, 300)
+            ]
+        );
+        assert_eq!(
+            reached(&timeline.stars_then.full_combo),
+            [(1, 1, 200), (2, 1, 200), (3, 1, 200), (4, 1, 200)]
+        );
+    }
+
+    #[test]
+    fn the_strict_milestones_leave_out_plays_with_easier_mods_or_no_fail() {
+        let plays = [
+            with_mods(
+                starred(play(0, "a", 0, 100, 100, &[100.0]), &[3.4], true, true),
+                false,
+                true,
+            ),
+            with_mods(
+                starred(play(1, "b", 0, 100, 200, &[100.0]), &[2.3], true, false),
+                true,
+                false,
+            ),
+            starred(play(2, "c", 0, 100, 300, &[100.0]), &[1.2], true, true),
+        ];
+        let timeline = build(&plays, &ONE, &sum);
+        assert_eq!(
+            reached(&timeline.stars_then.perfect),
+            [(1, 0, 100), (2, 0, 100), (3, 0, 100)]
+        );
+        assert_eq!(reached(&timeline.stars_then_strict.perfect), [(1, 2, 300)]);
+        assert_eq!(
+            reached(&timeline.stars_then_strict.full_combo),
+            [(1, 2, 300)]
+        );
+        assert_eq!(reached(&timeline.stars_now_strict.pass), [(1, 2, 300)]);
     }
 
     #[test]
