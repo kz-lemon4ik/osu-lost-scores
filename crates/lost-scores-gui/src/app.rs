@@ -450,10 +450,13 @@ impl Session {
 
     fn commit_scores(&self, text: &str) {
         if let Some(count) = setup::scores_to_show_typed(text) {
-            self.window
-                .global::<State>()
-                .set_scores_to_show(i32::from(count));
+            let state = self.window.global::<State>();
+            let changed = self.settings.borrow().scores_to_show != count;
+            state.set_scores_to_show(i32::from(count));
             self.change_settings(|settings| settings.scores_to_show = count);
+            if changed && state.get_images_shown() && state.get_has_images() {
+                self.draw_images();
+            }
         }
     }
 
@@ -3276,8 +3279,8 @@ mod tests {
         let state = window.global::<State>();
         state.set_scores_pending("999".into());
         session.commit_pending_scores();
-        assert_eq!(state.get_scores_to_show(), 250);
-        assert_eq!(session.settings.borrow().scores_to_show, 250);
+        assert_eq!(state.get_scores_to_show(), 100);
+        assert_eq!(session.settings.borrow().scores_to_show, 100);
     }
 
     #[test]
@@ -3627,6 +3630,52 @@ mod tests {
             last.text.to_string(),
             format!("Could not create the images: {}", crate::worker::MOVED)
         );
+    }
+
+    fn pictures_shown_with_a_missing_renderer(
+        images_shown: bool,
+    ) -> (MainWindow, std::rc::Rc<Session>, Fixture, tempfile::TempDir) {
+        let (window, session, fixture) = session(1100.0);
+        let root = tempfile::tempdir().unwrap();
+        let folder = history::save(root.path(), &saved_scan()).unwrap();
+        open_scan(&session, &folder);
+        *session.renderer.borrow_mut() = Some(root.path().join("moved-away"));
+        let state = window.global::<State>();
+        state.set_has_images(true);
+        state.set_images_shown(images_shown);
+        (window, session, fixture, root)
+    }
+
+    #[test]
+    fn new_plays_in_the_pictures_view_draw_the_pictures_again() {
+        let (window, session, _fixture, _root) = pictures_shown_with_a_missing_renderer(true);
+        window.global::<State>().set_scores_pending("20".into());
+        session.commit_pending_scores();
+        let last = session.log.row_data(session.log.row_count() - 1).unwrap();
+        assert_eq!(
+            last.text.to_string(),
+            format!("Could not create the images: {}", crate::worker::MOVED)
+        );
+        assert_eq!(session.settings.borrow().scores_to_show, 20);
+    }
+
+    fn commit_draws_nothing(images_shown: bool, typed: &str) {
+        let (window, session, _fixture, _root) =
+            pictures_shown_with_a_missing_renderer(images_shown);
+        let before = session.log.row_count();
+        window.global::<State>().set_scores_pending(typed.into());
+        session.commit_pending_scores();
+        assert_eq!(session.log.row_count(), before);
+    }
+
+    #[test]
+    fn the_same_plays_in_the_pictures_view_draw_nothing() {
+        commit_draws_nothing(true, "10");
+    }
+
+    #[test]
+    fn new_plays_in_the_table_view_draw_nothing() {
+        commit_draws_nothing(false, "20");
     }
 
     fn saved_scan() -> lost_scores_app::history::SavedScan {

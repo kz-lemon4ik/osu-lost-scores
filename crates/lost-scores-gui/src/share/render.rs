@@ -636,8 +636,8 @@ mod tests {
         assert!(parse(&[]).is_err());
         assert!(parse(&["--cached"]).is_err());
         assert!(parse(&["--count", "0", "/scans/x"]).is_err());
-        assert!(parse(&["--count", "251", "/scans/x"]).is_err());
-        assert!(parse(&["--count", "250", "/scans/x"]).is_ok());
+        assert!(parse(&["--count", "101", "/scans/x"]).is_err());
+        assert!(parse(&["--count", "100", "/scans/x"]).is_ok());
         assert!(parse(&["--count", "/scans/x"]).is_err());
         assert!(parse(&["--show-lost-in-top", "/scans/x"]).is_err());
         assert!(parse(&["--unknown", "/scans/x"]).is_err());

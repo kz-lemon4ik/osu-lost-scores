@@ -299,20 +299,23 @@ mod tests {
     }
 
     #[test]
-    fn start_scan_sees_the_text_still_being_typed_in_scores_to_show() {
+    fn start_scan_sees_the_text_still_being_typed_in_the_plays_box() {
         i_slint_backend_testing::init_no_event_loop();
         let window = MainWindow::new().unwrap();
         window.show().unwrap();
-        window.window().set_size(LogicalSize::new(650.0, 800.0));
+        window.window().set_size(LogicalSize::new(1400.0, 800.0));
         let seen = Rc::new(std::cell::RefCell::new(String::from("unset")));
         let record = seen.clone();
         let weak = window.as_weak();
         let state = window.global::<State>();
         state.set_connected(true);
+        state.set_has_results(true);
+        state.set_images_shown(true);
         state.on_start_scan(move || {
             let window = weak.upgrade().unwrap();
             *record.borrow_mut() = window.global::<State>().get_scores_pending().to_string();
         });
+        settle();
 
         ElementHandle::find_by_element_type_name(&window, "ScoresBox")
             .next()
@@ -982,6 +985,9 @@ mod tests {
         state.set_connected(true);
         state.set_search_text("camellia".into());
         state.set_scores_to_show(10);
+        state.set_has_results(true);
+        state.set_show_results(true);
+        state.set_images_shown(true);
         settle();
         let boxed = || {
             ElementHandle::find_by_element_type_name(&window, "ScoresBox")

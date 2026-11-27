@@ -1,7 +1,7 @@
 import { ListView, ScrollView } from "std-widgets.slint";
 import { T } from "theme.slint";
 import { State, ScoreRow, FootItem, Preview } from "state.slint";
-import { IconButton, PrimaryButton, SecondaryButton, TipArea, HintArea } from "widgets.slint";
+import { IconButton, PrimaryButton, SecondaryButton, TipArea, HintArea, ScoresBox } from "widgets.slint";
 
 component Hit inherits HorizontalLayout {
     in property <string> label;
@@ -468,6 +468,26 @@ component Choice inherits Rectangle {
         mouse-cursor: pointer;
         clicked => {
             root.picked();
+        }
+    }
+}
+
+component PlaysPicker inherits HorizontalLayout {
+    spacing: 6px;
+    Text {
+        text: "Plays";
+        color: T.k2;
+        font-size: 13px;
+        font-weight: 500;
+        vertical-alignment: center;
+    }
+    ScoresBox {
+        value: State.scores-to-show;
+        outside: State.outside-clicks;
+        pending <=> State.scores-pending;
+        enabled: !State.busy && !State.drawing-images;
+        commit(text) => {
+            State.commit-scores(text);
         }
     }
 }
@@ -1531,12 +1551,21 @@ export component ResultsPanel inherits Rectangle {
                 if State.has-results && !root.view-images: SearchToggle {
                     opacity: root.body-fade;
                 }
+                if State.has-results && root.view-images && !root.narrow: PlaysPicker {
+                    opacity: root.body-fade;
+                }
                 if State.has-results && root.view-images && State.has-images: PicturesButton {
                     opacity: root.body-fade;
                 }
                 if State.has-results: ModeSwitch {
                     compact: root.narrow && State.pictures-label != "";
                 }
+            }
+            if State.has-results && root.view-images && root.narrow: HorizontalLayout {
+                padding-top: 10px;
+                alignment: start;
+                opacity: root.body-fade;
+                PlaysPicker { }
             }
             offer-slot := Rectangle {
                 visible: root.offer-t > 0;

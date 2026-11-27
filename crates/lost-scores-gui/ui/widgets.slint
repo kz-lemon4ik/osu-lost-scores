@@ -290,8 +290,8 @@ export component ScoresBox inherits Rectangle {
     animate border-color { duration: 150ms; }
     box := TipArea {
         accessible-role: button;
-        accessible-label: "Scores to show: " + root.value;
-        tip: "Edit number of scores to display";
+        accessible-label: "Plays in the pictures: " + root.value;
+        tip: "How many plays the Lost Scores and Potential Top pictures list";
         anchor: root.absolute-position;
         anchor-height: root.height;
         mouse-cursor: !root.enabled ? MouseCursor.default : (root.editing ? MouseCursor.text : MouseCursor.pointer);

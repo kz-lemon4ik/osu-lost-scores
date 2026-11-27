@@ -1,6 +1,6 @@
 import { T } from "theme.slint";
 import { State } from "state.slint";
-import { HoverBox, IconButton, Link, PrimaryButton, SecondaryButton, Stat, Toggle, ScoresBox, HintArea } from "widgets.slint";
+import { HoverBox, IconButton, Link, PrimaryButton, SecondaryButton, Stat, Toggle, HintArea } from "widgets.slint";
 
 component StatValue inherits HorizontalLayout {
     in property <string> now;
@@ -247,22 +247,6 @@ component Profile inherits HorizontalLayout {
         }
         HorizontalLayout {
             spacing: 8px;
-            Text {
-                text: "Scores to show:";
-                color: T.k2;
-                font-size: 13px;
-                font-weight: 500;
-                vertical-alignment: center;
-            }
-            ScoresBox {
-                value: State.scores-to-show;
-                outside: State.outside-clicks;
-                pending <=> State.scores-pending;
-                enabled: !State.busy;
-                commit(text) => {
-                    State.commit-scores(text);
-                }
-            }
             Rectangle { horizontal-stretch: 1; }
             IconButton {
                 icon: @image-url("../assets/i-trash.svg");

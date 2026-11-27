@@ -118,7 +118,7 @@ pub enum ApiError {
     #[error("the Lost Scores server takes no pictures from your account")]
     PicturesBlocked,
     #[error(
-        "this picture is too big to share ({:.1} MB; the server takes 4 MB): show fewer plays in Scores to show",
+        "this picture is too big to share ({:.1} MB; the server takes 4 MB): set fewer Plays next to the pictures",
         megabytes(.bytes)
     )]
     PictureTooBig { bytes: usize },
@@ -1354,7 +1354,7 @@ mod tests {
         assert!(
             too_big
                 .to_string()
-                .ends_with("show fewer plays in Scores to show"),
+                .ends_with("set fewer Plays next to the pictures"),
             "{too_big}"
         );
     }
