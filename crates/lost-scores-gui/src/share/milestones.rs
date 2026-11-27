@@ -5,6 +5,7 @@ use lost_scores_app::rows::thousands;
 use lost_scores_app::timeline::{SavedFirst, SavedTimeline};
 
 use crate::table::when_short;
+use crate::timeline_view::medals;
 
 pub const CHART_WIDTH: f32 = 924.0;
 pub const CHART_HEIGHT: f32 = 190.0;
@@ -13,6 +14,7 @@ const RIGHT: f64 = 20.0;
 const TOP: f64 = 34.0;
 const BOTTOM: f64 = 8.0;
 const SHOWN_REWORKS: usize = 2;
+const LABEL_GAP: f32 = 44.0;
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct Mark {
@@ -93,21 +95,33 @@ pub fn milestones_card(timeline: &SavedTimeline, zone: &TimeZone) -> Option<Mile
             .collect::<Vec<_>>()
             .join(" ")
     };
-    let dots = timeline
-        .firsts_then
-        .iter()
-        .map(|milestone| {
-            let near = points
-                .iter()
-                .min_by_key(|point| (point.time - milestone.time).abs())
-                .unwrap_or(first);
-            Mark {
-                x: vx(milestone.time) as f32,
-                y: vy(near.kept) as f32,
-                label: milestone.milestone.to_string(),
+    let kept_at = |time: i64| {
+        let after = points.partition_point(|point| point.time <= time);
+        match (
+            after.checked_sub(1).map(|index| &points[index]),
+            points.get(after),
+        ) {
+            (Some(before), Some(next)) => {
+                let share = (time - before.time) as f64 / (next.time - before.time) as f64;
+                before.kept + (next.kept - before.kept) * share
             }
-        })
-        .collect();
+            (Some(before), None) => before.kept,
+            (None, _) => first.kept,
+        }
+    };
+    let place = |time: i64| (vx(time) as f32, vy(kept_at(time)) as f32);
+    let mut dots: Vec<Mark> = Vec::new();
+    for medal in medals(&timeline.firsts_then, &place).0 {
+        let mark = Mark {
+            x: medal.x,
+            y: medal.y,
+            label: medal.text,
+        };
+        match dots.last_mut() {
+            Some(last) if mark.x - last.x < LABEL_GAP => *last = mark,
+            _ => dots.push(mark),
+        }
+    }
     let years = (year_of(start) + 1..=year_of(end))
         .filter_map(|year| {
             let at = date(year, 1, 1).to_zoned(TimeZone::UTC).ok()?.timestamp();
@@ -307,5 +321,50 @@ mod tests {
         let mut short = timeline();
         short.points.truncate(1);
         assert_eq!(milestones_card(&short, &TimeZone::UTC), None);
+    }
+
+    fn labels(card: &super::MilestonesCard) -> Vec<&str> {
+        card.dots.iter().map(|dot| dot.label.as_str()).collect()
+    }
+
+    #[test]
+    fn firsts_reached_on_one_day_share_one_dot_with_the_highest_milestone() {
+        let mut history = timeline();
+        history.firsts_then = vec![
+            first(100, JAN_2017 + 1_000, false, false),
+            first(200, JAN_2017 + 1_000, false, false),
+            first(300, JAN_2017 + 1_000, false, false),
+        ];
+        let card = milestones_card(&history, &TimeZone::UTC).unwrap();
+        assert_eq!(labels(&card), ["300"]);
+        assert_eq!(card.rows.len(), 3);
+    }
+
+    #[test]
+    fn dots_too_close_to_read_keep_the_later_milestone() {
+        let mut history = timeline();
+        history.firsts_then = vec![
+            first(100, JAN_2017, false, false),
+            first(200, JAN_2017 + 3 * 86_400, false, false),
+            first(300, JAN_2019, false, false),
+        ];
+        let card = milestones_card(&history, &TimeZone::UTC).unwrap();
+        assert_eq!(labels(&card), ["200", "300"]);
+    }
+
+    #[test]
+    fn a_dot_between_two_points_sits_on_the_segment_joining_them() {
+        let mut history = timeline();
+        history.firsts_then = vec![first(100, (JAN_2017 + JAN_2019) / 2, false, false)];
+        let card = milestones_card(&history, &TimeZone::UTC).unwrap();
+        let high = 4_100.0 * 1.08;
+        let middle = super::TOP
+            + (1.0 - 2_050.0 / high)
+                * (f64::from(super::CHART_HEIGHT) - super::TOP - super::BOTTOM);
+        assert!(
+            (f64::from(card.dots[0].y) - middle).abs() < 0.01,
+            "{} against {middle}",
+            card.dots[0].y
+        );
     }
 }
