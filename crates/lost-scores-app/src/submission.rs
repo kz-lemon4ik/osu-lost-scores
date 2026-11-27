@@ -16,6 +16,9 @@ pub fn body(scan: &SavedScan) -> Result<Vec<u8>> {
     if let Some(top) = sent.potential.as_mut() {
         top.unranked = None;
     }
+    if let Some(timeline) = sent.timeline.as_mut() {
+        timeline.fair = None;
+    }
     Ok(serde_json::to_vec(&Body {
         app: env!("CARGO_PKG_VERSION"),
         formula: FORMULA,
@@ -101,5 +104,38 @@ mod tests {
             serde_json::json!([8_000.0])
         );
         assert!(sent["scan"]["potential"].get("unranked").is_none());
+    }
+
+    #[test]
+    fn the_history_without_overweighted_maps_stays_on_the_computer() {
+        let mut kept = scan();
+        kept.timeline = Some(SavedTimeline {
+            made_at: 1_800_000_000,
+            first_play: Some(1_500_000_000),
+            systems: Vec::new(),
+            points: Vec::new(),
+            reworks: Vec::new(),
+            firsts_then: Vec::new(),
+            firsts_now: Vec::new(),
+            totals_then: Vec::new(),
+            totals_now: Vec::new(),
+            formulas: vec![8_000.0],
+            fair: Some(crate::timeline::FairHistory {
+                points: Vec::new(),
+                firsts_then: Vec::new(),
+                firsts_now: Vec::new(),
+                totals_then: Vec::new(),
+                totals_now: Vec::new(),
+                reworks: Vec::new(),
+                formulas: vec![7_900.0],
+            }),
+        });
+        let sent: serde_json::Value = serde_json::from_slice(&body(&kept).unwrap()).unwrap();
+        assert_eq!(
+            sent["scan"]["timeline"]["formulas"],
+            serde_json::json!([8_000.0])
+        );
+        assert!(sent["scan"]["timeline"].get("fair").is_none());
+        assert!(kept.timeline.unwrap().fair.is_some());
     }
 }
