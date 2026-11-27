@@ -24,6 +24,7 @@ use slint::{
 
 use crate::avatar;
 use crate::share::art::{self, Art};
+use crate::share::milestones::{Mark, milestones_card};
 use crate::share::model::{
     ShareOptions, ShareRow, badge_lost_line, badge_when_line, cover_keys, lost_empty_text,
     lost_rows, mods_width, potential_rows, stats, subtitle,
@@ -31,7 +32,10 @@ use crate::share::model::{
 use crate::share::rasters::{self, CachedCovers, CoverKey, Fetch, HttpFetch};
 use crate::table::when_day;
 use crate::view::{color, status_chip};
-use crate::{ShareArt, ShareBadge, ShareItem, ShareLost, ShareMod, SharePotential};
+use crate::{
+    ShareArt, ShareBadge, ShareItem, ShareLost, ShareMark, ShareMilestone, ShareMilestones,
+    ShareMod, SharePotential,
+};
 
 pub const FAILURE_PREFIX: &str = "cannot render the share images: ";
 pub const SCALE: f32 = 2.0;
@@ -40,11 +44,13 @@ pub const BADGE_AVATAR: (u32, f32) = (208, 44.0);
 pub const LOST_FILE: &str = "lost_scores.png";
 pub const POTENTIAL_FILE: &str = "potential_top.png";
 pub const BADGE_FILE: &str = "summary_badge.png";
+pub const MILESTONES_FILE: &str = "milestones.png";
 
-const IMAGES: [(&str, &str, &str); 3] = [
+const IMAGES: [(&str, &str, &str); 4] = [
     (BADGE_FILE, "Badge", "badge"),
     (LOST_FILE, "Lost Scores", "lost"),
     (POTENTIAL_FILE, "Potential Top", "potential"),
+    (MILESTONES_FILE, "Milestones", "milestones"),
 ];
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -323,7 +329,59 @@ pub fn render_images(
         badge.set_rank_date(badge_when_line(scan, zone).into());
         images.push(draw(&badge, 520.0, badge.get_image_height(), BADGE_FILE)?);
     }
+
+    if let Some(card) = scan
+        .timeline
+        .as_ref()
+        .and_then(|timeline| milestones_card(timeline, zone))
+    {
+        let picture = ShareMilestones::new()?;
+        picture.set_avatar(avatar(&prepared.header_avatar));
+        picture.set_art(share_art(&art));
+        picture.set_nick(SharedString::from(scan.player_name.as_str()));
+        picture.set_date(day.as_str().into());
+        picture.set_subtitle(card.subtitle.as_str().into());
+        picture.set_kept_path(card.kept_path.as_str().into());
+        picture.set_all_path(card.all_path.as_str().into());
+        picture.set_dots(share_marks(&card.dots));
+        picture.set_years(share_marks(&card.years));
+        picture.set_rows(ModelRc::new(VecModel::from(
+            card.rows
+                .iter()
+                .map(|row| ShareMilestone {
+                    pp: row.pp.as_str().into(),
+                    map: row.map.as_str().into(),
+                    date: row.date.as_str().into(),
+                    then: row.then.as_str().into(),
+                    now: row.now.as_str().into(),
+                    mark: row.mark.as_str().into(),
+                })
+                .collect::<Vec<_>>(),
+        )));
+        picture.set_summary(card.summary.as_str().into());
+        picture.set_backdrop(wide_backdrop(picture.get_image_height()));
+        picture.set_backdrop_height(backdrop_height(picture.get_image_height()));
+        images.push(draw(
+            &picture,
+            980.0,
+            picture.get_image_height(),
+            MILESTONES_FILE,
+        )?);
+    }
     Ok(images)
+}
+
+fn share_marks(marks: &[Mark]) -> ModelRc<ShareMark> {
+    ModelRc::new(VecModel::from(
+        marks
+            .iter()
+            .map(|mark| ShareMark {
+                x: mark.x,
+                y: mark.y,
+                label: mark.label.as_str().into(),
+            })
+            .collect::<Vec<_>>(),
+    ))
 }
 
 pub fn prepare(
@@ -533,8 +591,8 @@ mod tests {
     use std::path::PathBuf;
 
     use super::{
-        BADGE_FILE, Choice, LOST_FILE, POTENTIAL_FILE, Prepared, RenderArgs, Rendered, guarded,
-        images_in, png,
+        BADGE_FILE, Choice, LOST_FILE, MILESTONES_FILE, POTENTIAL_FILE, Prepared, RenderArgs,
+        Rendered, guarded, images_in, png,
     };
 
     fn parse(args: &[&str]) -> Result<RenderArgs, String> {
@@ -597,11 +655,14 @@ mod tests {
         assert_eq!(labels, ["Badge", "Lost Scores"]);
         assert_eq!(found[1].path, dir.path().join(LOST_FILE));
         std::fs::write(dir.path().join(POTENTIAL_FILE), b"x").unwrap();
-        let labels: Vec<_> = images_in(dir.path())
-            .iter()
-            .map(|image| image.label)
-            .collect();
-        assert_eq!(labels, ["Badge", "Lost Scores", "Potential Top"]);
+        std::fs::write(dir.path().join(MILESTONES_FILE), b"x").unwrap();
+        let found = images_in(dir.path());
+        let labels: Vec<_> = found.iter().map(|image| image.label).collect();
+        assert_eq!(
+            labels,
+            ["Badge", "Lost Scores", "Potential Top", "Milestones"]
+        );
+        assert_eq!(found[3].kind, "milestones");
     }
 
     #[test]

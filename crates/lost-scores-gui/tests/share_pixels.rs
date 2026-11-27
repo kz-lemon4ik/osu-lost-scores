@@ -11,8 +11,8 @@ use lost_scores_gui::share::art::backdrop_wide;
 use lost_scores_gui::share::model::{ShareOptions, ShareRow, lost_rows, potential_rows};
 use lost_scores_gui::share::rasters::{CoverKey, STRIP_HEIGHT, STRIP_WIDTH, rounded_square};
 use lost_scores_gui::share::render::{
-    BADGE_AVATAR, BADGE_FILE, HEADER_AVATAR, LOST_FILE, POTENTIAL_FILE, Prepared, Rendered,
-    render_images, use_offscreen_platform,
+    BADGE_AVATAR, BADGE_FILE, HEADER_AVATAR, LOST_FILE, MILESTONES_FILE, POTENTIAL_FILE, Prepared,
+    Rendered, render_images, use_offscreen_platform,
 };
 use slint::{Rgba8Pixel, SharedPixelBuffer};
 
@@ -202,6 +202,69 @@ fn weighted(place: usize) -> PotentialRow {
         status: MapStatus::Ranked,
         kept_pp: None,
     }
+}
+
+#[test]
+fn a_scan_with_a_history_gets_a_milestones_picture_sized_for_its_firsts() {
+    use lost_scores_app::timeline::{SavedFirst, SavedTimeline};
+    use lost_scores_core::timeline::TimelinePoint;
+
+    use_offscreen_platform().unwrap();
+    let options = ShareOptions {
+        count: 12,
+        include_all: false,
+        show_lost_in_top: true,
+    };
+    let mut scan = synthetic_scan();
+    let plain = render_images(&scan, &options, &Prepared::default(), &TimeZone::UTC).unwrap();
+    assert!(plain.iter().all(|image| image.file != MILESTONES_FILE));
+    let first = |milestone: u32, time: i64| SavedFirst {
+        milestone,
+        time,
+        then: f64::from(milestone) + 5.0,
+        now: f64::from(milestone) - 5.0,
+        deleted: false,
+        overweighted: false,
+        title: "Song".into(),
+        version: "Insane".into(),
+        beatmap_id: milestone,
+        beatmapset_id: milestone,
+        earlier: None,
+        from_profile: false,
+    };
+    scan.timeline = Some(SavedTimeline {
+        made_at: MADE_AT,
+        first_play: Some(1_500_000_000),
+        systems: Vec::new(),
+        points: vec![
+            TimelinePoint {
+                time: 1_500_000_000,
+                kept: 100.0,
+                all: 110.0,
+            },
+            TimelinePoint {
+                time: MADE_AT,
+                kept: 5_000.0,
+                all: 5_050.0,
+            },
+        ],
+        reworks: Vec::new(),
+        firsts_then: vec![
+            first(100, 1_500_000_000),
+            first(200, 1_600_000_000),
+            first(300, 1_700_000_000),
+        ],
+        firsts_now: Vec::new(),
+        totals_then: Vec::new(),
+        totals_now: Vec::new(),
+        formulas: vec![5_000.0],
+    });
+    let images = render_images(&scan, &options, &Prepared::default(), &TimeZone::UTC).unwrap();
+    let picture = images
+        .iter()
+        .find(|image| image.file == MILESTONES_FILE)
+        .expect("a milestones picture");
+    assert_eq!((picture.width, picture.height), (1960, (436 + 3 * 62) * 2));
 }
 
 fn synthetic_scan() -> SavedScan {

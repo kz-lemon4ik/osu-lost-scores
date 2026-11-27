@@ -706,3 +706,173 @@ export component ShareBadge inherits Window {
         }
     }
 }
+
+export struct ShareMark {
+    x: length,
+    y: length,
+    label: string,
+}
+
+export struct ShareMilestone {
+    pp: string,
+    map: string,
+    date: string,
+    then: string,
+    now: string,
+    mark: string,
+}
+
+export component ShareMilestones inherits Window {
+    default-font-family: "Fredoka";
+    default-font-size: 14px;
+    in property <image> backdrop;
+    in property <length> backdrop-height: 440px;
+    in property <image> avatar;
+    in property <ShareArt> art;
+    in property <string> nick;
+    in property <string> date;
+    in property <string> subtitle;
+    in property <string> kept-path;
+    in property <string> all-path;
+    in property <[ShareMark]> dots;
+    in property <[ShareMark]> years;
+    in property <[ShareMilestone]> rows;
+    in property <string> summary;
+    out property <length> image-height: 436px + root.rows.length * 62px;
+    width: 980px;
+    height: root.image-height;
+    background: transparent;
+    ShareFrame {
+        backdrop: root.backdrop;
+        backdrop-height: root.backdrop-height;
+        VerticalLayout {
+            padding: 28px;
+            spacing: 18px;
+            ShareHeader {
+                title: "Milestones";
+                subtitle: root.subtitle;
+                nick: root.nick;
+                date: root.date;
+                avatar: root.avatar;
+            }
+            Rectangle {
+                height: 220px;
+                border-radius: 14px;
+                background: T.row.with-alpha(0.92);
+                Path {
+                    x: 0;
+                    y: 0;
+                    width: parent.width;
+                    height: 190px;
+                    viewbox-width: 1000;
+                    viewbox-height: 190;
+                    commands: root.all-path;
+                    stroke: T.acc;
+                    stroke-width: 3px;
+                    fill: transparent;
+                }
+                Path {
+                    x: 0;
+                    y: 0;
+                    width: parent.width;
+                    height: 190px;
+                    viewbox-width: 1000;
+                    viewbox-height: 190;
+                    commands: root.kept-path;
+                    stroke: #ffffff;
+                    stroke-width: 3px;
+                    fill: transparent;
+                }
+                for dot in root.dots: Rectangle {
+                    x: dot.x - 7px;
+                    y: dot.y - 7px;
+                    width: 14px;
+                    height: 14px;
+                    border-radius: 7px;
+                    background: T.bg;
+                    border-width: 3px;
+                    border-color: T.acc;
+                }
+                for dot in root.dots: Text {
+                    x: dot.x - 30px;
+                    y: dot.y - 30px;
+                    width: 60px;
+                    text: dot.label;
+                    color: #ffffff;
+                    font-size: 15px;
+                    font-weight: 600;
+                    horizontal-alignment: center;
+                }
+                for year in root.years: Text {
+                    x: year.x - 24px;
+                    y: 196px;
+                    width: 48px;
+                    text: year.label;
+                    color: T.k;
+                    font-size: 12px;
+                    horizontal-alignment: center;
+                }
+            }
+            for row in root.rows: Rectangle {
+                height: 44px;
+                border-radius: 10px;
+                background: T.row.with-alpha(0.92);
+                HorizontalLayout {
+                    padding-left: 16px;
+                    padding-right: 16px;
+                    spacing: 16px;
+                    Text {
+                        width: 52px;
+                        text: row.pp;
+                        color: #ffffff;
+                        font-size: 20px;
+                        font-weight: 600;
+                        vertical-alignment: center;
+                    }
+                    VerticalLayout {
+                        alignment: center;
+                        horizontal-stretch: 1;
+                        Text {
+                            text: row.map;
+                            color: #ffffff;
+                            font-size: 15px;
+                            overflow: elide;
+                        }
+                        Text {
+                            text: row.date + (row.mark != "" ? "  \u{b7}  " + row.mark : "");
+                            color: T.k;
+                            font-size: 12px;
+                            overflow: elide;
+                        }
+                    }
+                    HorizontalLayout {
+                        alignment: end;
+                        spacing: 6px;
+                        Text {
+                            text: row.then;
+                            color: #ffffff;
+                            font-size: 16px;
+                            font-weight: 600;
+                            vertical-alignment: center;
+                        }
+                        Text {
+                            text: "then  \u{b7}  " + row.now + " now";
+                            color: T.k;
+                            font-size: 14px;
+                            vertical-alignment: center;
+                        }
+                    }
+                }
+            }
+            Text {
+                height: 24px;
+                text: root.summary;
+                color: T.k2;
+                font-size: 15px;
+                vertical-alignment: center;
+                overflow: elide;
+            }
+            ShareFooter { art: root.art; }
+        }
+    }
+}

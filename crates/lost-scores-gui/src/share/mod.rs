@@ -1,4 +1,5 @@
 pub mod art;
+pub mod milestones;
 pub mod model;
 pub mod rasters;
 pub mod render;
