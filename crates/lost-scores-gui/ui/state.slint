@@ -8,6 +8,8 @@ export struct LogEntry {
 export struct ModPill {
     text: string,
     color: color,
+    icon: image,
+    has-icon: bool,
 }
 
 export struct ScoreRow {
@@ -23,10 +25,6 @@ export struct ScoreRow {
     link: string,
     beatmap-id: int,
     mods: [ModPill],
-    c100: int,
-    c50: int,
-    miss: int,
-    score: string,
     acc: string,
     pp: string,
     sub: string,
@@ -34,9 +32,8 @@ export struct ScoreRow {
     kept-tip: string,
     lost: bool,
     fresh: bool,
-    status: string,
-    status-color: color,
-    status-text: color,
+    status-icon: int,
+    status-tip: string,
     replay: int,
 }
 

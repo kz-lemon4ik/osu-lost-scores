@@ -1,7 +1,7 @@
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 
-use lost_scores_app::rows::{thousands, weight_percent};
+use lost_scores_app::rows::weight_percent;
 use lost_scores_core::grade::Grade;
 use lost_scores_core::maps::MapStatus;
 use slint::{Color, Model, ModelNotify, ModelRc, ModelTracker, VecModel};
@@ -75,8 +75,33 @@ fn kept_tip(kept: f64, counted: f64) -> String {
     }
 }
 
-pub const MOD_PILL_WIDTH: f32 = 26.0;
-pub const MOD_PILL_GAP: f32 = 3.0;
+pub const MOD_PILL_WIDTH: f32 = 30.0;
+pub const MOD_PILL_GAP: f32 = 2.0;
+
+thread_local! {
+    static MOD_ICONS: std::collections::HashMap<&'static str, slint::Image> = crate::share::art::MODS
+        .iter()
+        .map(|(name, png)| (*name, slint::Image::from_rgba8(crate::share::art::buffer(png))))
+        .collect();
+}
+
+pub fn status_mark(status: Option<MapStatus>, lost: bool) -> (i32, &'static str) {
+    match (status, lost) {
+        (Some(MapStatus::Loved), true) => (
+            2,
+            "Lost play on a Loved map: osu! gives no pp there, so the loss counts as if it did",
+        ),
+        (_, true) => (3, "Lost play"),
+        (Some(MapStatus::Ranked), _) => (1, "Ranked"),
+        (Some(MapStatus::Approved), _) => (1, "Approved"),
+        (Some(MapStatus::Loved), _) => (2, "Loved"),
+        (Some(MapStatus::Qualified), _) => (0, "Qualified"),
+        (Some(MapStatus::Pending), _) => (0, "Pending"),
+        (Some(MapStatus::Wip), _) => (0, "Work in progress"),
+        (Some(MapStatus::Graveyard), _) => (0, "Graveyard"),
+        (Some(MapStatus::Unknown) | None, _) => (0, "Unknown status"),
+    }
+}
 
 pub fn mods_width(items: &[Item]) -> f32 {
     let longest = items
@@ -96,12 +121,16 @@ pub(crate) fn color(rgb: u32) -> Color {
 
 pub fn row(item: &Item) -> ScoreRow {
     let (rank, rank_color) = rank_style(item.grade);
-    let chip = status_chip(item.status);
     let mods: Vec<ModPill> = mod_acronyms(&item.mods)
         .into_iter()
-        .map(|acronym| ModPill {
-            text: acronym.into(),
-            color: color(mod_color(acronym)),
+        .map(|acronym| {
+            let icon = MOD_ICONS.with(|icons| icons.get(acronym).cloned());
+            ModPill {
+                text: acronym.into(),
+                color: color(mod_color(acronym)),
+                has_icon: icon.is_some(),
+                icon: icon.unwrap_or_default(),
+            }
         })
         .collect();
     let (place, sub, sub_red, kept_tip, lost) = match &item.detail {
@@ -128,6 +157,11 @@ pub fn row(item: &Item) -> ScoreRow {
             *lost,
         ),
     };
+    let shown_lost = match &item.detail {
+        Detail::Lost { .. } => item.status == Some(MapStatus::Loved),
+        Detail::Weighted { lost, .. } => *lost,
+    };
+    let mark = status_mark(item.status, shown_lost);
     ScoreRow {
         rank: rank.into(),
         rank_color: color(rank_color),
@@ -141,10 +175,6 @@ pub fn row(item: &Item) -> ScoreRow {
         link: beatmap_link(item.beatmap_id).into(),
         beatmap_id: item.beatmap_id.map_or(0, |id| id as i32),
         mods: ModelRc::new(VecModel::from(mods)),
-        c100: item.hits.n100 as i32,
-        c50: item.hits.n50 as i32,
-        miss: item.hits.misses as i32,
-        score: thousands(item.score as f64).into(),
         acc: format!("{:.2}%", item.accuracy).into(),
         pp: format!("{:.0}", item.pp).into(),
         sub: sub.into(),
@@ -153,9 +183,8 @@ pub fn row(item: &Item) -> ScoreRow {
         lost,
         fresh: item.fresh,
         replay: item.replay,
-        status: chip.as_ref().map_or("", |chip| chip.text).into(),
-        status_color: color(chip.as_ref().map_or(0, |chip| chip.background)),
-        status_text: color(chip.as_ref().map_or(0, |chip| chip.ink)),
+        status_icon: mark.0,
+        status_tip: mark.1.into(),
     }
 }
 
@@ -418,10 +447,63 @@ mod tests {
         assert_eq!(shown.title, "ようこそジャパリパークへ");
         assert_eq!(shown.sub_red, "-11.9pp");
         assert_eq!(shown.kept_tip, "Kept by the server: 100.00pp");
-        assert_eq!(shown.status, "loved");
+        assert_eq!(shown.status_icon, 2);
         assert_eq!(shown.link, "b/5");
         assert_eq!(shown.mods.row_count(), 2);
-        assert_eq!((shown.c100, shown.c50, shown.miss), (12, 3, 1));
+    }
+
+    #[test]
+    fn rows_mark_their_status_with_the_icons_of_the_site() {
+        use super::status_mark;
+
+        assert_eq!(status_mark(Some(MapStatus::Ranked), false), (1, "Ranked"));
+        assert_eq!(
+            status_mark(Some(MapStatus::Approved), false),
+            (1, "Approved")
+        );
+        assert_eq!(status_mark(Some(MapStatus::Loved), false), (2, "Loved"));
+        assert_eq!(
+            status_mark(Some(MapStatus::Graveyard), false),
+            (0, "Graveyard")
+        );
+        assert_eq!(status_mark(None, false), (0, "Unknown status"));
+        assert_eq!(status_mark(Some(MapStatus::Ranked), true), (3, "Lost play"));
+        assert_eq!(
+            status_mark(Some(MapStatus::Loved), true),
+            (
+                2,
+                "Lost play on a Loved map: osu! gives no pp there, so the loss counts as if it did"
+            )
+        );
+        let lost_ranked = LostRow {
+            status: MapStatus::Ranked,
+            ..lost_row()
+        };
+        let lost_loved = LostRow {
+            status: MapStatus::Loved,
+            ..lost_row()
+        };
+        let scan = SavedScan {
+            version: VERSION,
+            made_at: 1_725_406_740,
+            player_id: 1,
+            player_name: "Player".into(),
+            include_all: true,
+            check_missing: false,
+            lost: vec![lost_ranked, lost_loved],
+            lost_total: 2,
+            lost_ranked: 1,
+            before_cutoff: None,
+            timeline: None,
+            potential: None,
+        };
+        let table = Table::in_zone(&scan, &TimeZone::UTC);
+        let marks: Vec<i32> = table
+            .rows(Tab::Lost)
+            .iter()
+            .map(|item| row(item).status_icon)
+            .collect();
+        assert_eq!(marks, [1, 2]);
     }
 
     #[test]
@@ -544,9 +626,9 @@ mod tests {
             &scan(vec![with(""), with("HD"), with("HDHRDTFL")]),
             &TimeZone::UTC,
         );
-        assert_eq!(mods_width(table.rows(Tab::Lost)), 4.0 * 26.0 + 3.0 * 3.0);
+        assert_eq!(mods_width(table.rows(Tab::Lost)), 4.0 * 30.0 + 3.0 * 2.0);
         let table = Table::in_zone(&scan(vec![with(""), with("DT")]), &TimeZone::UTC);
-        assert_eq!(mods_width(table.rows(Tab::Lost)), 26.0);
+        assert_eq!(mods_width(table.rows(Tab::Lost)), 30.0);
         let table = Table::in_zone(&scan(vec![with("")]), &TimeZone::UTC);
         assert_eq!(mods_width(table.rows(Tab::Lost)), 0.0);
         assert_eq!(mods_width(&[]), 0.0);
