@@ -197,6 +197,17 @@ pub fn y_axis(peak: f64, first: f64) -> (f64, f64, Vec<Tick>) {
     (floor, top, ticks)
 }
 
+fn rework_label(time: i64, name: &str) -> String {
+    let month = Timestamp::from_second(time)
+        .map(|at| at.to_zoned(TimeZone::UTC).strftime("%B %Y").to_string())
+        .unwrap_or_default();
+    if name.is_empty() || name == month {
+        month_year(time, &TimeZone::UTC)
+    } else {
+        format!("{} \u{b7} {name}", month_year(time, &TimeZone::UTC))
+    }
+}
+
 fn year_start(year: i64) -> i64 {
     civil_to_unix(year, 1, 1)
 }
@@ -665,7 +676,7 @@ pub fn view(timeline: &SavedTimeline, zone: &TimeZone) -> Option<TimelineView> {
     let rework_bars = changes
         .iter()
         .map(|(_, delta, up, name, time, approximate, moved)| Bar {
-            label: format!("{} \u{b7} {name}", month_year(*time, &TimeZone::UTC)),
+            label: rework_label(*time, name),
             value: (delta.abs() / largest) as f32,
             up: *up,
             text: format!("{}{}", about(*approximate), signed(*delta)),
@@ -854,7 +865,9 @@ mod tests {
     use lost_scores_app::timeline::{SavedEarlier, SavedFirst, SavedSystem, SavedTimeline};
     use lost_scores_core::timeline::{ReworkChange, TimelinePoint, TotalMark};
 
-    use super::{civil_to_unix, first_rows, gap_text, medals, signed, view, x_ticks, y_axis};
+    use super::{
+        civil_to_unix, first_rows, gap_text, medals, rework_label, signed, view, x_ticks, y_axis,
+    };
 
     const DAY: i64 = 86_400;
 
@@ -878,6 +891,18 @@ mod tests {
 
     fn texts(ticks: &[super::Tick]) -> Vec<&str> {
         ticks.iter().map(|tick| tick.text.as_str()).collect()
+    }
+
+    #[test]
+    fn a_rework_named_after_its_month_is_not_named_twice() {
+        assert_eq!(
+            rework_label(civil_to_unix(2021, 1, 14), "January 2021"),
+            "Jan 2021"
+        );
+        assert_eq!(
+            rework_label(civil_to_unix(2017, 12, 1), "Touch device nerf"),
+            "Dec 2017 \u{b7} Touch device nerf"
+        );
     }
 
     #[test]
