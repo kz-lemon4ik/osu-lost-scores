@@ -19,6 +19,7 @@ const TOP: f64 = 30.0;
 const BOTTOM: f64 = 6.0;
 const LABEL_GAP: f64 = 6.0;
 const LABEL_UNDER: f64 = 26.0;
+const LABEL_ASIDE: f64 = 8.0;
 const FIRST_LETTER: f64 = 9.0;
 const AGAIN_LETTER: f64 = 8.0;
 
@@ -27,7 +28,15 @@ pub struct Mark {
     pub x: f32,
     pub y: f32,
     pub label: String,
-    pub below: bool,
+    pub side: Side,
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Side {
+    #[default]
+    Above,
+    Below,
+    Left,
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -312,6 +321,7 @@ fn lanes(timeline: &SavedTimeline, zone: &TimeZone) -> Vec<Lane> {
 struct Taken {
     above: Vec<(f64, f64)>,
     below: Vec<(f64, f64)>,
+    left: Vec<(f64, f64)>,
 }
 
 fn fits(taken: &[(f64, f64)], x: f64, width: f64) -> bool {
@@ -339,20 +349,25 @@ fn marks(
         let text = name(first.milestone);
         let width = letter * text.chars().count() as f64;
         let room_under = y + LABEL_UNDER <= f64::from(CHART_HEIGHT);
-        let (label, below) = if fits(&taken.above, x, width) {
+        let aside = x - LABEL_ASIDE - width / 2.0;
+        let room_aside = x - LABEL_ASIDE - width >= LEFT;
+        let (label, side) = if fits(&taken.above, x, width) {
             taken.above.push((x, width));
-            (text, false)
+            (text, Side::Above)
         } else if room_under && fits(&taken.below, x, width) {
             taken.below.push((x, width));
-            (text, true)
+            (text, Side::Below)
+        } else if room_aside && fits(&taken.left, aside, width) {
+            taken.left.push((aside, width));
+            (text, Side::Left)
         } else {
-            (String::new(), false)
+            (String::new(), Side::Above)
         };
         marks.push(Mark {
             x: x as f32,
             y: y as f32,
             label,
-            below,
+            side,
         });
     }
     marks.sort_by(|a, b| a.x.total_cmp(&b.x));
@@ -410,7 +425,7 @@ pub fn milestones_card(timeline: &SavedTimeline, zone: &TimeZone) -> Option<Mile
             x: 0.0,
             y: vy(value) as f32,
             label: tick_label(value),
-            below: false,
+            side: Side::Above,
         })
         .collect();
     let years = (year_of(start) + 1..=year_of(end))
@@ -420,7 +435,7 @@ pub fn milestones_card(timeline: &SavedTimeline, zone: &TimeZone) -> Option<Mile
                 x: vx(at.as_second()) as f32,
                 y: 0.0,
                 label: year.to_string(),
-                below: false,
+                side: Side::Above,
             })
         })
         .collect();
@@ -453,7 +468,7 @@ mod tests {
     use lost_scores_app::timeline::{SavedFirst, SavedSystem, SavedTimeline};
     use lost_scores_core::timeline::{ReworkChange, TimelinePoint};
 
-    use super::{BOTTOM, CHART_HEIGHT, CHART_WIDTH, Lane, Ring, TOP, Tone, milestones_card};
+    use super::{BOTTOM, CHART_HEIGHT, CHART_WIDTH, Lane, Ring, Side, TOP, Tone, milestones_card};
     use crate::share::rasters::CoverKey;
 
     const JAN_2017: i64 = 1_483_228_800;
@@ -720,7 +735,7 @@ mod tests {
     }
 
     #[test]
-    fn a_label_too_close_to_read_goes_under_the_line_and_one_moment_gets_one_dot() {
+    fn a_label_too_close_to_read_goes_under_the_line_or_aside_and_one_moment_gets_one_dot() {
         let mut history = timeline();
         history.firsts_then = vec![
             play(1, 100, JAN_2017 + 30 * DAY, 150.0, 98.0),
@@ -730,9 +745,23 @@ mod tests {
             play(5, 500, JAN_2017 + 204 * DAY, 518.0, 246.0),
         ];
         let card = milestones_card(&history, &TimeZone::UTC).unwrap();
-        assert_eq!(labels(&card.firsts), ["100", "", "400", "500"]);
-        let under: Vec<bool> = card.firsts.iter().map(|mark| mark.below).collect();
-        assert_eq!(under, [false, false, true, false]);
+        assert_eq!(labels(&card.firsts), ["100", "200", "400", "500"]);
+        let sides: Vec<Side> = card.firsts.iter().map(|mark| mark.side).collect();
+        assert_eq!(sides, [Side::Above, Side::Left, Side::Below, Side::Above]);
+    }
+
+    #[test]
+    fn a_label_with_no_room_above_or_under_goes_left_of_its_dot() {
+        let mut history = timeline();
+        history.points[1].kept = 300.0;
+        history.firsts_then = vec![
+            play(1, 100, JAN_2017 + 60 * DAY, 105.0, 98.0),
+            play(2, 200, JAN_2017 + 64 * DAY, 210.0, 190.0),
+        ];
+        let card = milestones_card(&history, &TimeZone::UTC).unwrap();
+        assert_eq!(labels(&card.firsts), ["100", "200"]);
+        let sides: Vec<Side> = card.firsts.iter().map(|mark| mark.side).collect();
+        assert_eq!(sides, [Side::Left, Side::Above]);
     }
 
     #[test]

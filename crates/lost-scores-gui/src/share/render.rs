@@ -424,7 +424,7 @@ fn share_marks(marks: &[Mark]) -> ModelRc<ShareMark> {
                 x: mark.x,
                 y: mark.y,
                 label: mark.label.as_str().into(),
-                below: mark.below,
+                side: mark.side as i32,
             })
             .collect::<Vec<_>>(),
     ))
