@@ -4,48 +4,6 @@ import { BackButton, ScanSelector, ScansMenu } from "results.slint";
 import { HintArea } from "widgets.slint";
 import { MilestonePlayView, LegendFrame, MilestonesChart, MilestonesLegend, MilestonesStat, ShareMilestoneLane } from "share.slint";
 
-component FairToggle inherits Rectangle {
-    HorizontalLayout {
-        spacing: 6px;
-        VerticalLayout {
-            alignment: center;
-            Rectangle {
-                width: 14px;
-                height: 14px;
-                border-radius: 4px;
-                background: State.history-fair ? #654ab5 : transparent;
-                border-width: 2px;
-                border-color: State.history-fair ? #654ab5 : #6e6978;
-                Text {
-                    text: State.history-fair ? "\u{2713}" : "";
-                    color: #ffffff;
-                    font-size: 10px;
-                    font-weight: 700;
-                }
-            }
-        }
-        Text {
-            text: "leave out overweighted maps";
-            color: T.k;
-            font-size: 12px;
-            vertical-alignment: center;
-        }
-    }
-    TouchArea {
-        accessible-role: checkbox;
-        accessible-label: "Leave out overweighted maps";
-        accessible-checkable: true;
-        accessible-checked: State.history-fair;
-        accessible-action-default => {
-            State.fair-toggled(!State.history-fair);
-        }
-        mouse-cursor: pointer;
-        clicked => {
-            State.fair-toggled(!State.history-fair);
-        }
-    }
-}
-
 component ChartKey inherits HorizontalLayout {
     in property <bool> fill;
     in property <string> text;
@@ -65,12 +23,6 @@ component ChartKey inherits HorizontalLayout {
         font-size: 12px;
         vertical-alignment: center;
     }
-}
-
-component FirstsToggleRow inherits HorizontalLayout {
-    spacing: 16px;
-    if State.history-has-fair: FairToggle { }
-    Rectangle { horizontal-stretch: 1; }
 }
 
 component HistoryChart inherits Rectangle {
@@ -725,8 +677,6 @@ export component HistoryPanel inherits Rectangle {
                     Rectangle { horizontal-stretch: 1; }
                 }
                 Rectangle { height: 12px; }
-                if State.history-view != 2 && State.history-has-fair: FirstsToggleRow { }
-                if State.history-view != 2 && State.history-has-fair: Rectangle { height: 8px; }
                 if State.history-view != 2: HistoryChart { }
                 if State.history-view != 2: Rectangle { height: 14px; }
                 if State.history-view != 2: KpiRow { }

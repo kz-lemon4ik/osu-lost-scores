@@ -596,11 +596,6 @@ impl Session {
             session.redraw_chart();
         });
         let session = self.clone();
-        state.on_fair_toggled(move |fair| {
-            session.window.global::<State>().set_history_fair(fair);
-            session.redraw_history();
-        });
-        let session = self.clone();
         state.on_history_star_kind_picked(move |kind| {
             session.window.global::<State>().set_history_star_kind(kind);
             session.redraw_history();
@@ -2466,24 +2461,12 @@ impl Session {
     fn show_history(&self, scan: &history::SavedScan) {
         *self.timeline.borrow_mut() = scan.timeline.clone();
         let state = self.window.global::<State>();
-        state.set_history_has_fair(
-            scan.timeline
-                .as_ref()
-                .is_some_and(|timeline| timeline.fair.is_some()),
-        );
         self.redraw_history();
         state.set_history_busy(false);
     }
 
     fn shown_timeline(&self) -> Option<lost_scores_app::timeline::SavedTimeline> {
-        let state = self.window.global::<State>();
-        self.timeline.borrow().as_ref().map(|timeline| {
-            state
-                .get_history_fair()
-                .then(|| timeline.without_overweighted())
-                .flatten()
-                .unwrap_or_else(|| timeline.clone())
-        })
+        self.timeline.borrow().clone()
     }
 
     fn redraw_history(&self) {
@@ -3780,7 +3763,6 @@ mod tests {
             totals_now: Vec::new(),
             stars: Default::default(),
             formulas: vec![1_200.0],
-            fair: None,
             playcounts: Vec::new(),
         }
     }
@@ -3882,34 +3864,37 @@ mod tests {
     }
 
     #[test]
-    fn overweighted_maps_can_be_left_out_of_the_milestones() {
-        let (window, session, _root) = session(650.0);
+    fn an_older_scan_opens_with_every_play_and_the_overweighted_mark_on_its_card() {
+        let (window, session, _root) = session(1400.0);
         let state = window.global::<State>();
         session.bind_extras(&state);
-        let mut scan = saved_scan();
-        scan.timeline = Some(small_timeline());
-        session.show_scan(0, None, &scan);
-        assert!(!state.get_history_has_fair());
-        let mut timeline = small_timeline();
-        timeline.fair = Some(lost_scores_app::timeline::FairHistory {
-            points: timeline.points.clone(),
-            firsts_then: Vec::new(),
-            firsts_now: Vec::new(),
-            regains: Vec::new(),
-            totals_then: Vec::new(),
-            totals_now: Vec::new(),
-            reworks: Vec::new(),
-            formulas: Vec::new(),
+        let mut stored = serde_json::to_value(small_timeline()).unwrap();
+        stored["firsts_then"][0]["overweighted"] = true.into();
+        stored["fair"] = serde_json::json!({
+            "points": stored["points"].clone(),
+            "firsts_then": [],
+            "firsts_now": [],
+            "regains": [],
+            "totals_then": [],
+            "totals_now": [],
+            "reworks": [],
+            "formulas": [],
         });
-        scan.timeline = Some(timeline);
+        let mut scan = saved_scan();
+        scan.timeline = Some(serde_json::from_value(stored).unwrap());
         session.show_scan(0, None, &scan);
-        assert!(state.get_history_has_fair());
-        assert_eq!(state.get_history_lanes().row_count(), 1);
-        state.invoke_fair_toggled(true);
-        assert!(state.get_history_fair());
-        assert_eq!(state.get_history_lanes().row_count(), 0);
-        state.invoke_fair_toggled(false);
-        assert_eq!(state.get_history_lanes().row_count(), 1);
+        state.set_feature(2);
+        state.set_history_ready(true);
+        let switch = i_slint_backend_testing::ElementHandle::find_by_accessible_label(
+            &window,
+            "Leave out overweighted maps",
+        )
+        .next();
+        assert!(switch.is_none());
+        let lanes = state.get_history_lanes();
+        assert_eq!(lanes.row_count(), 1);
+        let card = lanes.row_data(0).unwrap().plays.row_data(0).unwrap();
+        assert_eq!(card.note, "overweighted map");
     }
 
     #[test]

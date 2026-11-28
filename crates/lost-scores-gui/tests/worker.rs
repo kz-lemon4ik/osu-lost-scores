@@ -814,7 +814,6 @@ fn history_milestones_get_their_covers_with_the_scan() {
         totals_now: Vec::new(),
         stars: Default::default(),
         formulas: Vec::new(),
-        fair: None,
         playcounts: Vec::new(),
     });
     let mut fetch = Pictures { asked: Vec::new() };

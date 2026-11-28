@@ -147,12 +147,6 @@ pub fn milestones(
 }
 
 pub fn cover_keys(timeline: &SavedTimeline) -> Vec<CoverKey> {
-    let fair = timeline.fair.iter().flat_map(|fair| {
-        fair.firsts_then
-            .iter()
-            .chain(&fair.firsts_now)
-            .chain(&fair.regains)
-    });
     let stars = &timeline.stars;
     let stars = [
         &stars.then,
@@ -172,7 +166,6 @@ pub fn cover_keys(timeline: &SavedTimeline) -> Vec<CoverKey> {
         .iter()
         .chain(&timeline.firsts_now)
         .chain(&timeline.regains)
-        .chain(fair)
         .chain(stars)
         .filter(|first| first.beatmapset_id > 0)
         .map(|first| CoverKey::Set(first.beatmapset_id))
@@ -340,7 +333,7 @@ pub fn hover(state: &State, view: &TimelineView, chart: &Chart, x: f32) {
 
 #[cfg(test)]
 mod tests {
-    use lost_scores_app::timeline::{FairHistory, SavedFirst, SavedTimeline};
+    use lost_scores_app::timeline::{SavedFirst, SavedTimeline};
 
     use super::cover_keys;
     use crate::share::rasters::CoverKey;
@@ -364,16 +357,16 @@ mod tests {
     }
 
     #[test]
-    fn covers_are_fetched_for_the_firsts_returns_and_star_milestones_of_both_histories() {
+    fn covers_are_fetched_for_the_firsts_returns_and_star_milestones() {
         let timeline = SavedTimeline {
             made_at: 1_600_000_000,
             first_play: Some(1_500_000_000),
             systems: Vec::new(),
             points: Vec::new(),
             reworks: Vec::new(),
-            firsts_then: vec![first(1)],
-            firsts_now: vec![first(2)],
-            regains: vec![first(5)],
+            firsts_then: vec![first(1), first(3)],
+            firsts_now: vec![first(2), first(4), first(1)],
+            regains: vec![first(5), first(6), first(5)],
             totals_then: Vec::new(),
             totals_now: Vec::new(),
             stars: lost_scores_app::timeline::StarMilestones {
@@ -390,16 +383,6 @@ mod tests {
                 ..Default::default()
             },
             formulas: Vec::new(),
-            fair: Some(FairHistory {
-                points: Vec::new(),
-                firsts_then: vec![first(3)],
-                firsts_now: vec![first(4), first(1)],
-                regains: vec![first(6), first(5)],
-                totals_then: Vec::new(),
-                totals_now: Vec::new(),
-                reworks: Vec::new(),
-                formulas: Vec::new(),
-            }),
             playcounts: Vec::new(),
         };
         assert_eq!(

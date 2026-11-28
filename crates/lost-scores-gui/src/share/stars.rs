@@ -119,7 +119,6 @@ mod tests {
                 ..StarMilestones::default()
             },
             formulas: Vec::new(),
-            fair: None,
             playcounts: Vec::new(),
         }
     }

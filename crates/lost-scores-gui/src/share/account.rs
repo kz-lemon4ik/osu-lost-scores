@@ -173,7 +173,6 @@ mod tests {
             totals_now: now,
             stars: Default::default(),
             formulas: Vec::new(),
-            fair: None,
             playcounts: Vec::new(),
         }
     }

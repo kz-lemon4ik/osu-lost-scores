@@ -166,7 +166,6 @@ fn the_milestones_picture_shows_each_play_in_its_cover_inside_a_thin_frame() {
         totals_now: Vec::new(),
         stars: Default::default(),
         formulas: Vec::new(),
-        fair: None,
         playcounts: Vec::new(),
     });
     let folder = save(&dir.path().join("scans"), &history).unwrap();
@@ -245,7 +244,6 @@ fn the_account_picture_lists_every_thousand_under_the_chart() {
         totals_now: vec![total(1_000, MADE_AT - 520 * 86_400)],
         stars: Default::default(),
         formulas: Vec::new(),
-        fair: None,
         playcounts: Vec::new(),
     });
     let folder = save(&dir.path().join("scans"), &history).unwrap();
@@ -320,7 +318,6 @@ fn the_stars_picture_shows_a_section_for_each_kind_with_every_level() {
             ..StarMilestones::default()
         },
         formulas: Vec::new(),
-        fair: None,
         playcounts: Vec::new(),
     });
     let folder = save(&dir.path().join("scans"), &history).unwrap();

@@ -2925,6 +2925,7 @@ dependencies = [
  "osu-api",
  "rayon",
  "rfd",
+ "serde_json",
  "slint",
  "slint-build",
  "tempfile",

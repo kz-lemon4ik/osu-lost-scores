@@ -126,7 +126,6 @@ export global State {
     in-out property <string> rework-title;
     in-out property <string> rework-note;
     in-out property <[BarItem]> rework-bars;
-    in-out property <bool> history-fair;
     in-out property <int> history-view;
     in-out property <[ShareMilestoneLane]> history-lanes;
     in-out property <[AccountItem]> history-account;
@@ -135,7 +134,6 @@ export global State {
     in-out property <int> history-star-kind;
     in-out property <[ShareMilestoneLane]> history-star-lanes;
     in-out property <[KpiItem]> history-star-best;
-    in-out property <bool> history-has-fair;
     in-out property <string> tile-lost;
     in-out property <string> tile-spark;
     in-out property <string> tile-spark-caption;
@@ -145,7 +143,6 @@ export global State {
     callback chart-hover(float);
     callback chart-resized(float);
     callback history-view-picked(int);
-    callback fair-toggled(bool);
     callback history-star-kind-picked(int);
     callback open-map(int);
     in-out property <int> replays-in-top;

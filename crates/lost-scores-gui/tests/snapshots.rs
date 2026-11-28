@@ -1361,7 +1361,6 @@ fn milestones_timeline() -> lost_scores_app::timeline::SavedTimeline {
         totals_now: Vec::new(),
         stars: Default::default(),
         formulas: vec![7_400.0, 8_600.0, 8_450.0],
-        fair: None,
         playcounts,
     };
     for first in timeline

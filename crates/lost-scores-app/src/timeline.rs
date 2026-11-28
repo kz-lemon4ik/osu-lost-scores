@@ -6,8 +6,7 @@ use std::sync::LazyLock;
 use lost_scores_core::lost::SCORE_V1_END;
 use lost_scores_core::maps::{MapCatalog, MapInfo, MapStatus};
 use lost_scores_core::timeline::{
-    self, Eras, FirstPlay, RatedPlays, Rater, ReworkChange, StarFirsts, TimelinePlay,
-    TimelinePoint, TotalMark,
+    self, Eras, FirstPlay, RatedPlays, Rater, ReworkChange, StarFirsts, TimelinePoint, TotalMark,
 };
 use lost_scores_core::{LocalBeatmap, ScannedReplay};
 use osu_formats::{Mods, ReplayHeader};
@@ -68,8 +67,6 @@ pub struct SavedTimeline {
     #[serde(default, skip_serializing_if = "StarMilestones::is_empty")]
     pub stars: StarMilestones,
     pub formulas: Vec<f64>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub fair: Option<FairHistory>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub playcounts: Vec<MonthPlays>,
 }
@@ -104,39 +101,6 @@ impl StarMilestones {
             .all(|stars| {
                 stars.pass.is_empty() && stars.full_combo.is_empty() && stars.perfect.is_empty()
             })
-    }
-}
-
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
-pub struct FairHistory {
-    pub points: Vec<TimelinePoint>,
-    pub firsts_then: Vec<SavedFirst>,
-    pub firsts_now: Vec<SavedFirst>,
-    #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    pub regains: Vec<SavedFirst>,
-    pub totals_then: Vec<TotalMark>,
-    pub totals_now: Vec<TotalMark>,
-    #[serde(default)]
-    pub reworks: Vec<ReworkChange>,
-    #[serde(default)]
-    pub formulas: Vec<f64>,
-}
-
-impl SavedTimeline {
-    pub fn without_overweighted(&self) -> Option<SavedTimeline> {
-        let fair = self.fair.as_ref()?;
-        Some(SavedTimeline {
-            points: fair.points.clone(),
-            firsts_then: fair.firsts_then.clone(),
-            firsts_now: fair.firsts_now.clone(),
-            regains: fair.regains.clone(),
-            totals_then: fair.totals_then.clone(),
-            totals_now: fair.totals_now.clone(),
-            reworks: fair.reworks.clone(),
-            formulas: fair.formulas.clone(),
-            fair: None,
-            ..self.clone()
-        })
     }
 }
 
@@ -309,26 +273,8 @@ pub fn history<F: Formulas>(
                 .and_then(|beatmap| beatmap.metadata.beatmap_id))
             .unwrap_or(0)
     };
-    let fair_plays: Vec<TimelinePlay> = plays
-        .iter()
-        .map(|play| {
-            let beatmap_id = beatmap_of(play.id);
-            let mut fair = play.clone();
-            for (system, start) in starts.iter().enumerate() {
-                if crate::overweighted::overweighted_at(beatmap_id, *start)
-                    && let Some(value) = fair.pp.get_mut(system)
-                {
-                    *value = None;
-                }
-            }
-            fair
-        })
-        .collect();
     let total = |best: &[f64], at: i64| formulas.total(best, at);
-    let (built, fair_built) = rayon::join(
-        || timeline::build(&plays, &eras, &total),
-        || (fair_plays != plays).then(|| timeline::build(&fair_plays, &eras, &total)),
-    );
+    let built = timeline::build(&plays, &eras, &total);
     let named = |first: &FirstPlay, at: i64| {
         let replay = &replays[first.play];
         let info = catalog.get(&replay.header.beatmap_md5);
@@ -391,28 +337,6 @@ pub fn history<F: Formulas>(
             })
             .collect()
     };
-    let fair = fair_built.map(|fair_built| FairHistory {
-        points: fair_built.points,
-        firsts_then: fair_built
-            .firsts_then
-            .iter()
-            .map(|first| named(first, first.time))
-            .collect(),
-        firsts_now: fair_built
-            .firsts_now
-            .iter()
-            .map(|first| named(first, now))
-            .collect(),
-        regains: fair_built
-            .regains
-            .iter()
-            .map(|first| named(first, first.time))
-            .collect(),
-        totals_then: fair_built.totals_then,
-        totals_now: fair_built.totals_now,
-        reworks: titled(fair_built.reworks),
-        formulas: fair_built.formulas,
-    });
     Some(SavedTimeline {
         made_at: now,
         first_play: plays
@@ -447,7 +371,6 @@ pub fn history<F: Formulas>(
             now_strict: saved_stars(&built.stars_now_strict, &|first| named(first, now)),
         },
         formulas: built.formulas,
-        fair,
         playcounts: profile.playcounts.to_vec(),
     })
 }
@@ -549,7 +472,6 @@ mod tests {
             totals_now: Vec::new(),
             stars: Default::default(),
             formulas: vec![8_800.0, 9_053.0],
-            fair: None,
             playcounts: Vec::new(),
         }
     }
@@ -1112,7 +1034,7 @@ mod tests {
     }
 
     #[test]
-    fn plays_on_overweighted_maps_can_be_left_out_of_the_history() {
+    fn a_history_keeps_plays_on_overweighted_maps_and_marks_them() {
         let replays = [
             played("m", 150_000, 5_000, "Kimi no Shiranai Monogatari"),
             played("h", 300_000, 6_000, "Hidamari no Uta"),
@@ -1139,55 +1061,14 @@ mod tests {
             &mut RatedPlays::default(),
         )
         .unwrap();
-        let milestones = |firsts: &[SavedFirst]| {
-            firsts
-                .iter()
-                .map(|first| first.milestone)
-                .collect::<Vec<_>>()
-        };
-        assert_eq!(milestones(&saved.firsts_then), [100, 200, 300]);
-        let fair = saved
-            .fair
-            .as_ref()
-            .expect("a history without overweighted maps");
-        assert_eq!(milestones(&fair.firsts_then), [100]);
-        assert!(fair.points.last().unwrap().kept < saved.points.last().unwrap().kept);
-        assert_eq!(fair.reworks.len(), saved.reworks.len());
-        assert!(fair.formulas.iter().sum::<f64>() < saved.formulas.iter().sum::<f64>());
-        let plain = history(
-            Path::new("/osu"),
-            &replays[..1],
-            Profile::default(),
-            &ranked("m", 11, 22),
-            &TwoEras,
-            20_000,
-            &mut RatedPlays::default(),
-        )
-        .unwrap();
-        assert_eq!(plain.fair, None);
-    }
-
-    #[test]
-    fn a_history_without_overweighted_maps_swaps_in_its_own_series_firsts_and_reworks() {
-        let mut timeline = sample();
-        assert_eq!(timeline.without_overweighted(), None);
-        timeline.fair = Some(super::FairHistory {
-            points: timeline.points[..1].to_vec(),
-            firsts_then: Vec::new(),
-            firsts_now: Vec::new(),
-            regains: Vec::new(),
-            totals_then: Vec::new(),
-            totals_now: Vec::new(),
-            reworks: Vec::new(),
-            formulas: vec![1.0],
-        });
-        let fair = timeline.without_overweighted().unwrap();
-        assert_eq!(fair.points, timeline.points[..1]);
-        assert!(fair.firsts_then.is_empty());
-        assert!(fair.totals_then.is_empty());
-        assert!(fair.reworks.is_empty());
-        assert_eq!(fair.formulas, [1.0]);
-        assert_eq!(fair.systems, timeline.systems);
+        let marked: Vec<(u32, bool)> = saved
+            .firsts_then
+            .iter()
+            .map(|first| (first.milestone, first.overweighted))
+            .collect();
+        assert_eq!(marked, [(100, false), (200, true), (300, true)]);
+        let stored = serde_json::to_value(&saved).unwrap();
+        assert!(stored.get("fair").is_none(), "{}", stored["fair"]);
     }
 
     #[test]
