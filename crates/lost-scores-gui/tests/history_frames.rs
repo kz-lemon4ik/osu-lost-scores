@@ -315,9 +315,11 @@ fn the_fixture_makes_a_history_view() {
     assert_eq!(view.kpis.len(), 4);
     assert_eq!(view.firsts_then.len(), 5);
     assert_eq!(view.firsts_then[3].earlier, "earlier: 12 Dec 2019");
-    assert_eq!(
-        view.formula_title,
-        "Your plays score best under the 2019 formula"
+    assert!(
+        view.rework_note
+            .contains("Your plays would score most by the Angles and streams formula"),
+        "{}",
+        view.rework_note
     );
 }
 

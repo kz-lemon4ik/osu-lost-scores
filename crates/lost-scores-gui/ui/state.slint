@@ -93,6 +93,8 @@ export struct BarItem {
     text: string,
     tone: int,
     tip: string,
+    pp: string,
+    best: bool,
 }
 
 export struct FirstItem {
@@ -155,9 +157,6 @@ export global State {
     in-out property <string> rework-title;
     in-out property <string> rework-note;
     in-out property <[BarItem]> rework-bars;
-    in-out property <string> formula-title;
-    in-out property <string> formula-note;
-    in-out property <[BarItem]> formula-bars;
     in-out property <bool> firsts-now;
     in-out property <bool> history-fair;
     in-out property <bool> history-has-fair;

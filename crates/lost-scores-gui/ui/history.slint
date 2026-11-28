@@ -738,94 +738,90 @@ export component KpiRow inherits HorizontalLayout {
 }
 
 export component ReworkBars inherits VerticalLayout {
+    property <bool> has-pp: State.rework-bars.length > 0 && State.rework-bars[0].pp != "";
     spacing: 4px;
-    for r in State.rework-bars: HorizontalLayout {
-        height: 22px;
+    HorizontalLayout {
+        height: 16px;
         spacing: 10px;
-        Rectangle {
-            width: 210px;
-            Text {
-                width: parent.width;
-                height: parent.height;
-                text: r.label;
-                color: T.lbl;
-                font-size: 12px;
-                overflow: elide;
-                vertical-alignment: center;
-            }
-            if r.tip != "": HintArea {
-                tip: r.tip;
-                anchor: parent.absolute-position;
-                anchor-height: parent.height;
-            }
-        }
-        Rectangle {
+        Rectangle { width: 250px; }
+        Text {
             horizontal-stretch: 1;
-            property <length> half: self.width / 2;
-            property <length> room: self.half - 44px;
-            Rectangle {
-                x: parent.half;
-                width: 1px;
-                height: parent.height;
-                background: #ffffff26;
-            }
-            Rectangle {
-                x: r.up ? parent.half + 1px : parent.half - r.value * parent.room;
-                y: 5px;
-                width: max(2px, r.value * parent.room);
-                height: 12px;
-                border-radius: 3px;
-                background: r.up ? #b3ff66 : #f0a04b;
-            }
-            Text {
-                x: r.up ? parent.half + r.value * parent.room + 7px : parent.half - r.value * parent.room - 7px - self.width;
-                text: r.text;
-                color: T.lbl;
-                font-size: 12px;
-                font-weight: 600;
-                vertical-alignment: center;
-                height: parent.height;
-            }
+            text: "change on that day";
+            color: T.meta;
+            font-size: 11px;
+            horizontal-alignment: center;
+            vertical-alignment: center;
+        }
+        if root.has-pp: Text {
+            width: 120px;
+            text: "your plays by it today";
+            color: T.meta;
+            font-size: 11px;
+            horizontal-alignment: right;
+            vertical-alignment: center;
         }
     }
-}
-
-export component FormulaColumns inherits Rectangle {
-    property <length> chart-height: 120px;
-    height: root.chart-height + 40px;
-    HorizontalLayout {
-        spacing: 4px;
-        for f in State.formula-bars: Rectangle {
-            horizontal-stretch: 1;
-            preferred-width: 40px;
-            min-width: 0px;
+    for r in State.rework-bars: Rectangle {
+        height: 30px;
+        border-radius: 8px;
+        background: T.card;
+        HorizontalLayout {
+            padding-left: 12px;
+            padding-right: 12px;
+            spacing: 10px;
             Rectangle {
-                x: (parent.width - self.width) / 2;
-                width: min(parent.width - 6px, 30px);
-                y: 18px + (1 - f.value) * (root.chart-height - 18px);
-                height: f.value * (root.chart-height - 18px);
-                border-radius: 4px;
-                background: f.tone == 1 ? #a28aea : f.tone == 2 ? #b3ff66 : f.tone == 3 ? #f0a04b : #4a4556;
+                width: 238px;
+                Text {
+                    width: parent.width;
+                    height: parent.height;
+                    text: r.label;
+                    color: T.lbl;
+                    font-size: 12.5px;
+                    overflow: elide;
+                    vertical-alignment: center;
+                }
+                if r.tip != "": HintArea {
+                    tip: r.tip;
+                    anchor: parent.absolute-position;
+                    anchor-height: parent.height;
+                }
             }
-            Text {
-                visible: f.text != "";
-                y: 18px + (1 - f.value) * (root.chart-height - 18px) - 17px;
-                width: parent.width + 20px;
-                x: -10px;
-                horizontal-alignment: center;
-                text: f.text;
-                color: T.lbl;
-                font-size: 11px;
-                font-weight: 600;
+            Rectangle {
+                horizontal-stretch: 1;
+                property <length> half: self.width / 2;
+                property <length> room: self.half - 44px;
+                Rectangle {
+                    x: parent.half;
+                    width: 1px;
+                    height: parent.height;
+                    background: #ffffff26;
+                }
+                if r.tone != 0: Rectangle {
+                    x: r.up ? parent.half + 1px : parent.half - r.value * parent.room;
+                    y: (parent.height - 12px) / 2;
+                    width: max(2px, r.value * parent.room);
+                    height: 12px;
+                    border-radius: 3px;
+                    background: r.up ? #b3ff66 : #ff6666d9;
+                }
+                Text {
+                    x: r.tone == 0 ? parent.half + 7px : r.up ? parent.half + r.value * parent.room + 7px : parent.half - r.value * parent.room - 7px - self.width;
+                    text: r.text;
+                    color: r.tone == 0 ? T.meta : r.up ? #b3ff66 : #ff6666;
+                    font-size: 12px;
+                    font-weight: 600;
+                    vertical-alignment: center;
+                    height: parent.height;
+                }
             }
-            Text {
-                y: root.chart-height + 6px;
-                width: parent.width + 10px;
-                x: -5px;
-                horizontal-alignment: center;
-                text: f.label;
-                color: f.tone == 1 ? T.lbl : T.meta;
-                font-size: 10px;
+            if root.has-pp: Text {
+                width: 120px;
+                text: r.pp;
+                color: r.best ? #b3ff66 : T.meta;
+                font-size: 12.5px;
+                font-weight: r.best ? 600 : 400;
+                horizontal-alignment: right;
+                vertical-alignment: center;
             }
         }
     }
@@ -960,13 +956,6 @@ export component HistoryPanel inherits Rectangle {
                     Rectangle { height: 8px; }
                     ReworkBars { }
                 }
-                Rectangle { height: 18px; }
-                Headline {
-                    title: State.formula-title;
-                    note: State.formula-note;
-                }
-                Rectangle { height: 8px; }
-                FormulaColumns { }
             }
         }
     }

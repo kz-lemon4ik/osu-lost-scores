@@ -3928,14 +3928,11 @@ mod tests {
         session.show_scan(0, None, &scan);
         assert!(state.get_history_has_fair());
         assert_eq!(state.get_firsts().row_count(), 1);
-        assert_eq!(state.get_formula_bars().row_count(), 1);
         state.invoke_fair_toggled(true);
         assert!(state.get_history_fair());
         assert_eq!(state.get_firsts().row_count(), 0);
-        assert_eq!(state.get_formula_bars().row_count(), 0);
         state.invoke_fair_toggled(false);
         assert_eq!(state.get_firsts().row_count(), 1);
-        assert_eq!(state.get_formula_bars().row_count(), 1);
     }
 
     #[test]

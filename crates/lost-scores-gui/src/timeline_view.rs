@@ -3,7 +3,7 @@ use jiff::tz::TimeZone;
 use lost_scores_app::rows::thousands;
 use lost_scores_app::timeline::{MonthPlays, SavedFirst, SavedSystem, SavedTimeline};
 use lost_scores_core::lost::SCORE_V1_END;
-use lost_scores_core::timeline::{Moved, TotalMark};
+use lost_scores_core::timeline::{Moved, ReworkChange, TotalMark};
 
 use crate::table::{month_year, when_short};
 
@@ -65,6 +65,8 @@ pub struct Bar {
     pub text: String,
     pub tone: i32,
     pub tip: String,
+    pub pp: String,
+    pub best: bool,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -121,9 +123,6 @@ pub struct TimelineView {
     pub rework_title: String,
     pub rework_note: String,
     pub rework_bars: Vec<Bar>,
-    pub formula_title: String,
-    pub formula_note: String,
-    pub formula_bars: Vec<Bar>,
     pub firsts_then: Vec<FirstRow>,
     pub firsts_now: Vec<FirstRow>,
     pub totals_then: Vec<TotalRow>,
@@ -388,6 +387,24 @@ pub fn total_rows(
         .collect()
 }
 
+fn moved_tip(moved: &[Moved]) -> String {
+    if moved.is_empty() {
+        return String::new();
+    }
+    let lines: String = moved
+        .iter()
+        .map(|play| {
+            format!(
+                "\n{}: {} \u{2192} {}",
+                moved_name(play, moved),
+                thousands(play.before),
+                thousands(play.after)
+            )
+        })
+        .collect();
+    format!("Moved most:{lines}")
+}
+
 fn moved_name(play: &Moved, all: &[Moved]) -> String {
     let namesakes = all
         .iter()
@@ -517,7 +534,7 @@ pub fn view(timeline: &SavedTimeline, zone: &TimeZone) -> Option<TimelineView> {
     };
     let (medals_then, dense_then) = medals(&timeline.firsts_then, &place);
     let (medals_now, dense_now) = medals(&timeline.firsts_now, &place);
-    let changes: Vec<(f64, f64, bool, String, i64, bool, String)> = timeline
+    let changes: Vec<(f64, f64, bool, String, i64, bool)> = timeline
         .reworks
         .iter()
         .filter(|change| (change.after - change.before).abs() >= 0.5)
@@ -531,18 +548,6 @@ pub fn view(timeline: &SavedTimeline, zone: &TimeZone) -> Option<TimelineView> {
                 .checked_sub(1)
                 .and_then(|before| timeline.systems.get(before))
                 .is_some_and(|system| system.approximate);
-            let moved = change
-                .moved
-                .iter()
-                .map(|play| {
-                    format!(
-                        "\n{}: {} \u{2192} {}",
-                        moved_name(play, &change.moved),
-                        thousands(play.before),
-                        thousands(play.after)
-                    )
-                })
-                .collect::<String>();
             (
                 fx(change.time) / VIEW_WIDTH,
                 change.after - change.before,
@@ -550,16 +555,11 @@ pub fn view(timeline: &SavedTimeline, zone: &TimeZone) -> Option<TimelineView> {
                 name,
                 change.time,
                 approximate,
-                if moved.is_empty() {
-                    moved
-                } else {
-                    format!("Moved most:{moved}")
-                },
             )
         })
         .collect();
     let mut merged: Vec<(f64, f64, bool)> = Vec::new();
-    for (x, delta, up, _, _, _, _) in &changes {
+    for (x, delta, up, _, _, _) in &changes {
         match merged.last_mut() {
             Some(last) if (x - last.0) * PLOT_PX < 8.0 => {
                 if delta.abs() > last.1.abs() {
@@ -688,15 +688,69 @@ pub fn view(timeline: &SavedTimeline, zone: &TimeZone) -> Option<TimelineView> {
         .map(|change| change.1.abs())
         .fold(0.0, f64::max)
         .max(1.0);
-    let rework_bars = changes
+    let rows: Vec<&ReworkChange> = {
+        let mut rows: Vec<&ReworkChange> = timeline.reworks.iter().collect();
+        rows.sort_by_key(|change| std::cmp::Reverse(change.time));
+        rows
+    };
+    let formulas = (timeline.formulas.len() == timeline.systems.len()
+        && !timeline.formulas.is_empty())
+    .then_some(timeline.formulas.as_slice());
+    let today_total = formulas.and_then(|totals| totals.last().copied());
+    let best = formulas.and_then(|totals| {
+        rows.iter()
+            .map(|change| change.system)
+            .filter(|system| {
+                timeline
+                    .systems
+                    .get(*system)
+                    .is_some_and(|known| !known.approximate)
+            })
+            .max_by(|a, b| totals[*a].total_cmp(&totals[*b]))
+    });
+    let rework_bars = rows
         .iter()
-        .map(|(_, delta, up, name, time, approximate, moved)| Bar {
-            label: rework_label(*time, name),
-            value: (delta.abs() / largest) as f32,
-            up: *up,
-            text: format!("{}{}", about(*approximate), signed(*delta)),
-            tone: if *up { 1 } else { 3 },
-            tip: moved.clone(),
+        .map(|change| {
+            let delta = change.after - change.before;
+            let name = timeline
+                .systems
+                .get(change.system)
+                .map_or_else(String::new, |system| system.name.clone());
+            let approximate = change
+                .system
+                .checked_sub(1)
+                .and_then(|before| timeline.systems.get(before))
+                .is_some_and(|system| system.approximate);
+            let zero = delta.abs() < 0.5;
+            Bar {
+                label: rework_label(change.time, &name),
+                value: if zero {
+                    0.0
+                } else {
+                    (delta.abs() / largest) as f32
+                },
+                up: delta > 0.0,
+                text: if zero {
+                    "0".to_owned()
+                } else {
+                    format!("{}{}", about(approximate), signed(delta))
+                },
+                tone: if zero {
+                    0
+                } else if delta > 0.0 {
+                    1
+                } else {
+                    3
+                },
+                tip: moved_tip(&change.moved),
+                pp: formulas.map_or_else(String::new, |totals| {
+                    format!("{} pp", thousands(totals[change.system]))
+                }),
+                best: Some(change.system) == best
+                    && today_total
+                        .zip(formulas)
+                        .is_some_and(|(today, totals)| totals[change.system] - today >= 0.5),
+            }
         })
         .collect();
     let helped = changes.iter().filter(|change| change.2).count();
@@ -715,7 +769,24 @@ pub fn view(timeline: &SavedTimeline, zone: &TimeZone) -> Option<TimelineView> {
             signed(worst.1)
         ));
     }
-    let (formula_bars, formula_title, formula_note) = formulas(timeline);
+    if let (Some(best), Some(totals), Some(today)) = (best, formulas, today_total) {
+        let more = totals[best] - today;
+        if more >= 0.5 {
+            let system = &timeline.systems[best];
+            rework_note.push_str(&format!(
+                "\nYour plays would score most by the {} formula ({}): {} pp, {} more than by today's",
+                system.name,
+                month_year(system.start, &TimeZone::UTC),
+                thousands(totals[best]),
+                thousands(more)
+            ));
+        } else {
+            rework_note.push_str(&format!(
+                "\nToday's formula gives your plays the most: {} pp",
+                thousands(today)
+            ));
+        }
+    }
     let spark_top = peak.max(1.0);
     let spark_points: Vec<(f64, f64)> = timeline
         .points
@@ -777,9 +848,6 @@ pub fn view(timeline: &SavedTimeline, zone: &TimeZone) -> Option<TimelineView> {
         rework_title,
         rework_note,
         rework_bars,
-        formula_title,
-        formula_note,
-        formula_bars,
         firsts_then: first_rows(&timeline.firsts_then, &timeline.systems, zone),
         firsts_now: first_rows(&timeline.firsts_now, &timeline.systems, zone),
         totals_then: total_rows(
@@ -789,92 +857,6 @@ pub fn view(timeline: &SavedTimeline, zone: &TimeZone) -> Option<TimelineView> {
         ),
         totals_now: total_rows(&timeline.totals_now, &|_| false, zone),
     })
-}
-
-fn formulas(timeline: &SavedTimeline) -> (Vec<Bar>, String, String) {
-    let count = timeline.formulas.len().min(timeline.systems.len());
-    if count == 0 {
-        return (Vec::new(), String::new(), String::new());
-    }
-    let years: Vec<i64> = timeline
-        .systems
-        .iter()
-        .map(|system| year_of(system.start))
-        .collect();
-    let label = |index: usize| {
-        let system = &timeline.systems[index];
-        let mark = if system.approximate { "\u{2248}" } else { "" };
-        if index + 1 == count {
-            "Now".to_owned()
-        } else if years.iter().filter(|year| **year == years[index]).count() > 1 {
-            let name = month_year(system.start, &TimeZone::UTC);
-            let mut parts = name.split(' ');
-            let month = parts.next().unwrap_or_default();
-            let year = parts.next().unwrap_or_default();
-            format!("{mark}{month} {}", &year[year.len().saturating_sub(2)..])
-        } else {
-            format!("{mark}{}", years[index])
-        }
-    };
-    let exact: Vec<usize> = (0..count)
-        .filter(|index| !timeline.systems[*index].approximate)
-        .collect();
-    let largest = timeline.formulas[..count]
-        .iter()
-        .copied()
-        .fold(0.0, f64::max)
-        .max(1.0);
-    let today = count - 1;
-    let best = exact
-        .iter()
-        .copied()
-        .max_by(|a, b| timeline.formulas[*a].total_cmp(&timeline.formulas[*b]));
-    let worst = exact
-        .iter()
-        .copied()
-        .min_by(|a, b| timeline.formulas[*a].total_cmp(&timeline.formulas[*b]));
-    let bars = (0..count)
-        .map(|index| {
-            let tone = if index == today {
-                1
-            } else if Some(index) == best {
-                2
-            } else if Some(index) == worst {
-                3
-            } else {
-                0
-            };
-            Bar {
-                label: label(index),
-                value: (timeline.formulas[index] / largest) as f32,
-                up: tone == 2,
-                text: if tone == 0 {
-                    String::new()
-                } else {
-                    thousands(timeline.formulas[index])
-                },
-                tone,
-                tip: String::new(),
-            }
-        })
-        .collect();
-    let Some(best) = best else {
-        return (bars, String::new(), String::new());
-    };
-    let title = if best == today {
-        "Today's formula is your best one".to_owned()
-    } else {
-        format!(
-            "Your plays score best under the {} formula",
-            label(best).trim_start_matches('\u{2248}')
-        )
-    };
-    let note = format!(
-        "{} pp, {} vs today",
-        thousands(timeline.formulas[best]),
-        signed(timeline.formulas[best] - timeline.formulas[today])
-    );
-    (bars, title, note)
 }
 
 #[cfg(test)]
@@ -1168,22 +1150,53 @@ mod tests {
         assert_eq!(shown.rework_title, "Reworks took 200 pp from you");
         assert_eq!(
             shown.rework_bars.len(),
-            2,
-            "a rework that changed nothing is left out"
+            3,
+            "a rework that changed nothing still gets its row"
         );
         assert_eq!(shown.summary_pp, "8,400 pp");
         assert_eq!(shown.summary_lost, "60 lost");
     }
 
     #[test]
-    fn the_best_formula_is_chosen_among_exact_ones() {
+    fn every_rework_is_a_row_from_the_newest_with_the_pp_of_all_plays_by_its_formula() {
         let shown = view(&timeline(), &TimeZone::UTC).unwrap();
+        let rows: Vec<(&str, &str, &str, bool)> = shown
+            .rework_bars
+            .iter()
+            .map(|bar| {
+                (
+                    bar.label.as_str(),
+                    bar.text.as_str(),
+                    bar.pp.as_str(),
+                    bar.best,
+                )
+            })
+            .collect();
         assert_eq!(
-            shown.formula_title,
-            "Your plays score best under the 2019 formula"
+            rows,
+            [
+                (
+                    "Nov 2021 \u{b7} The big rework",
+                    "\u{2212}400",
+                    "8,460 pp",
+                    false
+                ),
+                (
+                    "Feb 2019 \u{b7} Angles and streams",
+                    "+200",
+                    "9,050 pp",
+                    true
+                ),
+                ("May 2018 \u{b7} Hidden rework", "0", "8,800 pp", false),
+            ]
         );
-        assert_eq!(shown.formula_note, "9,050 pp, +590 vs today");
-        assert_eq!(shown.formula_bars[0].label, "\u{2248}2014");
+        assert!(
+            shown.rework_note.ends_with(
+                "\nYour plays would score most by the Angles and streams formula (Feb 2019): 9,050 pp, 590 more than by today's"
+            ),
+            "{}",
+            shown.rework_note
+        );
     }
 
     #[test]
@@ -1213,7 +1226,7 @@ mod tests {
         assert_eq!(shown.totals_now[0].date, "1 Mar 2017");
         assert!(shown.chart.hover[0].head.ends_with("\u{2248}500 pp"));
         assert!(!shown.chart.hover[1].head.contains('\u{2248}'));
-        assert_eq!(shown.rework_bars[0].text, "\u{2248}+100");
+        assert_eq!(shown.rework_bars[2].text, "\u{2248}+100");
         assert_eq!(shown.rework_bars[1].text, "+200");
         assert_eq!(shown.rework_title, "Reworks took \u{2248}100 pp from you");
     }
@@ -1241,11 +1254,11 @@ mod tests {
         ];
         let shown = view(&shown_timeline, &TimeZone::UTC).unwrap();
         assert_eq!(
-            shown.rework_bars[0].tip,
+            shown.rework_bars[1].tip,
             "Moved most:\nHidamari no Uta [Expert]: 527 \u{2192} 219\nLonely Go! [Fiery's Extreme]: 318 \u{2192} 346"
         );
         assert_eq!(
-            view(&timeline(), &TimeZone::UTC).unwrap().rework_bars[0].tip,
+            view(&timeline(), &TimeZone::UTC).unwrap().rework_bars[1].tip,
             ""
         );
     }
@@ -1270,7 +1283,7 @@ mod tests {
         ];
         let shown = view(&shown_timeline, &TimeZone::UTC).unwrap();
         assert_eq!(
-            shown.rework_bars[0].tip,
+            shown.rework_bars[1].tip,
             "Moved most:\nHidamari no Uta (-Keitaro) [Expert]: 446 \u{2192} 254\nHidamari no Uta (Seto Kousuke) [Expert]: 296 \u{2192} 188\nZan'ei [Expert]: 316 \u{2192} 255"
         );
     }
@@ -1283,7 +1296,7 @@ mod tests {
         shown_timeline.reworks[0].after = 4_100.0;
         let west = TimeZone::fixed(jiff::tz::offset(-5));
         let shown = view(&shown_timeline, &west).unwrap();
-        assert_eq!(shown.rework_bars[0].label, "May 2018 \u{b7} Hidden rework");
+        assert_eq!(shown.rework_bars[2].label, "May 2018 \u{b7} Hidden rework");
         let boundary = shown_timeline.points[1].time;
         let point = shown_timeline
             .points

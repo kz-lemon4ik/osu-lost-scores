@@ -59,6 +59,8 @@ fn bars(items: &[Bar]) -> ModelRc<BarItem> {
                 text: bar.text.as_str().into(),
                 tone: bar.tone,
                 tip: bar.tip.as_str().into(),
+                pp: bar.pp.as_str().into(),
+                best: bar.best,
             })
             .collect::<Vec<_>>(),
     ))
@@ -115,9 +117,6 @@ pub fn show(state: &State, view: Option<&TimelineView>, covers: Option<&Path>) {
     state.set_rework_title(view.rework_title.as_str().into());
     state.set_rework_note(view.rework_note.as_str().into());
     state.set_rework_bars(bars(&view.rework_bars));
-    state.set_formula_title(view.formula_title.as_str().into());
-    state.set_formula_note(view.formula_note.as_str().into());
-    state.set_formula_bars(bars(&view.formula_bars));
     state.set_chart_hover_x(-1.0);
     state.set_medal_card_show(false);
     firsts(state, view, state.get_firsts_now(), covers);
