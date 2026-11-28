@@ -18,20 +18,20 @@ let now = performance(System::live(), &map, &score);
 | From | System | Formula |
 |---|---|---|
 | 2014-01-27 | ppv2 launch ≈ | rosu-pp-older `osu_2014_may` |
-| 2014-07 | July 2014 ≈ | `osu_2014_july` |
-| 2015-02 | February 2015 ≈ | `osu_2015_february` |
-| 2015-04 | April 2015 ≈ | `osu_2015_april` (osu-performance, 2016) |
+| 2014-07 | Length bonus ≈ | `osu_2014_july` |
+| 2015-02 | Small circle bonus ≈ | `osu_2015_february` |
+| 2015-04 | CS hotfix ≈ | `osu_2015_april` (osu-performance, 2016) |
 | 2017-12-06 | Touch device nerf | `osu_2015_april` with the touch device penalty |
 | 2018-05-16 | Hidden rework | `osu_2018` |
 | 2019-02-05 | Angles and streams | `osu_2019` |
-| 2021-01-14 | January 2021 | `osu_2021_january` |
-| 2021-07-27 | July 2021 | `osu_2021_july` |
-| 2021-11-09 | The big rework | `osu_2021_november` |
-| 2022-09-30 | September 2022 | `osu_2022` |
-| 2024-10-28 | Classic score update | `osu_2024` |
-| 2025-03-06 | March 2025 | `osu_2025` |
-| 2025-10-29 | October 2025 | rosu-pp 4.0 |
-| 2026-07-03 | July 2026 | the live formula, kz-lemon4ik/rosu-pp |
+| 2021-01-14 | AR11 and miss penalty | `osu_2021_january` |
+| 2021-07-27 | Difficulty spike nerf | `osu_2021_july` |
+| 2021-11-09 | Aim and rhythm rework | `osu_2021_november` |
+| 2022-09-30 | Speed accuracy scaling | `osu_2022` |
+| 2024-10-28 | Combo scaling removal | `osu_2024` |
+| 2025-03-06 | Acute angle rework | `osu_2025` |
+| 2025-10-29 | Slider break estimation | rosu-pp 4.0 |
+| 2026-07-03 | Reading skill | the live formula, kz-lemon4ik/rosu-pp |
 
 ≈ marks systems whose switch dates are known only to the month; before April
 2015 the formulas are reconstructions.

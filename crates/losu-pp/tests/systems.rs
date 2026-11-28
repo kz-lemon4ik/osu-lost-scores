@@ -179,3 +179,27 @@ fn a_play_with_mods_osu_does_not_rank_still_has_stars_but_no_pp() {
     assert_eq!(rated.pp, 0.0);
     assert!(rated.stars > 0.0);
 }
+
+#[test]
+fn every_system_says_what_it_changed_rather_than_its_month() {
+    let months = [
+        "January",
+        "February",
+        "March",
+        "April",
+        "May",
+        "June",
+        "July",
+        "August",
+        "September",
+        "October",
+        "November",
+        "December",
+    ];
+    for system in System::ALL {
+        let name = system.name();
+        assert!(!months.iter().any(|month| name.contains(month)), "{name}");
+    }
+    assert_eq!(System::October2024.name(), "Combo scaling removal");
+    assert_eq!(System::July2026.name(), "Reading skill");
+}

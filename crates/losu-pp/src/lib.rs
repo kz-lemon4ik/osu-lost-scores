@@ -72,20 +72,20 @@ impl System {
     pub const fn name(self) -> &'static str {
         match self {
             System::Launch2014 => "ppv2 launch",
-            System::July2014 => "July 2014",
-            System::February2015 => "February 2015",
-            System::April2015 => "April 2015",
+            System::July2014 => "Length bonus",
+            System::February2015 => "Small circle bonus",
+            System::April2015 => "CS hotfix",
             System::December2017 => "Touch device nerf",
             System::May2018 => "Hidden rework",
             System::February2019 => "Angles and streams",
-            System::January2021 => "January 2021",
-            System::July2021 => "July 2021",
-            System::November2021 => "The big rework",
-            System::September2022 => "September 2022",
-            System::October2024 => "Classic score update",
-            System::March2025 => "March 2025",
-            System::October2025 => "October 2025",
-            System::July2026 => "July 2026",
+            System::January2021 => "AR11 and miss penalty",
+            System::July2021 => "Difficulty spike nerf",
+            System::November2021 => "Aim and rhythm rework",
+            System::September2022 => "Speed accuracy scaling",
+            System::October2024 => "Combo scaling removal",
+            System::March2025 => "Acute angle rework",
+            System::October2025 => "Slider break estimation",
+            System::July2026 => "Reading skill",
         }
     }
 
