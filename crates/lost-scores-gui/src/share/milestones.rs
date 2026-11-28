@@ -700,7 +700,11 @@ pub fn chart_in(
         .collect();
     let shown = stats(timeline)?;
     Some(Chart {
-        subtitle: format!("total pp, {} to {}", year_of(start), year_of(end)),
+        subtitle: format!(
+            "pp plays and total pp, {} to {}",
+            year_of(start),
+            year_of(end)
+        ),
         path: curve.path(),
         plays_path,
         ticks,
@@ -1028,7 +1032,7 @@ mod tests {
                 .all(|pair| pair[0].y > pair[1].y)
         );
         assert_eq!(labels(&card.chart.years), ["2018", "2019"]);
-        assert_eq!(card.chart.subtitle, "total pp, 2017 to 2019");
+        assert_eq!(card.chart.subtitle, "pp plays and total pp, 2017 to 2019");
     }
 
     fn path_ys(path: &str) -> Vec<f64> {

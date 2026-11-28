@@ -58,19 +58,9 @@ const IMAGES: [(&str, &str, &str, &str); 6] = [
     (BADGE_FILE, "Badge", "badge", LOST_SECTION),
     (LOST_FILE, "Lost Scores", "lost", LOST_SECTION),
     (POTENTIAL_FILE, "Potential Top", "potential", LOST_SECTION),
-    (
-        MILESTONES_FILE,
-        "Milestones",
-        "milestones",
-        MILESTONES_SECTION,
-    ),
-    (
-        ACCOUNT_FILE,
-        "Account milestones",
-        "account",
-        MILESTONES_SECTION,
-    ),
-    (STARS_FILE, "Star milestones", "stars", MILESTONES_SECTION),
+    (MILESTONES_FILE, "Plays", "milestones", MILESTONES_SECTION),
+    (ACCOUNT_FILE, "Account", "account", MILESTONES_SECTION),
+    (STARS_FILE, "Stars", "stars", MILESTONES_SECTION),
 ];
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -862,9 +852,9 @@ mod tests {
                 "Badge",
                 "Lost Scores",
                 "Potential Top",
-                "Milestones",
-                "Account milestones",
-                "Star milestones"
+                "Plays",
+                "Account",
+                "Stars"
             ]
         );
         assert_eq!(found[3].kind, "milestones");

@@ -63,7 +63,7 @@ pub fn stars_card(timeline: &SavedTimeline, zone: &TimeZone) -> Option<StarsCard
             })
     };
     Some(StarsCard {
-        subtitle: format!("stars, {low}\u{2605} to {high}\u{2605}"),
+        subtitle: format!("passes, full combos and perfects, {low}\u{2605} to {high}\u{2605}"),
         best_pass: best(&stars.then.pass),
         best_full_combo: best(&stars.then.full_combo),
         best_perfect: best(&stars.then.perfect),
@@ -179,7 +179,10 @@ mod tests {
             rings(&card.sections[1].lanes[1]),
             (2, vec![(Ring::Today, "2.40", "2.50")])
         );
-        assert_eq!(card.subtitle, "stars, 1\u{2605} to 7\u{2605}");
+        assert_eq!(
+            card.subtitle,
+            "passes, full combos and perfects, 1\u{2605} to 7\u{2605}"
+        );
         assert_eq!(
             [
                 card.best_pass.as_str(),
