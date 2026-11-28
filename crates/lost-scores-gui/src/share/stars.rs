@@ -26,6 +26,12 @@ impl StarsCard {
             .map(|lane| lane.plays.len().div_ceil(PER_ROW))
             .sum()
     }
+
+    pub fn noted_rows(&self) -> usize {
+        crate::share::milestones::noted_rows(
+            self.sections.iter().flat_map(|section| &section.lanes),
+        )
+    }
 }
 
 pub fn stars_card(timeline: &SavedTimeline, zone: &TimeZone) -> Option<StarsCard> {

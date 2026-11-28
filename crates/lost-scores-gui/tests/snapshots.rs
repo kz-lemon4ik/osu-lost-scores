@@ -1394,6 +1394,10 @@ fn milestones_timeline() -> lost_scores_app::timeline::SavedTimeline {
             _ => "",
         }
         .to_owned();
+        first.overweighted = first.title == "Hidamari no Uta";
+    }
+    if let Some(first) = timeline.firsts_then.get_mut(1) {
+        first.deleted = true;
     }
     timeline
 }

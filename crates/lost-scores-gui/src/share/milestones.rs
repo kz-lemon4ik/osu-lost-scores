@@ -132,6 +132,18 @@ impl MilestonesCard {
             .map(|lane| lane.plays.len().div_ceil(PER_ROW))
             .sum()
     }
+
+    pub fn noted_rows(&self) -> usize {
+        noted_rows(&self.lanes)
+    }
+}
+
+pub fn noted_rows<'a>(lanes: impl IntoIterator<Item = &'a Lane>) -> usize {
+    lanes
+        .into_iter()
+        .filter(|lane| lane.plays.iter().any(|play| !play.note.is_empty()))
+        .map(|lane| lane.plays.len().div_ceil(PER_ROW))
+        .sum()
 }
 
 pub fn cover_keys(timeline: &SavedTimeline) -> Vec<CoverKey> {

@@ -774,8 +774,9 @@ component ChartKey inherits HorizontalLayout {
 
 export component MilestonePlayView inherits Rectangle {
     in property <ShareMilestonePlay> play;
+    in property <bool> tall;
     width: 276px;
-    height: 80px;
+    height: root.tall ? 96px : 80px;
     border-radius: 12px;
     background: T.row.with-alpha(0.92);
     Image {
@@ -804,9 +805,10 @@ export component MilestonePlayView inherits Rectangle {
     }
     if root.play.ring != 3: VerticalLayout {
         x: 76px;
-        y: 8px;
+        y: 0px;
         width: parent.width - 84px;
-        height: 66px;
+        height: parent.height;
+        alignment: center;
         spacing: 0px;
         Text {
             text: root.play.title;
@@ -856,6 +858,13 @@ export component MilestonePlayView inherits Rectangle {
                 font-size: 14px;
                 font-weight: 600;
             }
+        }
+        if root.play.note != "": Text {
+            width: max(0px, parent.width - root.play.mods.length * 26px - 4px);
+            text: root.play.note;
+            color: T.warn;
+            font-size: 11px;
+            overflow: elide;
         }
     }
     if root.play.ring != 3: HorizontalLayout {
@@ -1123,12 +1132,13 @@ export component ShareMilestones inherits Window {
     in property <[ShareMark]> years;
     in property <[ShareMilestoneLane]> lanes;
     in property <int> rows;
+    in property <int> noted-rows;
     in property <string> since;
     in property <string> now-pp;
     in property <string> peak;
     in property <string> reworks;
     in property <int> reworks-tone;
-    out property <length> image-height: 498px + root.rows * 90px;
+    out property <length> image-height: 498px + root.rows * 90px + root.noted-rows * 16px;
     width: 980px;
     height: root.image-height;
     background: transparent;
@@ -1181,7 +1191,7 @@ export component ShareMilestones inherits Window {
                 VerticalLayout {
                     spacing: 10px;
                     for lane in root.lanes: HorizontalLayout {
-                        height: Math.ceil(lane.plays.length / 3) * 90px - 10px;
+                        height: Math.ceil(lane.plays.length / 3) * (lane.noted ? 106px : 90px) - 10px;
                         spacing: 12px;
                         alignment: start;
                         Rectangle {
@@ -1201,8 +1211,9 @@ export component ShareMilestones inherits Window {
                             width: 3 * 286px - 10px;
                             for play[index] in lane.plays: MilestonePlayView {
                                 x: Math.mod(index, 3) * 286px;
-                                y: Math.floor(index / 3) * 90px;
+                                y: Math.floor(index / 3) * (lane.noted ? 106px : 90px);
                                 play: play;
+                                tall: lane.noted;
                             }
                         }
                     }
@@ -1448,10 +1459,11 @@ export component ShareStars inherits Window {
     in property <string> subtitle;
     in property <[ShareStarSection]> sections;
     in property <int> rows;
+    in property <int> noted-rows;
     in property <string> best-pass;
     in property <string> best-full-combo;
     in property <string> best-perfect;
-    out property <length> image-height: 277px + root.rows * 90px + root.sections.length * 39px;
+    out property <length> image-height: 277px + root.rows * 90px + root.noted-rows * 16px + root.sections.length * 39px;
     width: 980px;
     height: root.image-height;
     background: transparent;
@@ -1499,7 +1511,7 @@ export component ShareStars inherits Window {
                         vertical-alignment: center;
                     }
                     for lane in section.lanes: HorizontalLayout {
-                        height: Math.ceil(lane.plays.length / 3) * 90px - 10px;
+                        height: Math.ceil(lane.plays.length / 3) * (lane.noted ? 106px : 90px) - 10px;
                         spacing: 12px;
                         alignment: start;
                         Rectangle {
@@ -1519,8 +1531,9 @@ export component ShareStars inherits Window {
                             width: 3 * 286px - 10px;
                             for play[index] in lane.plays: MilestonePlayView {
                                 x: Math.mod(index, 3) * 286px;
-                                y: Math.floor(index / 3) * 90px;
+                                y: Math.floor(index / 3) * (lane.noted ? 106px : 90px);
                                 play: play;
+                                tall: lane.noted;
                             }
                         }
                     }

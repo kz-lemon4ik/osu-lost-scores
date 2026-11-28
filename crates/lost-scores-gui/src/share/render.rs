@@ -374,6 +374,7 @@ pub fn render_images(
             milestone.to_string()
         }));
         picture.set_rows(i32::try_from(card.rows()).unwrap_or(i32::MAX));
+        picture.set_noted_rows(i32::try_from(card.noted_rows()).unwrap_or(i32::MAX));
         picture.set_since(card.chart.since.as_str().into());
         picture.set_now_pp(card.chart.now.as_str().into());
         picture.set_peak(card.chart.peak.as_str().into());
@@ -454,6 +455,7 @@ pub fn render_images(
                 .collect::<Vec<_>>(),
         )));
         picture.set_rows(i32::try_from(card.rows()).unwrap_or(i32::MAX));
+        picture.set_noted_rows(i32::try_from(card.noted_rows()).unwrap_or(i32::MAX));
         picture.set_best_pass(card.best_pass.as_str().into());
         picture.set_best_full_combo(card.best_full_combo.as_str().into());
         picture.set_best_perfect(card.best_perfect.as_str().into());
