@@ -153,12 +153,27 @@ pub fn cover_keys(timeline: &SavedTimeline) -> Vec<CoverKey> {
             .chain(&fair.firsts_now)
             .chain(&fair.regains)
     });
+    let stars = &timeline.stars;
+    let stars = [
+        &stars.then,
+        &stars.now,
+        &stars.then_strict,
+        &stars.now_strict,
+    ]
+    .into_iter()
+    .flat_map(|kind| {
+        kind.pass
+            .iter()
+            .chain(&kind.full_combo)
+            .chain(&kind.perfect)
+    });
     let mut keys: Vec<CoverKey> = timeline
         .firsts_then
         .iter()
         .chain(&timeline.firsts_now)
         .chain(&timeline.regains)
         .chain(fair)
+        .chain(stars)
         .filter(|first| first.beatmapset_id > 0)
         .map(|first| CoverKey::Set(first.beatmapset_id))
         .collect();
@@ -352,7 +367,7 @@ mod tests {
     }
 
     #[test]
-    fn covers_are_fetched_for_the_firsts_and_returns_of_both_histories() {
+    fn covers_are_fetched_for_the_firsts_returns_and_star_milestones_of_both_histories() {
         let timeline = SavedTimeline {
             made_at: 1_600_000_000,
             first_play: Some(1_500_000_000),
@@ -364,7 +379,19 @@ mod tests {
             regains: vec![first(5)],
             totals_then: Vec::new(),
             totals_now: Vec::new(),
-            stars: Default::default(),
+            stars: lost_scores_app::timeline::StarMilestones {
+                then: lost_scores_app::timeline::SavedStars {
+                    pass: vec![first(7)],
+                    full_combo: vec![first(8)],
+                    perfect: Vec::new(),
+                },
+                now: lost_scores_app::timeline::SavedStars {
+                    pass: vec![first(7)],
+                    full_combo: Vec::new(),
+                    perfect: vec![first(9)],
+                },
+                ..Default::default()
+            },
             formulas: Vec::new(),
             fair: Some(FairHistory {
                 points: Vec::new(),
@@ -380,7 +407,7 @@ mod tests {
         };
         assert_eq!(
             cover_keys(&timeline),
-            [1, 2, 3, 4, 5, 6].map(CoverKey::Set).to_vec()
+            [1, 2, 3, 4, 5, 6, 7, 8, 9].map(CoverKey::Set).to_vec()
         );
     }
 }
