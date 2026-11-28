@@ -13,8 +13,8 @@ use lost_scores_core::maps::MapStatus;
 use lost_scores_gui::share::model::ShareOptions;
 use lost_scores_gui::share::rasters::Fetch;
 use lost_scores_gui::share::render::{
-    BADGE_FILE, Caches, LOST_FILE, MILESTONES_FILE, POTENTIAL_FILE, Prepared, Rendered,
-    render_images, render_with, use_offscreen_platform,
+    ACCOUNT_FILE, BADGE_FILE, Caches, LOST_FILE, MILESTONES_FILE, POTENTIAL_FILE, Prepared,
+    Rendered, render_images, render_with, use_offscreen_platform,
 };
 
 const MADE_AT: i64 = 1_794_649_471;
@@ -203,6 +203,66 @@ fn the_milestones_picture_shows_each_play_in_its_cover_inside_a_thin_frame() {
         !near(corner, [170, 85, 43]) && !near(corner, [0xa2, 0x8a, 0xea]),
         "{corner:?}"
     );
+}
+
+#[test]
+fn the_account_picture_lists_every_thousand_under_the_chart() {
+    use lost_scores_app::timeline::SavedTimeline;
+    use lost_scores_core::timeline::{TimelinePoint, TotalMark};
+
+    use_offscreen_platform().unwrap();
+    let dir = tempfile::tempdir().unwrap();
+    let caches = Caches {
+        covers: None,
+        avatars: None,
+    };
+    let point = |time: i64, kept: f64| TimelinePoint {
+        time,
+        kept,
+        all: kept,
+        today: kept,
+    };
+    let total = |milestone: u32, time: i64| TotalMark { milestone, time };
+    let mut history = scan(Vec::new(), None);
+    history.timeline = Some(SavedTimeline {
+        made_at: MADE_AT,
+        first_play: Some(MADE_AT - 900 * 86_400),
+        systems: Vec::new(),
+        points: vec![
+            point(MADE_AT - 900 * 86_400, 50.0),
+            point(MADE_AT - 400 * 86_400, 1_500.0),
+            point(MADE_AT, 3_200.0),
+        ],
+        reworks: Vec::new(),
+        firsts_then: Vec::new(),
+        firsts_now: Vec::new(),
+        regains: Vec::new(),
+        totals_then: vec![
+            total(1_000, MADE_AT - 500 * 86_400),
+            total(2_000, MADE_AT - 300 * 86_400),
+            total(3_000, MADE_AT - 30 * 86_400),
+        ],
+        totals_now: vec![total(1_000, MADE_AT - 520 * 86_400)],
+        stars: Default::default(),
+        formulas: Vec::new(),
+        fair: None,
+        playcounts: Vec::new(),
+    });
+    let folder = save(&dir.path().join("scans"), &history).unwrap();
+    let options = ShareOptions {
+        count: 5,
+        include_all: false,
+        show_lost_in_top: true,
+    };
+    let written = render_with(&folder, &options, &caches, &mut Offline)
+        .unwrap()
+        .paths;
+    assert!(!written.iter().any(|path| path.ends_with(MILESTONES_FILE)));
+    let account = written
+        .iter()
+        .find(|path| path.ends_with(ACCOUNT_FILE))
+        .unwrap();
+    assert_eq!(size(account), (1960, 2 * (554 + 3 * 46)));
 }
 
 #[test]

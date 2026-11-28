@@ -23,6 +23,7 @@ use slint::{
 };
 
 use crate::avatar;
+use crate::share::account::{self, account_card};
 use crate::share::art::{self, Art};
 use crate::share::milestones::{self, Lane, Mark, Ring, milestones_card};
 use crate::share::model::{
@@ -33,8 +34,8 @@ use crate::share::rasters::{self, CachedCovers, CoverKey, Fetch, HttpFetch};
 use crate::table::when_day;
 use crate::view::{color, status_chip};
 use crate::{
-    ShareArt, ShareBadge, ShareItem, ShareLost, ShareMark, ShareMilestoneLane, ShareMilestonePlay,
-    ShareMilestones, ShareMod, SharePotential,
+    ShareAccount, ShareAccountRow, ShareArt, ShareBadge, ShareItem, ShareLost, ShareMark,
+    ShareMilestoneLane, ShareMilestonePlay, ShareMilestones, ShareMod, SharePotential,
 };
 
 pub const FAILURE_PREFIX: &str = "cannot render the share images: ";
@@ -45,12 +46,14 @@ pub const LOST_FILE: &str = "lost_scores.png";
 pub const POTENTIAL_FILE: &str = "potential_top.png";
 pub const BADGE_FILE: &str = "summary_badge.png";
 pub const MILESTONES_FILE: &str = "milestones.png";
+pub const ACCOUNT_FILE: &str = "milestones_account.png";
 
-const IMAGES: [(&str, &str, &str); 4] = [
+const IMAGES: [(&str, &str, &str); 5] = [
     (BADGE_FILE, "Badge", "badge"),
     (LOST_FILE, "Lost Scores", "lost"),
     (POTENTIAL_FILE, "Potential Top", "potential"),
     (MILESTONES_FILE, "Milestones", "milestones"),
+    (ACCOUNT_FILE, "Account milestones", "account"),
 ];
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -341,22 +344,22 @@ pub fn render_images(
         picture.set_art(share_art(&art));
         picture.set_nick(SharedString::from(scan.player_name.as_str()));
         picture.set_date(day.as_str().into());
-        picture.set_subtitle(card.subtitle.as_str().into());
-        picture.set_path(card.path.as_str().into());
-        picture.set_today_path(card.today_path.as_str().into());
-        picture.set_plays_path(card.plays_path.as_str().into());
-        picture.set_plays_label(card.plays_label.as_str().into());
-        picture.set_ticks(share_marks(&card.ticks));
-        picture.set_firsts(share_marks(&card.firsts));
-        picture.set_again(share_marks(&card.again));
-        picture.set_years(share_marks(&card.years));
+        picture.set_subtitle(card.chart.subtitle.as_str().into());
+        picture.set_path(card.chart.path.as_str().into());
+        picture.set_today_path(card.chart.today_path.as_str().into());
+        picture.set_plays_path(card.chart.plays_path.as_str().into());
+        picture.set_plays_label(card.chart.plays_label.as_str().into());
+        picture.set_ticks(share_marks(&card.chart.ticks));
+        picture.set_firsts(share_marks(&card.chart.firsts));
+        picture.set_again(share_marks(&card.chart.again));
+        picture.set_years(share_marks(&card.chart.years));
         picture.set_lanes(milestone_lanes(&card.lanes, prepared, &art));
         picture.set_rows(i32::try_from(card.rows()).unwrap_or(i32::MAX));
-        picture.set_since(card.since.as_str().into());
-        picture.set_now_pp(card.now.as_str().into());
-        picture.set_peak(card.peak.as_str().into());
-        picture.set_reworks(card.reworks.as_str().into());
-        picture.set_reworks_tone(card.reworks_tone as i32);
+        picture.set_since(card.chart.since.as_str().into());
+        picture.set_now_pp(card.chart.now.as_str().into());
+        picture.set_peak(card.chart.peak.as_str().into());
+        picture.set_reworks(card.chart.reworks.as_str().into());
+        picture.set_reworks_tone(card.chart.reworks_tone as i32);
         picture.set_backdrop(wide_backdrop(picture.get_image_height()));
         picture.set_backdrop_height(backdrop_height(picture.get_image_height()));
         images.push(draw(
@@ -364,6 +367,55 @@ pub fn render_images(
             980.0,
             picture.get_image_height(),
             MILESTONES_FILE,
+        )?);
+    }
+
+    if let Some(card) = scan
+        .timeline
+        .as_ref()
+        .and_then(|timeline| account_card(timeline, zone))
+    {
+        let picture = ShareAccount::new()?;
+        picture.set_avatar(avatar(&prepared.header_avatar));
+        picture.set_art(share_art(&art));
+        picture.set_nick(SharedString::from(scan.player_name.as_str()));
+        picture.set_date(day.as_str().into());
+        picture.set_subtitle(card.chart.subtitle.as_str().into());
+        picture.set_path(card.chart.path.as_str().into());
+        picture.set_today_path(card.chart.today_path.as_str().into());
+        picture.set_plays_path(card.chart.plays_path.as_str().into());
+        picture.set_plays_label(card.chart.plays_label.as_str().into());
+        picture.set_ticks(share_marks(&card.chart.ticks));
+        picture.set_firsts(share_marks(&card.chart.firsts));
+        picture.set_years(share_marks(&card.chart.years));
+        picture.set_track_years(share_marks(&card.years));
+        picture.set_track(account::TRACK as f32);
+        picture.set_rows(ModelRc::new(VecModel::from(
+            card.rows
+                .iter()
+                .map(|row| ShareAccountRow {
+                    label: row.label.as_str().into(),
+                    then_x: row.then_x,
+                    now_x: row.now_x.unwrap_or(row.then_x),
+                    has_now: row.now_x.is_some(),
+                    then_text: row.then_text.as_str().into(),
+                    now_text: row.now_text.as_str().into(),
+                    gap: row.gap.as_str().into(),
+                })
+                .collect::<Vec<_>>(),
+        )));
+        picture.set_since(card.chart.since.as_str().into());
+        picture.set_now_pp(card.chart.now.as_str().into());
+        picture.set_peak(card.chart.peak.as_str().into());
+        picture.set_reworks(card.chart.reworks.as_str().into());
+        picture.set_reworks_tone(card.chart.reworks_tone as i32);
+        picture.set_backdrop(wide_backdrop(picture.get_image_height()));
+        picture.set_backdrop_height(backdrop_height(picture.get_image_height()));
+        images.push(draw(
+            &picture,
+            980.0,
+            picture.get_image_height(),
+            ACCOUNT_FILE,
         )?);
     }
     Ok(images)
@@ -660,8 +712,8 @@ mod tests {
     use std::path::PathBuf;
 
     use super::{
-        BADGE_FILE, Choice, LOST_FILE, MILESTONES_FILE, POTENTIAL_FILE, Prepared, RenderArgs,
-        Rendered, guarded, images_in, png,
+        ACCOUNT_FILE, BADGE_FILE, Choice, LOST_FILE, MILESTONES_FILE, POTENTIAL_FILE, Prepared,
+        RenderArgs, Rendered, guarded, images_in, png,
     };
 
     fn parse(args: &[&str]) -> Result<RenderArgs, String> {
@@ -725,13 +777,21 @@ mod tests {
         assert_eq!(found[1].path, dir.path().join(LOST_FILE));
         std::fs::write(dir.path().join(POTENTIAL_FILE), b"x").unwrap();
         std::fs::write(dir.path().join(MILESTONES_FILE), b"x").unwrap();
+        std::fs::write(dir.path().join(ACCOUNT_FILE), b"x").unwrap();
         let found = images_in(dir.path());
         let labels: Vec<_> = found.iter().map(|image| image.label).collect();
         assert_eq!(
             labels,
-            ["Badge", "Lost Scores", "Potential Top", "Milestones"]
+            [
+                "Badge",
+                "Lost Scores",
+                "Potential Top",
+                "Milestones",
+                "Account milestones"
+            ]
         );
         assert_eq!(found[3].kind, "milestones");
+        assert_eq!(found[4].kind, "account");
     }
 
     #[test]

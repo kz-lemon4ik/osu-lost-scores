@@ -1,3 +1,4 @@
+pub mod account;
 pub mod art;
 pub mod milestones;
 pub mod model;

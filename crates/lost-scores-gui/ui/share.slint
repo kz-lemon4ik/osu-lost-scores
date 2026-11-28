@@ -1219,3 +1219,235 @@ export component ShareMilestones inherits Window {
         }
     }
 }
+
+export struct ShareAccountRow {
+    label: string,
+    then-x: length,
+    now-x: length,
+    has-now: bool,
+    then-text: string,
+    now-text: string,
+    gap: string,
+}
+
+component AccountKey inherits HorizontalLayout {
+    in property <bool> ring;
+    in property <string> label;
+    spacing: 7px;
+    Rectangle {
+        width: 12px;
+        Rectangle {
+            y: (parent.height - 12px) / 2;
+            width: 12px;
+            height: 12px;
+            border-radius: 6px;
+            background: root.ring ? transparent : T.acc;
+            border-width: root.ring ? 2.5px : 0px;
+            border-color: #ffffff;
+        }
+    }
+    Text {
+        text: root.label;
+        color: T.k;
+        font-size: 12.5px;
+        vertical-alignment: center;
+    }
+}
+
+export component ShareAccount inherits Window {
+    default-font-family: "Fredoka";
+    default-font-size: 14px;
+    in property <image> backdrop;
+    in property <length> backdrop-height: 440px;
+    in property <image> avatar;
+    in property <ShareArt> art;
+    in property <string> nick;
+    in property <string> date;
+    in property <string> subtitle;
+    in property <string> path;
+    in property <string> today-path;
+    in property <string> plays-path;
+    in property <string> plays-label;
+    in property <[ShareMark]> ticks;
+    in property <[ShareMark]> firsts;
+    in property <[ShareMark]> years;
+    in property <[ShareMark]> track-years;
+    in property <length> track: 470px;
+    in property <[ShareAccountRow]> rows;
+    in property <string> since;
+    in property <string> now-pp;
+    in property <string> peak;
+    in property <string> reworks;
+    in property <int> reworks-tone;
+    out property <length> image-height: 554px + root.rows.length * 46px;
+    width: 980px;
+    height: root.image-height;
+    background: transparent;
+    ShareFrame {
+        backdrop: root.backdrop;
+        backdrop-height: root.backdrop-height;
+        VerticalLayout {
+            padding: 28px;
+            spacing: 22px;
+            ShareHeader {
+                title: "Milestones";
+                subtitle: root.subtitle;
+                nick: root.nick;
+                date: root.date;
+                avatar: root.avatar;
+            }
+            MilestonesChart {
+                path: root.path;
+                today-path: root.today-path;
+                plays-path: root.plays-path;
+                plays-label: root.plays-label;
+                ticks: root.ticks;
+                firsts: root.firsts;
+                again: [];
+                years: root.years;
+            }
+            HorizontalLayout {
+                height: 50px;
+                spacing: 56px;
+                alignment: start;
+                MilestonesStat {
+                    value: root.since;
+                    label: "playing since";
+                }
+                MilestonesStat {
+                    value: root.now-pp;
+                    label: "pp now";
+                }
+                MilestonesStat {
+                    value: root.peak;
+                    label: "peak pp";
+                    tone: T.up;
+                }
+                MilestonesStat {
+                    value: root.reworks;
+                    label: "pp from reworks";
+                    tone: root.reworks-tone == 1 ? T.up : root.reworks-tone == 2 ? T.down : #ffffff;
+                }
+            }
+            Rectangle {
+                height: root.rows.length * 46px + 36px;
+                border-radius: 14px;
+                background: T.row.with-alpha(0.92);
+                for row[index] in root.rows: Rectangle {
+                    y: 10px + index * 46px;
+                    height: 46px;
+                    Rectangle {
+                        x: 12px;
+                        y: 4px;
+                        width: 60px;
+                        height: 38px;
+                        border-radius: 10px;
+                        background: #141318;
+                        Text {
+                            text: row.label;
+                            color: #ffffff;
+                            font-size: 17px;
+                            font-weight: 600;
+                            vertical-alignment: center;
+                            horizontal-alignment: center;
+                        }
+                    }
+                    Rectangle {
+                        x: 92px;
+                        y: parent.height / 2;
+                        width: root.track;
+                        height: 1px;
+                        background: #ffffff.with-alpha(0.06);
+                    }
+                    if row.has-now: Rectangle {
+                        x: 92px + min(row.then-x, row.now-x);
+                        y: parent.height / 2 - 1px;
+                        width: abs(row.now-x - row.then-x);
+                        height: 2px;
+                        background: T.arrow;
+                    }
+                    Rectangle {
+                        x: 92px + row.then-x - 6px;
+                        y: parent.height / 2 - 6px;
+                        width: 12px;
+                        height: 12px;
+                        border-radius: 6px;
+                        background: T.acc;
+                    }
+                    if row.has-now: Rectangle {
+                        x: 92px + row.now-x - 6px;
+                        y: parent.height / 2 - 6px;
+                        width: 12px;
+                        height: 12px;
+                        border-radius: 6px;
+                        border-width: 2.5px;
+                        border-color: #ffffff;
+                        background: T.row;
+                    }
+                    Rectangle {
+                        x: 92px + root.track + 22px;
+                        width: parent.width - self.x - 14px;
+                        Rectangle {
+                            x: 0;
+                            y: 7px;
+                            width: 10px;
+                            height: 10px;
+                            border-radius: 5px;
+                            background: T.acc;
+                        }
+                        Text {
+                            x: 18px;
+                            y: 3px;
+                            text: row.then-text;
+                            color: #ffffff;
+                            font-size: 12.5px;
+                            font-weight: 600;
+                        }
+                        if row.has-now: Rectangle {
+                            x: 0;
+                            y: 26px;
+                            width: 10px;
+                            height: 10px;
+                            border-radius: 5px;
+                            border-width: 2px;
+                            border-color: #ffffff;
+                        }
+                        Text {
+                            x: 18px;
+                            y: 22px;
+                            text: row.has-now ? row.now-text + "  \u{b7}  " + row.gap : row.gap;
+                            color: T.k2;
+                            font-size: 12px;
+                        }
+                    }
+                }
+                for year in root.track-years: Text {
+                    x: 92px + year.x - 24px;
+                    y: parent.height - 24px;
+                    width: 48px;
+                    text: year.label;
+                    color: T.k;
+                    font-size: 11.5px;
+                    horizontal-alignment: center;
+                }
+            }
+            HorizontalLayout {
+                height: 20px;
+                padding-left: 92px;
+                spacing: 22px;
+                alignment: start;
+                AccountKey {
+                    ring: false;
+                    label: "reached by the formula of that day";
+                }
+                AccountKey {
+                    ring: true;
+                    label: "by today's formula";
+                }
+            }
+            ShareFooter {
+                art: root.art;
+            }
+        }
+    }
+}
