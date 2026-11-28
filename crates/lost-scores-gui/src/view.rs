@@ -234,7 +234,12 @@ impl Model for RowsModel {
 
     fn row_data(&self, row_index: usize) -> Option<ScoreRow> {
         let index = self.source(row_index)?;
-        self.table.borrow().rows(self.tab.get()).get(index).map(row)
+        let tab = self.tab.get();
+        let mut shown = self.table.borrow().rows(tab).get(index).map(row)?;
+        if tab == Tab::Lost {
+            shown.place = (index + 1).to_string().into();
+        }
+        Some(shown)
     }
 
     fn model_tracker(&self) -> &dyn ModelTracker {
@@ -417,6 +422,43 @@ mod tests {
         assert_eq!(shown.link, "b/5");
         assert_eq!(shown.mods.row_count(), 2);
         assert_eq!((shown.c100, shown.c50, shown.miss), (12, 3, 1));
+    }
+
+    #[test]
+    fn lost_plays_are_numbered_in_the_order_they_are_listed() {
+        let lost: Vec<LostRow> = [300.0, 100.0, 200.0]
+            .map(|pp| LostRow {
+                pp,
+                title: format!("T{pp}"),
+                ..lost_row()
+            })
+            .to_vec();
+        let scan = SavedScan {
+            version: VERSION,
+            made_at: 1_725_406_740,
+            player_id: 1,
+            player_name: "Player".into(),
+            include_all: false,
+            check_missing: false,
+            lost,
+            lost_total: 3,
+            lost_ranked: 3,
+            before_cutoff: None,
+            timeline: None,
+            potential: None,
+        };
+        let table = std::rc::Rc::new(std::cell::RefCell::new(Table::in_zone(
+            &scan,
+            &TimeZone::UTC,
+        )));
+        let model = super::RowsModel::new(table);
+        model.show(Tab::Lost);
+        let places: Vec<String> = (0..3)
+            .map(|index| model.row_data(index).unwrap().place.to_string())
+            .collect();
+        assert_eq!(places, ["1", "2", "3"]);
+        model.narrow(Some(vec![2]));
+        assert_eq!(model.row_data(0).unwrap().place, "3");
     }
 
     #[test]
