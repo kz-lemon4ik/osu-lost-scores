@@ -37,6 +37,7 @@ pub fn choose_folder(dir: &Path) -> Result<String> {
 #[cfg(test)]
 mod tests {
     use std::cell::Cell;
+    use std::cell::RefCell;
     use std::rc::Rc;
 
     use i_slint_backend_testing::{AccessibleRole, ElementHandle};
@@ -99,6 +100,28 @@ mod tests {
         assert!(log_box());
         activate(&window, "Close");
         assert!(!log_box());
+    }
+
+    #[test]
+    fn a_click_on_the_overweighted_switch_box_or_words_flips_it() {
+        let (window, _calls) = keyboard_window();
+        let state = window.global::<State>();
+        let flips: Rc<RefCell<Vec<bool>>> = Rc::default();
+        let seen = flips.clone();
+        state.on_fair_toggled(move |fair| seen.borrow_mut().push(fair));
+        state.set_has_results(true);
+        window.window().set_size(LogicalSize::new(1400.0, 800.0));
+        settle();
+        activate(&window, "Milestones");
+        state.set_history_ready(true);
+        state.set_history_has_fair(true);
+        settle();
+        let toggle = ElementHandle::find_by_element_type_name(&window, "FairToggle")
+            .next()
+            .expect("the switch is shown");
+        toggle.mock_single_click(PointerEventButton::Left);
+        settle();
+        assert_eq!(*flips.borrow(), [true]);
     }
 
     #[test]
