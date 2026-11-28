@@ -5,7 +5,7 @@ use anyhow::{Context, Result};
 use image::imageops::{self, FilterType};
 use slint::{Rgba8Pixel, SharedPixelBuffer};
 
-use crate::share::render::{BADGE_FILE, ShareImage};
+use crate::share::render::{BADGE_FILE, SCALE as DRAWN_SCALE, ShareImage};
 
 pub const WIDE_LOGICAL: f32 = 980.0;
 pub const BADGE_LOGICAL: f32 = 520.0;
@@ -28,7 +28,13 @@ pub fn natural_width(path: &Path) -> f32 {
 }
 
 pub fn preview_pixels(natural: f32, room: f32, scale: f32) -> u32 {
-    ((natural.min(room) * scale).round() as u32).max(1)
+    let drawn = natural * DRAWN_SCALE;
+    let width = if natural >= WIDE_LOGICAL {
+        (room * scale).min(drawn)
+    } else {
+        natural.min(room) * scale
+    };
+    (width.round() as u32).max(1)
 }
 
 pub fn plan(images: &[ShareImage], room: f32, scale: f32) -> Vec<Wanted> {
@@ -138,10 +144,13 @@ mod tests {
     }
 
     #[test]
-    fn the_width_is_the_room_up_to_the_natural_width_times_the_scale() {
+    fn a_big_picture_fills_the_room_up_to_the_pixels_it_was_drawn_with() {
         assert_eq!(preview_pixels(WIDE_LOGICAL, 584.0, 1.25), 730);
-        assert_eq!(preview_pixels(WIDE_LOGICAL, 1500.0, 1.25), 1225);
+        assert_eq!(preview_pixels(WIDE_LOGICAL, 1500.0, 1.25), 1875);
+        assert_eq!(preview_pixels(WIDE_LOGICAL, 2400.0, 1.25), 1960);
+        assert_eq!(preview_pixels(WIDE_LOGICAL, 2400.0, 1.0), 1960);
         assert_eq!(preview_pixels(BADGE_LOGICAL, 584.0, 1.25), 650);
+        assert_eq!(preview_pixels(BADGE_LOGICAL, 1500.0, 1.25), 650);
         assert_eq!(preview_pixels(WIDE_LOGICAL, 583.3, 1.25), 729);
         assert_eq!(preview_pixels(WIDE_LOGICAL, 0.0, 1.25), 1);
     }
