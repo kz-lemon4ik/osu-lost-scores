@@ -278,7 +278,26 @@ fn fixture() -> SavedTimeline {
                 "Evening Betrayal",
             ),
         ],
-        regains: Vec::new(),
+        regains: vec![
+            first(
+                500,
+                day(2023, 3, 14),
+                512.0,
+                505.0,
+                false,
+                false,
+                "Kaikai Kitan",
+            ),
+            first(
+                500,
+                day(2024, 9, 7),
+                503.0,
+                492.0,
+                false,
+                false,
+                "Congrathalations!",
+            ),
+        ],
         totals_then: totals([
             (2017, 4, 30),
             (2017, 7, 11),
@@ -386,6 +405,11 @@ fn render_history_frames() {
         &surface,
         (1400.0, 1800.0),
         &dir.join("history-wide-plays.png"),
+    );
+    draw(
+        &surface,
+        (1900.0, 1700.0),
+        &dir.join("history-widest-plays.png"),
     );
     state.set_history_view(1);
     draw(
