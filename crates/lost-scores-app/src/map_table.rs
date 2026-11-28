@@ -11,6 +11,7 @@ const TIMEOUT: Duration = Duration::from_secs(60);
 const LIMIT: u64 = 16 << 20;
 const NEWER_AFTER: i64 = 32 * 24 * 60 * 60;
 const ASK_AGAIN_AFTER: i64 = 24 * 60 * 60;
+const ASK_STALE_AFTER: i64 = 7 * 24 * 60 * 60;
 
 #[derive(Debug, PartialEq, Eq)]
 pub enum Refresh {
@@ -57,8 +58,14 @@ pub fn refresh(path: &Path, download: &mut dyn Download, url: &str, now: i64) ->
             .ok()
             .and_then(|time| time.duration_since(UNIX_EPOCH).ok())
             .map_or(0, |since| since.as_secs() as i64);
-        let fresh = (-ASK_AGAIN_AFTER..NEWER_AFTER).contains(&now.saturating_sub(table.made_at));
-        if fresh || now.saturating_sub(written) < ASK_AGAIN_AFTER {
+        let age = now.saturating_sub(table.made_at);
+        let fresh = (-ASK_AGAIN_AFTER..NEWER_AFTER).contains(&age);
+        let wait = if age >= NEWER_AFTER {
+            ASK_STALE_AFTER
+        } else {
+            ASK_AGAIN_AFTER
+        };
+        if fresh || now.saturating_sub(written) < wait {
             return Refresh::Kept;
         }
     }
@@ -183,26 +190,29 @@ mod tests {
     }
 
     #[test]
-    fn an_old_table_is_replaced_but_asked_for_once_a_day_at_most() {
+    fn an_old_table_is_replaced_but_asked_for_once_a_week_at_most() {
         let dir = tempfile::tempdir().unwrap();
         let now = unix_now();
-        let path = stored(dir.path(), now - 40 * DAY);
-        let mut fake = Fake::serving(table(now - 2 * DAY, 8).to_bytes());
-        assert_eq!(refresh(&path, &mut fake, URL, now), Refresh::Kept);
-        assert_eq!(fake.calls.get(), 0);
-        assert_eq!(
-            refresh(&path, &mut fake, URL, now + 2 * DAY),
-            Refresh::Fetched(1)
-        );
-        assert_eq!(fake.calls.get(), 1);
-        assert_eq!(load(&path), Some(table(now - 2 * DAY, 8)));
+        for made_at in [now - 40 * DAY, i64::MIN] {
+            let path = stored(dir.path(), made_at);
+            let mut fake = Fake::serving(table(now - 2 * DAY, 8).to_bytes());
+            assert_eq!(refresh(&path, &mut fake, URL, now), Refresh::Kept);
+            assert_eq!(refresh(&path, &mut fake, URL, now + 2 * DAY), Refresh::Kept);
+            assert_eq!(fake.calls.get(), 0);
+            assert_eq!(
+                refresh(&path, &mut fake, URL, now + 8 * DAY),
+                Refresh::Fetched(1)
+            );
+            assert_eq!(fake.calls.get(), 1);
+            assert_eq!(load(&path), Some(table(now - 2 * DAY, 8)));
+        }
     }
 
     #[test]
     fn a_table_made_in_the_future_counts_as_old() {
         let dir = tempfile::tempdir().unwrap();
         let now = unix_now();
-        for made_at in [now + 40 * DAY, i64::MAX, i64::MIN] {
+        for made_at in [now + 40 * DAY, i64::MAX] {
             let path = stored(dir.path(), made_at);
             let mut fake = Fake::serving(table(now - DAY, 9).to_bytes());
             assert_eq!(
@@ -221,12 +231,12 @@ mod tests {
         let path = stored(dir.path(), now - 40 * DAY);
         let mut failing = Fake::failing();
         assert!(matches!(
-            refresh(&path, &mut failing, URL, now + 2 * DAY),
+            refresh(&path, &mut failing, URL, now + 8 * DAY),
             Refresh::Failed(text) if text.contains("did not answer")
         ));
         let mut broken = Fake::serving(b"not a table".to_vec());
         assert!(matches!(
-            refresh(&path, &mut broken, URL, now + 2 * DAY),
+            refresh(&path, &mut broken, URL, now + 8 * DAY),
             Refresh::Failed(_)
         ));
         assert_eq!(load(&path), Some(table(now - 40 * DAY, 1)));
