@@ -753,13 +753,6 @@ component ChartKey inherits HorizontalLayout {
             border-radius: 1.5px;
             background: T.acc;
         }
-        if root.kind == 1: Rectangle {
-            y: (parent.height - 2px) / 2;
-            width: 16px;
-            height: 2px;
-            border-radius: 1px;
-            background: #ffffff.with-alpha(0.6);
-        }
         if root.kind == 2: Rectangle {
             y: (parent.height - 10px) / 2;
             width: 16px;
@@ -893,9 +886,7 @@ component MilestonePlayView inherits Rectangle {
 
 component MilestonesChart inherits Rectangle {
     in property <string> path;
-    in property <string> today-path;
     in property <string> plays-path;
-    in property <string> plays-label;
     in property <[ShareMark]> ticks;
     in property <[ShareMark]> firsts;
     in property <[ShareMark]> again;
@@ -928,17 +919,6 @@ component MilestonesChart inherits Rectangle {
         commands: root.plays-path;
         fill: T.acc.with-alpha(0.16);
         stroke: transparent;
-    }
-    if root.today-path != "": Path {
-        x: 0;
-        y: 0;
-        width: parent.width;
-        height: 176px;
-        fit: preserve;
-        commands: root.today-path;
-        stroke: #ffffff.with-alpha(0.6);
-        stroke-width: 2px;
-        fill: transparent;
     }
     Path {
         x: 0;
@@ -998,7 +978,7 @@ component MilestonesChart inherits Rectangle {
         font-size: 12px;
         horizontal-alignment: center;
     }
-    if root.today-path != "" || root.plays-path != "": HorizontalLayout {
+    if root.plays-path != "": HorizontalLayout {
         x: 52px;
         y: 8px;
         height: 16px;
@@ -1008,13 +988,9 @@ component MilestonesChart inherits Rectangle {
             kind: 0;
             label: "pp of that day";
         }
-        if root.today-path != "": ChartKey {
-            kind: 1;
-            label: "by today's formula";
-        }
-        if root.plays-path != "": ChartKey {
+        ChartKey {
             kind: 2;
-            label: root.plays-label;
+            label: "plays a month";
         }
     }
 }
@@ -1116,9 +1092,7 @@ export component ShareMilestones inherits Window {
     in property <string> date;
     in property <string> subtitle;
     in property <string> path;
-    in property <string> today-path;
     in property <string> plays-path;
-    in property <string> plays-label;
     in property <[ShareMark]> ticks;
     in property <[ShareMark]> firsts;
     in property <[ShareMark]> again;
@@ -1149,9 +1123,7 @@ export component ShareMilestones inherits Window {
             }
             MilestonesChart {
                 path: root.path;
-                today-path: root.today-path;
                 plays-path: root.plays-path;
-                plays-label: root.plays-label;
                 ticks: root.ticks;
                 firsts: root.firsts;
                 again: root.again;
@@ -1265,9 +1237,7 @@ export component ShareAccount inherits Window {
     in property <string> date;
     in property <string> subtitle;
     in property <string> path;
-    in property <string> today-path;
     in property <string> plays-path;
-    in property <string> plays-label;
     in property <[ShareMark]> ticks;
     in property <[ShareMark]> firsts;
     in property <[ShareMark]> years;
@@ -1298,9 +1268,7 @@ export component ShareAccount inherits Window {
             }
             MilestonesChart {
                 path: root.path;
-                today-path: root.today-path;
                 plays-path: root.plays-path;
-                plays-label: root.plays-label;
                 ticks: root.ticks;
                 firsts: root.firsts;
                 again: [];

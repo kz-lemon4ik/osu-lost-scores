@@ -350,9 +350,7 @@ pub fn render_images(
         picture.set_date(day.as_str().into());
         picture.set_subtitle(card.chart.subtitle.as_str().into());
         picture.set_path(card.chart.path.as_str().into());
-        picture.set_today_path(card.chart.today_path.as_str().into());
         picture.set_plays_path(card.chart.plays_path.as_str().into());
-        picture.set_plays_label(card.chart.plays_label.as_str().into());
         picture.set_ticks(share_marks(&card.chart.ticks));
         picture.set_firsts(share_marks(&card.chart.firsts));
         picture.set_again(share_marks(&card.chart.again));
@@ -388,9 +386,7 @@ pub fn render_images(
         picture.set_date(day.as_str().into());
         picture.set_subtitle(card.chart.subtitle.as_str().into());
         picture.set_path(card.chart.path.as_str().into());
-        picture.set_today_path(card.chart.today_path.as_str().into());
         picture.set_plays_path(card.chart.plays_path.as_str().into());
-        picture.set_plays_label(card.chart.plays_label.as_str().into());
         picture.set_ticks(share_marks(&card.chart.ticks));
         picture.set_firsts(share_marks(&card.chart.firsts));
         picture.set_years(share_marks(&card.chart.years));
