@@ -555,14 +555,14 @@ export component ReworkBars inherits VerticalLayout {
                     width: max(2px, r.value * parent.room);
                     height: 12px;
                     border-radius: 3px;
-                    background: r.up ? #b3ff66 : #ff6666d9;
+                    background: r.tone == 4 ? #ffffff38 : r.up ? #b3ff66 : #ff6666d9;
                 }
                 Text {
                     x: r.tone == 0 ? parent.half + 7px : r.up ? parent.half + r.value * parent.room + 7px : parent.half - r.value * parent.room - 7px - self.width;
                     text: r.text;
-                    color: r.tone == 0 ? T.meta : r.up ? #b3ff66 : #ff6666;
+                    color: r.tone == 0 || r.tone == 4 ? T.meta : r.up ? #b3ff66 : #ff6666;
                     font-size: 12px;
-                    font-weight: 600;
+                    font-weight: r.tone == 4 ? 400 : 600;
                     vertical-alignment: center;
                     height: parent.height;
                 }

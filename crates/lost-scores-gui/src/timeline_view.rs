@@ -16,6 +16,7 @@ pub const LOST_HEIGHT: f64 = 90.0;
 const PLOT_PX: f64 = 680.0;
 const PLOT_RATIO: f64 = 0.35;
 const BEFORE_PLAYS: &str = "Before your first play";
+const EARLIER_FORMULA: &str = "Before your first play: the change is what this formula does to your plays of today, against the formula before it";
 const APPROXIMATE: &str =
     "\u{2248} This formula is rebuilt from what is known about it; no open code of it exists";
 const YEAR: f64 = 365.25 * 86_400.0;
@@ -677,9 +678,22 @@ pub fn view(timeline: &SavedTimeline, zone: &TimeZone) -> Option<TimelineView> {
             tone: 2,
         });
     }
+    let formulas = (timeline.formulas.len() == timeline.systems.len()
+        && !timeline.formulas.is_empty())
+    .then_some(timeline.formulas.as_slice());
+    let earlier_shift = |system: usize| {
+        let totals = formulas?;
+        let before = system.checked_sub(1)?;
+        timeline
+            .reworks
+            .iter()
+            .all(|change| change.system != system)
+            .then(|| totals[system] - totals[before])
+    };
     let largest = changes
         .iter()
         .map(|change| change.1.abs())
+        .chain((0..timeline.systems.len()).filter_map(|system| earlier_shift(system).map(f64::abs)))
         .fold(0.0, f64::max)
         .max(1.0);
     let mut rows: Vec<(usize, Option<&ReworkChange>)> = (0..timeline.systems.len())
@@ -694,9 +708,6 @@ pub fn view(timeline: &SavedTimeline, zone: &TimeZone) -> Option<TimelineView> {
         })
         .collect();
     rows.sort_by_key(|(system, _)| std::cmp::Reverse(timeline.systems[*system].start));
-    let formulas = (timeline.formulas.len() == timeline.systems.len()
-        && !timeline.formulas.is_empty())
-    .then_some(timeline.formulas.as_slice());
     let today_total = formulas.and_then(|totals| totals.last().copied());
     let best = formulas.and_then(|totals| {
         rows.iter()
@@ -720,6 +731,24 @@ pub fn view(timeline: &SavedTimeline, zone: &TimeZone) -> Option<TimelineView> {
                     .zip(formulas)
                     .is_some_and(|(today, totals)| totals[*system] - today >= 0.5);
             let Some(change) = change else {
+                if let Some(shift) = earlier_shift(*system).filter(|shift| shift.abs() >= 0.5) {
+                    let approximate =
+                        known.approximate || timeline.systems[*system - 1].approximate;
+                    return Bar {
+                        label: rework_label(known.start, &known.name),
+                        value: (shift.abs() / largest) as f32,
+                        up: shift > 0.0,
+                        text: format!("{}{}", about(approximate), signed(shift)),
+                        tone: 4,
+                        tip: if approximate {
+                            format!("{EARLIER_FORMULA}\n{APPROXIMATE}")
+                        } else {
+                            EARLIER_FORMULA.to_owned()
+                        },
+                        pp,
+                        best,
+                    };
+                }
                 return Bar {
                     label: rework_label(known.start, &known.name),
                     value: 0.0,
@@ -879,8 +908,8 @@ mod tests {
     use lost_scores_core::timeline::{ReworkChange, TimelinePoint, TotalMark};
 
     use super::{
-        chart_marks, civil_to_unix, first_rows, gap_text, rework_label, signed, view, x_ticks,
-        y_axis,
+        APPROXIMATE, EARLIER_FORMULA, chart_marks, civil_to_unix, first_rows, gap_text,
+        rework_label, signed, view, x_ticks, y_axis,
     };
 
     const DAY: i64 = 86_400;
@@ -1250,6 +1279,47 @@ mod tests {
             "{}",
             shown.rework_note
         );
+    }
+
+    #[test]
+    fn a_formula_from_before_the_first_play_shows_how_it_moves_the_plays_of_today() {
+        let mut shown_timeline = timeline();
+        shown_timeline.systems.insert(
+            1,
+            SavedSystem {
+                start: civil_to_unix(2014, 7, 1),
+                name: "Length bonus".to_owned(),
+                approximate: true,
+            },
+        );
+        for change in &mut shown_timeline.reworks {
+            change.system += 1;
+        }
+        shown_timeline.formulas.insert(1, 9_300.0);
+        let shown = view(&shown_timeline, &TimeZone::UTC).unwrap();
+        let early: Vec<(&str, &str, i32, bool)> = shown.rework_bars[3..]
+            .iter()
+            .map(|bar| (bar.label.as_str(), bar.text.as_str(), bar.tone, bar.up))
+            .collect();
+        assert_eq!(
+            early,
+            [
+                (
+                    "Jul 2014 \u{b7} Length bonus",
+                    "\u{2248}\u{2212}500",
+                    4,
+                    false
+                ),
+                ("Jan 2014 \u{b7} ppv2 launch", "", 0, false),
+            ]
+        );
+        assert!((shown.rework_bars[3].value - 1.0).abs() < 1e-6);
+        assert!((shown.rework_bars[0].value - 0.8).abs() < 1e-6);
+        assert_eq!(
+            shown.rework_bars[3].tip,
+            format!("{EARLIER_FORMULA}\n{APPROXIMATE}")
+        );
+        assert_eq!(shown.rework_title, "Reworks took 200 pp from you");
     }
 
     #[test]
