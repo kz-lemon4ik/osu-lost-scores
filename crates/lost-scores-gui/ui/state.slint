@@ -71,8 +71,8 @@ export struct ChartMedal {
     x: float,
     y: float,
     text: string,
-    kind: int,
-    stack: int,
+    side: int,
+    again: bool,
     map: string,
     when: string,
     values: string,
@@ -128,7 +128,6 @@ export global State {
     in-out property <float> chart-cutoff;
     in-out property <string> chart-stub;
     in-out property <[ChartMedal]> chart-medals;
-    in-out property <bool> chart-dense;
     in-out property <float> chart-hover-x: -1;
     in-out property <float> chart-hover-kept;
     in-out property <float> chart-hover-lost;
@@ -157,8 +156,6 @@ export global State {
     in-out property <[ShareMilestoneLane]> history-star-lanes;
     in-out property <[KpiItem]> history-star-best;
     in-out property <bool> history-has-fair;
-    in-out property <bool> firsts-have-deleted;
-    in-out property <bool> firsts-have-overweighted;
     in-out property <string> tile-lost;
     in-out property <string> tile-spark;
     in-out property <string> tile-spark-caption;

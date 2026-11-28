@@ -238,7 +238,6 @@ pub fn show(state: &State, view: Option<&TimelineView>, covers: Option<&Path>) {
     )));
     state.set_chart_cutoff(chart.cutoff);
     state.set_chart_stub(chart.stub.as_str().into());
-    state.set_chart_dense(chart.dense);
     state.set_history_kpis(ModelRc::new(VecModel::from(
         view.kpis
             .iter()
@@ -261,7 +260,7 @@ pub fn show(state: &State, view: Option<&TimelineView>, covers: Option<&Path>) {
 pub fn medals(state: &State, view: &TimelineView, covers: Option<&Path>) {
     let rows = &view.firsts_then;
     let medal = |medal: &Medal| {
-        let row: Option<&FirstRow> = rows.get(medal.first);
+        let row: Option<&FirstRow> = medal.first.and_then(|index| rows.get(index));
         let (image, has_cover) = row.map_or((Image::default(), false), |row| {
             cover(covers, row.beatmapset_id)
         });
@@ -269,8 +268,8 @@ pub fn medals(state: &State, view: &TimelineView, covers: Option<&Path>) {
             x: medal.x,
             y: medal.y,
             text: medal.text.as_str().into(),
-            kind: medal.kind,
-            stack: medal.stack,
+            side: medal.side,
+            again: medal.again,
             map: row.map_or_else(Default::default, |row| row.map.as_str().into()),
             when: row.map_or_else(Default::default, |row| row.date.as_str().into()),
             values: row.map_or_else(Default::default, |row| row.values.as_str().into()),
@@ -279,10 +278,8 @@ pub fn medals(state: &State, view: &TimelineView, covers: Option<&Path>) {
             beatmap_id: row.map_or(0, |row| row.beatmap_id as i32),
         }
     };
-    state.set_firsts_have_deleted(rows.iter().any(|row| row.deleted));
-    state.set_firsts_have_overweighted(rows.iter().any(|row| row.overweighted));
     state.set_chart_medals(ModelRc::new(VecModel::from(
-        view.chart.medals_then.iter().map(medal).collect::<Vec<_>>(),
+        view.chart.medals.iter().map(medal).collect::<Vec<_>>(),
     )));
 }
 

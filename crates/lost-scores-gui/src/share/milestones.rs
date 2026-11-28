@@ -22,8 +22,8 @@ const MONTH_MIDDLE: i64 = 15 * 86_400;
 const LABEL_GAP: f64 = 6.0;
 const LABEL_UNDER: f64 = 26.0;
 const LABEL_ASIDE: f64 = 8.0;
-const FIRST_LETTER: f64 = 9.0;
-const AGAIN_LETTER: f64 = 8.0;
+pub const FIRST_LETTER: f64 = 9.0;
+pub const AGAIN_LETTER: f64 = 8.0;
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct Mark {
@@ -404,7 +404,7 @@ pub fn lanes_of(
 }
 
 #[derive(Default)]
-struct Taken {
+pub struct Taken {
     above: Vec<(f64, f64)>,
     below: Vec<(f64, f64)>,
     left: Vec<(f64, f64)>,
@@ -414,6 +414,28 @@ fn fits(taken: &[(f64, f64)], x: f64, width: f64) -> bool {
     taken
         .iter()
         .all(|(other, size)| (other - x).abs() >= (size + width) / 2.0 + LABEL_GAP)
+}
+
+pub fn place(
+    taken: &mut Taken,
+    (x, y): (f64, f64),
+    width: f64,
+    floor: f64,
+    start: f64,
+) -> Option<Side> {
+    let aside = x - LABEL_ASIDE - width / 2.0;
+    if fits(&taken.above, x, width) {
+        taken.above.push((x, width));
+        Some(Side::Above)
+    } else if y + LABEL_UNDER <= floor && fits(&taken.below, x, width) {
+        taken.below.push((x, width));
+        Some(Side::Below)
+    } else if x - LABEL_ASIDE - width >= start && fits(&taken.left, aside, width) {
+        taken.left.push((aside, width));
+        Some(Side::Left)
+    } else {
+        None
+    }
 }
 
 fn marks(
@@ -434,20 +456,9 @@ fn marks(
         let (x, y) = at(time);
         let text = name(milestone);
         let width = letter * text.chars().count() as f64;
-        let room_under = y + LABEL_UNDER <= f64::from(CHART_HEIGHT);
-        let aside = x - LABEL_ASIDE - width / 2.0;
-        let room_aside = x - LABEL_ASIDE - width >= LEFT;
-        let (label, side) = if fits(&taken.above, x, width) {
-            taken.above.push((x, width));
-            (text, Side::Above)
-        } else if room_under && fits(&taken.below, x, width) {
-            taken.below.push((x, width));
-            (text, Side::Below)
-        } else if room_aside && fits(&taken.left, aside, width) {
-            taken.left.push((aside, width));
-            (text, Side::Left)
-        } else {
-            (String::new(), Side::Above)
+        let (label, side) = match place(taken, (x, y), width, f64::from(CHART_HEIGHT), LEFT) {
+            Some(side) => (text, side),
+            None => (String::new(), Side::Above),
         };
         marks.push(Mark {
             x: x as f32,

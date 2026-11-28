@@ -4,29 +4,6 @@ import { BackButton, ScanSelector, ScansMenu } from "results.slint";
 import { HintArea } from "widgets.slint";
 import { MilestonePlayView, LegendFrame, MilestonesLegend, MilestonesStat, ShareMilestoneLane } from "share.slint";
 
-component MarkKey inherits HorizontalLayout {
-    in property <bool> hollow;
-    in property <string> text;
-    spacing: 6px;
-    VerticalLayout {
-        alignment: center;
-        Rectangle {
-            width: 12px;
-            height: 12px;
-            border-radius: 6px;
-            background: root.hollow ? transparent : #6e6978;
-            border-width: root.hollow ? 2px : 0px;
-            border-color: #ff6b81;
-        }
-    }
-    Text {
-        text: root.text;
-        color: T.k;
-        font-size: 12px;
-        vertical-alignment: center;
-    }
-}
-
 component FairToggle inherits Rectangle {
     HorizontalLayout {
         spacing: 6px;
@@ -102,22 +79,15 @@ component FirstsToggleRow inherits HorizontalLayout {
         fill: true;
         text: "plays a month";
     }
-    if State.firsts-have-deleted: MarkKey {
-        hollow: true;
-        text: "deleted by osu!";
-    }
-    if State.firsts-have-overweighted: MarkKey {
-        hollow: false;
-        text: "overweighted map";
-    }
 }
 
 component HistoryChart inherits Rectangle {
     property <length> pad: 14px;
     property <length> stub-w: State.chart-stub != "" ? 30px : 0px;
     property <length> axis: 46px;
-    property <length> left: root.pad + root.stub-w;
-    property <length> plot-width: root.width - root.left - root.axis;
+    property <length> left: root.pad + root.stub-w + root.axis;
+    property <length> gutter: State.chart-has-lost ? 36px : root.pad;
+    property <length> plot-width: root.width - root.left - root.gutter;
     property <length> top: 22px;
     property <length> plot-height: root.plot-width * 0.35;
     property <length> lost-top: root.top + root.plot-height + 12px;
@@ -141,11 +111,13 @@ component HistoryChart inherits Rectangle {
         background: t.at > 0.999 ? #ffffff1f : #ffffff0d;
     }
     for t in State.chart-y-ticks: Text {
-        x: root.left + root.plot-width + 8px;
+        x: root.pad + root.stub-w;
         y: root.top + t.at * root.plot-height - 7px;
+        width: root.axis - 10px;
         text: t.text;
         color: T.meta;
         font-size: 11px;
+        horizontal-alignment: right;
     }
     for m in State.chart-reworks: Rectangle {
         x: root.left + m.x * root.plot-width;
@@ -321,47 +293,32 @@ component HistoryChart inherits Rectangle {
             }
         }
     }
+    for md in State.chart-medals: Text {
+        x: md.side == 2 ? root.left + md.x * root.plot-width - 8px - self.width : clamp(root.left + md.x * root.plot-width - self.width / 2, 0px, root.width - self.width);
+        y: md.side == 1 ? root.top + md.y * root.plot-height + 9px : md.side == 2 ? root.top + md.y * root.plot-height - 9px : root.top + md.y * root.plot-height - 26px;
+        width: md.again ? 90px : 60px;
+        visible: md.text != "" && root.reveal >= md.x;
+        text: md.text;
+        color: md.again ? #c9c4d9 : #ffffff;
+        font-size: md.again ? 12px : 13px;
+        font-weight: 600;
+        horizontal-alignment: md.side == 2 ? right : center;
+    }
     for md in State.chart-medals: Rectangle {
-        x: root.left + md.x * root.plot-width - self.width / 2;
-        y: root.top + md.y * root.plot-height - self.height / 2;
-        width: 28px;
-        height: self.width;
-        border-radius: self.width / 2;
-        background: T.bg;
+        x: root.left + md.x * root.plot-width - 9px;
+        y: root.top + md.y * root.plot-height - 9px;
+        width: 18px;
+        height: 18px;
         visible: root.reveal >= md.x;
-        if md.stack > 0: Rectangle {
-            x: 7px;
-            y: -5px;
-            width: parent.width - 4px;
-            height: parent.height - 4px;
-            border-radius: self.width / 2;
-            border-width: 1.5px;
-            border-color: #a28aea99;
-        }
-        if md.stack > 1: Rectangle {
-            x: 12px;
-            y: -9px;
-            width: parent.width - 4px;
-            height: parent.height - 4px;
-            border-radius: self.width / 2;
-            border-width: 1.5px;
-            border-color: #a28aea55;
-        }
         Rectangle {
-            x: 2px;
-            y: 2px;
-            width: parent.width - 4px;
-            height: parent.height - 4px;
+            x: md.again ? 3px : 4px;
+            y: md.again ? 3px : 4px;
+            width: md.again ? 12px : 10px;
+            height: self.width;
             border-radius: self.width / 2;
-            background: md.kind == 1 ? T.bg : md.kind == 2 ? #6e6978 : #a28aea;
-            border-width: mta.has-hover ? 2.5px : md.kind == 1 ? 2px : 1.5px;
-            border-color: mta.has-hover ? #ffffff : md.kind == 1 ? #ff6b81 : #e7e2f3;
-            Text {
-                text: md.text;
-                color: md.kind == 0 ? #1d1c22 : #e7e2f3;
-                font-size: 9.5px;
-                font-weight: 600;
-            }
+            background: md.again ? T.bg : #ffffff;
+            border-width: md.again ? 2.5px : mta.has-hover ? 2px : 0px;
+            border-color: md.again ? #ffffff : #a28aea;
         }
         mta := TouchArea {
             accessible-role: button;
@@ -958,11 +915,6 @@ export component HistoryPanel inherits Rectangle {
                 if State.history-view != 2: FirstsToggleRow { }
                 if State.history-view != 2: Rectangle { height: 4px; }
                 if State.history-view != 2: HistoryChart { }
-                if State.history-view != 2 && State.chart-dense: Text {
-                    text: "Only round milestones are on the chart; every first is in the list below";
-                    color: T.meta;
-                    font-size: 11px;
-                }
                 if State.history-view == 0 && State.history-lanes.length > 0: VerticalLayout {
                     spacing: 0px;
                     Rectangle { height: 18px; }
@@ -1047,7 +999,7 @@ export component HistoryPanel inherits Rectangle {
                         }
                     }
                 }
-                if State.history-view != 2 && State.rework-bars.length > 0: VerticalLayout {
+                if State.history-view == 1 && State.rework-bars.length > 0: VerticalLayout {
                     spacing: 0px;
                     Rectangle { height: 22px; }
                     Headline {

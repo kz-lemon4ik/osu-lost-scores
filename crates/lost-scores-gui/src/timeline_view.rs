@@ -5,6 +5,7 @@ use lost_scores_app::timeline::{MonthPlays, SavedFirst, SavedSystem, SavedTimeli
 use lost_scores_core::lost::SCORE_V1_END;
 use lost_scores_core::timeline::{Moved, ReworkChange, TotalMark};
 
+use crate::share::milestones::{AGAIN_LETTER, FIRST_LETTER, Taken, place as share_place};
 use crate::table::{month_year, when_short};
 
 pub const VIEW_WIDTH: f64 = 1000.0;
@@ -13,6 +14,7 @@ const MONTH_MIDDLE: i64 = 15 * 86_400;
 pub const CHART_HEIGHT: f64 = 350.0;
 pub const LOST_HEIGHT: f64 = 90.0;
 const PLOT_PX: f64 = 680.0;
+const PLOT_RATIO: f64 = 0.35;
 const YEAR: f64 = 365.25 * 86_400.0;
 
 #[derive(Clone, Debug, PartialEq)]
@@ -34,9 +36,9 @@ pub struct Medal {
     pub x: f32,
     pub y: f32,
     pub text: String,
-    pub kind: i32,
-    pub stack: i32,
-    pub first: usize,
+    pub side: i32,
+    pub again: bool,
+    pub first: Option<usize>,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -106,9 +108,7 @@ pub struct ChartView {
     pub reworks: Vec<Mark>,
     pub cutoff: f32,
     pub stub: String,
-    pub medals_then: Vec<Medal>,
-    pub medals_now: Vec<Medal>,
-    pub dense: bool,
+    pub medals: Vec<Medal>,
     pub hover: Vec<HoverPoint>,
 }
 
@@ -417,51 +417,45 @@ fn moved_name(play: &Moved, all: &[Moved]) -> String {
     }
 }
 
-pub fn medals(firsts: &[SavedFirst], place: &dyn Fn(i64) -> (f32, f32)) -> (Vec<Medal>, bool) {
-    let mut by_day: Vec<(i64, Vec<usize>)> = Vec::new();
-    for (index, first) in firsts.iter().enumerate() {
-        let day = first.time.div_euclid(86_400);
-        match by_day
-            .iter_mut()
-            .find(|(time, _)| time.div_euclid(86_400) == day)
-        {
-            Some((_, members)) => members.push(index),
-            None => by_day.push((first.time, vec![index])),
-        }
-    }
-    let dense = by_day.len() > 10;
-    let highest = firsts
-        .iter()
-        .map(|first| first.milestone)
-        .max()
-        .unwrap_or(0);
+pub fn chart_marks(
+    firsts: &[SavedFirst],
+    regains: &[SavedFirst],
+    place: &dyn Fn(i64) -> (f32, f32),
+) -> Vec<Medal> {
+    let height = PLOT_PX * PLOT_RATIO;
+    let mut taken = Taken::default();
     let mut out = Vec::new();
-    for (time, members) in by_day {
-        let Some(&top) = members.iter().max_by_key(|index| firsts[**index].milestone) else {
-            continue;
-        };
-        let first = &firsts[top];
-        if dense && !first.milestone.is_multiple_of(500) && first.milestone != highest {
-            continue;
-        }
-        let (x, y) = place(time);
-        out.push(Medal {
-            x,
-            y,
-            text: first.milestone.to_string(),
-            kind: if first.overweighted {
-                2
-            } else if first.deleted {
-                1
+    for (list, again) in [(firsts, false), (regains, true)] {
+        let mut order: Vec<usize> = (0..list.len()).collect();
+        order.sort_by_key(|index| std::cmp::Reverse(list[*index].milestone));
+        let mut moments = std::collections::HashSet::new();
+        for index in order {
+            let first = &list[index];
+            if !moments.insert(first.time) {
+                continue;
+            }
+            let (x, y) = place(first.time);
+            let text = if again {
+                format!("{} again", first.milestone)
             } else {
-                0
-            },
-            stack: (members.len() as i32 - 1).min(2),
-            first: top,
-        });
+                first.milestone.to_string()
+            };
+            let letter = if again { AGAIN_LETTER } else { FIRST_LETTER };
+            let width = letter * text.chars().count() as f64;
+            let at = (f64::from(x) * PLOT_PX, f64::from(y) * height);
+            let side = share_place(&mut taken, at, width, height, 0.0);
+            out.push(Medal {
+                x,
+                y,
+                text: if side.is_some() { text } else { String::new() },
+                side: side.unwrap_or_default() as i32,
+                again,
+                first: (!again).then_some(index),
+            });
+        }
     }
     out.sort_by(|a, b| a.x.total_cmp(&b.x));
-    (out, dense)
+    out
 }
 
 pub fn view(timeline: &SavedTimeline, zone: &TimeZone) -> Option<TimelineView> {
@@ -516,24 +510,21 @@ pub fn view(timeline: &SavedTimeline, zone: &TimeZone) -> Option<TimelineView> {
         .map(|(time, value)| (fx(*time), fl(*value)))
         .collect();
     let lost_now = lost.last().map_or(0.0, |(_, value)| *value);
-    let kept_at = |unix: i64| {
-        timeline
-            .points
-            .iter()
-            .take_while(|point| point.time <= unix)
-            .last()
-            .unwrap_or(first)
-            .kept
+    let on_line = |unix: i64| {
+        let x = fx(unix.max(from));
+        let after = kept.partition_point(|point| point.0 < x);
+        let y = match (
+            after.checked_sub(1).map(|index| kept[index]),
+            kept.get(after),
+        ) {
+            (Some((x0, y0)), Some(&(x1, y1))) if x1 > x0 => y0 + (y1 - y0) * (x - x0) / (x1 - x0),
+            (_, Some(&(_, y1))) => y1,
+            (Some((_, y0)), None) => y0,
+            (None, None) => CHART_HEIGHT,
+        };
+        ((x / VIEW_WIDTH) as f32, (y / CHART_HEIGHT) as f32)
     };
-    let place = |unix: i64| {
-        let at = unix.max(from);
-        (
-            (fx(at) / VIEW_WIDTH) as f32,
-            (fy(kept_at(at)) / CHART_HEIGHT) as f32,
-        )
-    };
-    let (medals_then, dense_then) = medals(&timeline.firsts_then, &place);
-    let (medals_now, dense_now) = medals(&timeline.firsts_now, &place);
+    let medals = chart_marks(&timeline.firsts_then, &timeline.regains, &on_line);
     let changes: Vec<(f64, f64, bool, String, i64, bool)> = timeline
         .reworks
         .iter()
@@ -833,9 +824,7 @@ pub fn view(timeline: &SavedTimeline, zone: &TimeZone) -> Option<TimelineView> {
                 0.0
             },
             stub,
-            medals_then,
-            medals_now,
-            dense: dense_then || dense_now,
+            medals,
             hover,
         },
         summary_pp: format!("{} pp", thousands(last.kept)),
@@ -866,7 +855,8 @@ mod tests {
     use lost_scores_core::timeline::{ReworkChange, TimelinePoint, TotalMark};
 
     use super::{
-        civil_to_unix, first_rows, gap_text, medals, rework_label, signed, view, x_ticks, y_axis,
+        chart_marks, civil_to_unix, first_rows, gap_text, rework_label, signed, view, x_ticks,
+        y_axis,
     };
 
     const DAY: i64 = 86_400;
@@ -1021,29 +1011,67 @@ mod tests {
     }
 
     #[test]
-    fn many_firsts_keep_only_round_ones_on_the_chart() {
-        let firsts: Vec<SavedFirst> = (1..=19)
-            .map(|n| first(n * 100, i64::from(n) * 100 * DAY))
+    fn every_first_and_return_gets_a_dot_named_on_the_line_and_one_moment_one_dot() {
+        let firsts = [first(100, DAY), first(200, DAY), first(300, 200 * DAY)];
+        let regains = [first(300, 400 * DAY)];
+        let placed = chart_marks(&firsts, &regains, &|time| {
+            ((time / DAY) as f32 / 500.0, 0.5)
+        });
+        let shown: Vec<(&str, bool, Option<usize>)> = placed
+            .iter()
+            .map(|mark| (mark.text.as_str(), mark.again, mark.first))
             .collect();
-        let (placed, dense) = medals(&firsts, &|_| (0.5, 0.5));
-        assert!(dense);
-        let shown: Vec<&str> = placed.iter().map(|medal| medal.text.as_str()).collect();
-        assert_eq!(shown, ["500", "1000", "1500", "1900"]);
+        assert_eq!(
+            shown,
+            [
+                ("200", false, Some(1)),
+                ("300", false, Some(2)),
+                ("300 again", true, None)
+            ]
+        );
     }
 
     #[test]
-    fn firsts_on_one_day_share_a_medal() {
-        let firsts = [
-            first(100, DAY),
-            first(200, DAY + 3_600),
-            first(300, DAY + 7_200),
-            first(400, 50 * DAY),
+    fn every_dot_sits_on_the_drawn_line() {
+        let mut shown_timeline = timeline();
+        shown_timeline.firsts_then = vec![
+            first(100, civil_to_unix(2017, 6, 18)),
+            first(200, civil_to_unix(2018, 2, 8)),
+            first(400, civil_to_unix(2020, 6, 1)),
         ];
-        let (placed, dense) = medals(&firsts, &|_| (0.5, 0.5));
-        assert!(!dense);
-        assert_eq!(placed.len(), 2);
-        assert_eq!((placed[0].text.as_str(), placed[0].stack), ("300", 2));
-        assert_eq!((placed[1].text.as_str(), placed[1].stack), ("400", 0));
+        let shown = view(&shown_timeline, &TimeZone::UTC).unwrap();
+        let numbers: Vec<f64> = shown
+            .chart
+            .kept
+            .split(|c: char| c == ' ' || c.is_ascii_alphabetic())
+            .filter_map(|number| number.parse().ok())
+            .collect();
+        let line: Vec<(f64, f64)> = numbers.chunks(2).map(|pair| (pair[0], pair[1])).collect();
+        for mark in &shown.chart.medals {
+            let x = f64::from(mark.x) * super::VIEW_WIDTH;
+            let y = f64::from(mark.y) * super::CHART_HEIGHT;
+            let after = line.iter().position(|point| point.0 >= x).unwrap();
+            let (x1, y1) = line[after];
+            let (x0, y0) = line[after.saturating_sub(1)];
+            let on = if x1 > x0 {
+                y0 + (y1 - y0) * (x - x0) / (x1 - x0)
+            } else {
+                y1
+            };
+            assert!((y - on).abs() < 0.5, "{}: {y} vs {on}", mark.text);
+        }
+        assert_eq!(shown.chart.medals.len(), 3);
+    }
+
+    #[test]
+    fn crowded_firsts_keep_their_dots_and_lose_only_the_labels_that_do_not_fit() {
+        let firsts: Vec<SavedFirst> = (1..=19)
+            .map(|n| first(n * 100, i64::from(n) * DAY))
+            .collect();
+        let placed = chart_marks(&firsts, &[], &|time| ((time / DAY) as f32 / 1_000.0, 0.9));
+        assert_eq!(placed.len(), 19);
+        assert!(placed.iter().any(|mark| mark.text.is_empty()));
+        assert!(placed.iter().any(|mark| mark.text == "1900"));
     }
 
     #[test]

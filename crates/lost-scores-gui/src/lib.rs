@@ -1509,8 +1509,6 @@ mod tests {
         history_with_one_first(&state);
         state.set_feature(2);
         settle();
-        let shown = |label: &str| ElementHandle::find_by_accessible_label(&window, label).count();
-        assert_eq!(shown("deleted by osu!") + shown("overweighted map"), 0);
         let note = "deleted by osu! \u{b7} from your osu! profile \u{b7} earlier: 18 Aug 2024";
         state.set_history_lanes(lanes_of_cards(vec![ShareMilestonePlay {
             title: "Song".into(),
@@ -1519,11 +1517,7 @@ mod tests {
             note: note.into(),
             ..Default::default()
         }]));
-        state.set_firsts_have_deleted(true);
-        state.set_firsts_have_overweighted(true);
         settle();
-        assert_eq!(shown("deleted by osu!"), 1);
-        assert_eq!(shown("overweighted map"), 1);
         let card: Vec<_> =
             ElementHandle::find_by_accessible_label(&window, "Open Song [Insane] on osu!")
                 .collect();
@@ -1551,6 +1545,9 @@ mod tests {
             label: "Nov 2021 \u{b7} The big rework".into(),
             ..Default::default()
         }])));
+        settle();
+        assert!(!shown("Reworks gave you 0 pp"), "reworks belong to Account");
+        state.set_history_view(1);
         settle();
         assert!(shown("Reworks gave you 0 pp"));
     }
