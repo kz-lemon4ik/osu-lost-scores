@@ -9,12 +9,14 @@ use slint::{Image, ModelRc, SharedString, VecModel};
 
 use crate::share::account::{self, account_card};
 use crate::share::art::{MODS_SMALL, buffer};
-use crate::share::milestones::{Scale, lanes_of};
+use crate::share::milestones::{Chart, Mark, Scale, chart_in, lanes_of, moments, size_for};
 use crate::share::rasters::{self, CoverKey};
-use crate::share::render::lane_items;
+use crate::share::render::{lane_items, share_marks};
 use crate::share::stars::stars_card;
-use crate::timeline_view::{Bar, FirstRow, Medal, Tick, TimelineView};
-use crate::{AccountItem, BarItem, ChartMark, ChartMedal, ChartTick, KpiItem, State};
+use crate::timeline_view::{Bar, TimelineView};
+use crate::{AccountItem, BarItem, ChartMedal, ChartTick, KpiItem, State};
+
+const PLOT_RATIO: f64 = 160.0 / 888.0;
 
 thread_local! {
     static ICONS: RefCell<Option<HashMap<&'static str, Image>>> = const { RefCell::new(None) };
@@ -172,18 +174,6 @@ fn cover(covers: Option<&Path>, set_id: u32) -> (Image, bool) {
         .map_or_else(|| (Image::default(), false), |image| (image, true))
 }
 
-fn ticks(items: &[Tick]) -> ModelRc<ChartTick> {
-    ModelRc::new(VecModel::from(
-        items
-            .iter()
-            .map(|tick| ChartTick {
-                at: tick.at,
-                text: tick.text.as_str().into(),
-            })
-            .collect::<Vec<_>>(),
-    ))
-}
-
 fn bars(items: &[Bar]) -> ModelRc<BarItem> {
     ModelRc::new(VecModel::from(
         items
@@ -202,42 +192,18 @@ fn bars(items: &[Bar]) -> ModelRc<BarItem> {
     ))
 }
 
-pub fn show(state: &State, view: Option<&TimelineView>, covers: Option<&Path>) {
+pub fn show(state: &State, view: Option<&TimelineView>) {
     let Some(view) = view else {
         state.set_history_ready(false);
         state.set_tile_spark("".into());
         state.set_tile_spark_caption("".into());
         return;
     };
-    let chart = &view.chart;
     state.set_history_ready(true);
     state.set_tile_spark(view.spark.as_str().into());
     state.set_tile_spark_caption(view.since.as_str().into());
     state.set_history_pp(view.summary_pp.as_str().into());
     state.set_history_lost(view.summary_lost.as_str().into());
-    state.set_chart_kept(chart.kept.as_str().into());
-    state.set_chart_plays(chart.plays.as_str().into());
-    state.set_chart_lost_line(chart.lost_line.as_str().into());
-    state.set_chart_lost_area(chart.lost_area.as_str().into());
-    state.set_chart_has_lost(chart.has_lost);
-    state.set_chart_lost_now(chart.lost_now.as_str().into());
-    state.set_chart_lost_now_y(chart.lost_now_y);
-    state.set_chart_y_ticks(ticks(&chart.y_ticks));
-    state.set_chart_x_ticks(ticks(&chart.x_ticks));
-    state.set_chart_reworks(ModelRc::new(VecModel::from(
-        chart
-            .reworks
-            .iter()
-            .map(|mark| ChartMark {
-                x: mark.x,
-                up: mark.up,
-                text: mark.text.as_str().into(),
-                left: mark.left,
-            })
-            .collect::<Vec<_>>(),
-    )));
-    state.set_chart_cutoff(chart.cutoff);
-    state.set_chart_stub(chart.stub.as_str().into());
     state.set_history_kpis(ModelRc::new(VecModel::from(
         view.kpis
             .iter()
@@ -252,49 +218,109 @@ pub fn show(state: &State, view: Option<&TimelineView>, covers: Option<&Path>) {
     state.set_rework_title(view.rework_title.as_str().into());
     state.set_rework_note(view.rework_note.as_str().into());
     state.set_rework_bars(bars(&view.rework_bars));
+}
+
+pub fn chart_size(width: f32) -> (f64, f64) {
+    let (width, height) = size_for(f64::from(width).max(360.0), PLOT_RATIO);
+    (width, height.clamp(150.0, 300.0))
+}
+
+pub fn chart(
+    state: &State,
+    timeline: Option<&SavedTimeline>,
+    view: Option<&TimelineView>,
+    covers: Option<&Path>,
+    width: f32,
+) -> Option<Chart> {
+    let size = chart_size(width);
+    let plays = state.get_history_view() == 0;
+    let shown = timeline.and_then(|timeline| match state.get_history_view() {
+        0 => chart_in(
+            timeline,
+            &moments(&timeline.firsts_then),
+            &|milestone| milestone.to_string(),
+            &moments(&timeline.regains),
+            size,
+        ),
+        1 => {
+            let reached: Vec<(i64, u32)> = timeline
+                .totals_then
+                .iter()
+                .map(|total| (total.time, total.milestone))
+                .collect();
+            chart_in(timeline, &reached, &account::kilo, &[], size)
+        }
+        _ => None,
+    });
     state.set_chart_hover_x(-1.0);
     state.set_medal_card_show(false);
-    medals(state, view, covers);
-}
-
-pub fn medals(state: &State, view: &TimelineView, covers: Option<&Path>) {
-    let rows = &view.firsts_then;
-    let medal = |medal: &Medal| {
-        let row: Option<&FirstRow> = medal.first.and_then(|index| rows.get(index));
-        let (image, has_cover) = row.map_or((Image::default(), false), |row| {
-            cover(covers, row.beatmapset_id)
-        });
-        ChartMedal {
-            x: medal.x,
-            y: medal.y,
-            text: medal.text.as_str().into(),
-            side: medal.side,
-            again: medal.again,
-            map: row.map_or_else(Default::default, |row| row.map.as_str().into()),
-            when: row.map_or_else(Default::default, |row| row.date.as_str().into()),
-            values: row.map_or_else(Default::default, |row| row.values.as_str().into()),
-            cover: image,
-            has_cover,
-            beatmap_id: row.map_or(0, |row| row.beatmap_id as i32),
-        }
+    let empty = || share_marks(&[]);
+    let Some(shown) = shown else {
+        state.set_chart_path("".into());
+        state.set_chart_plays("".into());
+        state.set_chart_ticks(empty());
+        state.set_chart_firsts(empty());
+        state.set_chart_again(empty());
+        state.set_chart_years(empty());
+        state.set_chart_medals(ModelRc::new(VecModel::from(Vec::<ChartMedal>::new())));
+        return None;
     };
-    state.set_chart_medals(ModelRc::new(VecModel::from(
-        view.chart.medals.iter().map(medal).collect::<Vec<_>>(),
-    )));
+    state.set_chart_path(shown.path.as_str().into());
+    state.set_chart_plays(shown.plays_path.as_str().into());
+    state.set_chart_ticks(share_marks(&shown.ticks));
+    state.set_chart_firsts(share_marks(&shown.firsts));
+    state.set_chart_again(share_marks(&shown.again));
+    state.set_chart_years(share_marks(&shown.years));
+    state.set_chart_plot_height(shown.height as f32);
+    let medals: Vec<ChartMedal> = match (timeline, view) {
+        (Some(timeline), Some(view)) if plays => shown
+            .firsts
+            .iter()
+            .filter_map(|mark| medal(mark, timeline, view, covers))
+            .collect(),
+        _ => Vec::new(),
+    };
+    state.set_chart_medals(ModelRc::new(VecModel::from(medals)));
+    Some(shown)
 }
 
-pub fn hover(state: &State, view: &TimelineView, x: f32) {
+fn medal(
+    mark: &Mark,
+    timeline: &SavedTimeline,
+    view: &TimelineView,
+    covers: Option<&Path>,
+) -> Option<ChartMedal> {
+    let firsts = &timeline.firsts_then;
+    let index = (0..firsts.len())
+        .filter(|index| firsts[*index].time == mark.at)
+        .max_by_key(|index| firsts[*index].milestone)?;
+    let row = view.firsts_then.get(index)?;
+    let (image, has_cover) = cover(covers, row.beatmapset_id);
+    Some(ChartMedal {
+        x: mark.x,
+        y: mark.y,
+        text: firsts[index].milestone.to_string().into(),
+        map: row.map.as_str().into(),
+        when: row.date.as_str().into(),
+        values: row.values.as_str().into(),
+        cover: image,
+        has_cover,
+        beatmap_id: row.beatmap_id as i32,
+    })
+}
+
+pub fn hover(state: &State, view: &TimelineView, chart: &Chart, x: f32) {
+    let time = chart.time_at(f64::from(x));
     let Some(point) = view
-        .chart
         .hover
         .iter()
-        .min_by(|a, b| (a.x - x).abs().total_cmp(&(b.x - x).abs()))
+        .min_by_key(|point| (point.time - time).abs())
     else {
         return;
     };
-    state.set_chart_hover_x(point.x);
-    state.set_chart_hover_kept(point.kept_y);
-    state.set_chart_hover_lost(point.lost_y);
+    let (at, on) = chart.on_line(point.time);
+    state.set_chart_hover_x(at as f32);
+    state.set_chart_hover_y(on as f32);
     state.set_history_hover_pp(point.head.as_str().into());
     state.set_history_hover_lost(point.lost.as_str().into());
     state.set_history_hover_all(point.all.as_str().into());

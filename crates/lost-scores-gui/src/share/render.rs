@@ -533,7 +533,7 @@ pub fn lane_items(
     ))
 }
 
-fn share_marks(marks: &[Mark]) -> ModelRc<ShareMark> {
+pub fn share_marks(marks: &[Mark]) -> ModelRc<ShareMark> {
     ModelRc::new(VecModel::from(
         marks
             .iter()

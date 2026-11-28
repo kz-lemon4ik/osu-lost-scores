@@ -1,4 +1,4 @@
-import { ShareMilestoneLane } from "share.slint";
+import { ShareMilestoneLane, ShareMark } from "share.slint";
 
 export struct LogEntry {
     time: string,
@@ -60,19 +60,10 @@ export struct ChartTick {
     text: string,
 }
 
-export struct ChartMark {
-    x: float,
-    up: bool,
-    text: string,
-    left: bool,
-}
-
 export struct ChartMedal {
     x: float,
     y: float,
     text: string,
-    side: int,
-    again: bool,
     map: string,
     when: string,
     values: string,
@@ -115,22 +106,16 @@ export global State {
     in-out property <bool> history-busy;
     in-out property <string> history-pp;
     in-out property <string> history-lost;
-    in-out property <string> chart-kept;
+    in-out property <string> chart-path;
     in-out property <string> chart-plays;
-    in-out property <string> chart-lost-line;
-    in-out property <string> chart-lost-area;
-    in-out property <bool> chart-has-lost;
-    in-out property <string> chart-lost-now;
-    in-out property <float> chart-lost-now-y;
-    in-out property <[ChartTick]> chart-y-ticks;
-    in-out property <[ChartTick]> chart-x-ticks;
-    in-out property <[ChartMark]> chart-reworks;
-    in-out property <float> chart-cutoff;
-    in-out property <string> chart-stub;
+    in-out property <[ShareMark]> chart-ticks;
+    in-out property <[ShareMark]> chart-firsts;
+    in-out property <[ShareMark]> chart-again;
+    in-out property <[ShareMark]> chart-years;
+    in-out property <float> chart-plot-height: 176;
     in-out property <[ChartMedal]> chart-medals;
     in-out property <float> chart-hover-x: -1;
-    in-out property <float> chart-hover-kept;
-    in-out property <float> chart-hover-lost;
+    in-out property <float> chart-hover-y;
     in-out property <string> history-hover-pp;
     in-out property <string> history-hover-lost;
     in-out property <string> history-hover-all;
@@ -165,6 +150,8 @@ export global State {
     callback pick-unranked-potential(bool);
     callback see-history();
     callback chart-hover(float);
+    callback chart-resized(float);
+    callback history-view-picked(int);
     callback fair-toggled(bool);
     callback history-star-kind-picked(int);
     callback open-map(int);

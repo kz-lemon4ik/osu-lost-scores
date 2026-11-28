@@ -84,13 +84,14 @@ pub fn account_card(timeline: &SavedTimeline, zone: &TimeZone) -> Option<Account
                 y: 0.0,
                 label: year.to_string(),
                 side: Side::Above,
+                at,
             })
         })
         .collect();
     Some(AccountCard { chart, rows, years })
 }
 
-fn kilo(milestone: u32) -> String {
+pub fn kilo(milestone: u32) -> String {
     format!("{}k", milestone / 1_000)
 }
 

@@ -22,8 +22,8 @@ const MONTH_MIDDLE: i64 = 15 * 86_400;
 const LABEL_GAP: f64 = 6.0;
 const LABEL_UNDER: f64 = 26.0;
 const LABEL_ASIDE: f64 = 8.0;
-pub const FIRST_LETTER: f64 = 9.0;
-pub const AGAIN_LETTER: f64 = 8.0;
+const FIRST_LETTER: f64 = 9.0;
+const AGAIN_LETTER: f64 = 8.0;
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct Mark {
@@ -31,6 +31,7 @@ pub struct Mark {
     pub y: f32,
     pub label: String,
     pub side: Side,
+    pub at: i64,
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -95,6 +96,26 @@ pub struct Chart {
     pub reworks_tone: Tone,
     pub start: i64,
     pub end: i64,
+    pub width: f64,
+    pub height: f64,
+    curve: Curve,
+}
+
+impl Chart {
+    pub fn x_at(&self, time: i64) -> f64 {
+        LEFT + (time - self.start) as f64 / (self.end - self.start).max(1) as f64
+            * (self.width - LEFT - RIGHT)
+    }
+
+    pub fn time_at(&self, x: f64) -> i64 {
+        let share = ((x - LEFT) / (self.width - LEFT - RIGHT).max(1.0)).clamp(0.0, 1.0);
+        self.start + (share * (self.end - self.start) as f64).round() as i64
+    }
+
+    pub fn on_line(&self, time: i64) -> (f64, f64) {
+        let x = self.x_at(time);
+        (x, self.curve.y_at(x))
+    }
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -133,6 +154,7 @@ pub fn cover_keys(timeline: &SavedTimeline) -> Vec<CoverKey> {
     keys
 }
 
+#[derive(Clone, Debug, PartialEq)]
 struct Curve {
     points: Vec<(f64, f64)>,
     tangents: Vec<f64>,
@@ -404,7 +426,7 @@ pub fn lanes_of(
 }
 
 #[derive(Default)]
-pub struct Taken {
+struct Taken {
     above: Vec<(f64, f64)>,
     below: Vec<(f64, f64)>,
     left: Vec<(f64, f64)>,
@@ -416,7 +438,7 @@ fn fits(taken: &[(f64, f64)], x: f64, width: f64) -> bool {
         .all(|(other, size)| (other - x).abs() >= (size + width) / 2.0 + LABEL_GAP)
 }
 
-pub fn place(
+fn place(
     taken: &mut Taken,
     (x, y): (f64, f64),
     width: f64,
@@ -443,7 +465,7 @@ fn marks(
     name: &dyn Fn(u32) -> String,
     letter: f64,
     at: &impl Fn(i64) -> (f64, f64),
-    taken: &mut Taken,
+    (taken, floor): (&mut Taken, f64),
 ) -> Vec<Mark> {
     let mut sorted: Vec<(i64, u32)> = reached.to_vec();
     sorted.sort_by_key(|(_, milestone)| Reverse(*milestone));
@@ -456,7 +478,7 @@ fn marks(
         let (x, y) = at(time);
         let text = name(milestone);
         let width = letter * text.chars().count() as f64;
-        let (label, side) = match place(taken, (x, y), width, f64::from(CHART_HEIGHT), LEFT) {
+        let (label, side) = match place(taken, (x, y), width, floor, LEFT) {
             Some(side) => (text, side),
             None => (String::new(), Side::Above),
         };
@@ -465,6 +487,7 @@ fn marks(
             y: y as f32,
             label,
             side,
+            at: time,
         });
     }
     marks.sort_by(|a, b| a.x.total_cmp(&b.x));
@@ -504,6 +527,10 @@ fn plays(
     )
 }
 
+pub fn size_for(width: f64, ratio: f64) -> (f64, f64) {
+    (width, (width - LEFT - RIGHT) * ratio + TOP + BOTTOM)
+}
+
 pub fn moments(firsts: &[SavedFirst]) -> Vec<(i64, u32)> {
     firsts
         .iter()
@@ -531,6 +558,22 @@ pub fn chart(
     first_name: &dyn Fn(u32) -> String,
     again: &[(i64, u32)],
 ) -> Option<Chart> {
+    chart_in(
+        timeline,
+        firsts,
+        first_name,
+        again,
+        (f64::from(CHART_WIDTH), f64::from(CHART_HEIGHT)),
+    )
+}
+
+pub fn chart_in(
+    timeline: &SavedTimeline,
+    firsts: &[(i64, u32)],
+    first_name: &dyn Fn(u32) -> String,
+    again: &[(i64, u32)],
+    (width, height): (f64, f64),
+) -> Option<Chart> {
     let points = &timeline.points;
     let (first, last) = (points.first()?, points.last()?);
     if points.len() < 2 {
@@ -544,11 +587,9 @@ pub fn chart(
         .map(|month| f64::from(month.count))
         .fold(0.0, f64::max);
     let high = peak.max(busiest).max(100.0) * 1.08;
-    let vx = |at: i64| {
-        LEFT + (at - start) as f64 / (end - start).max(1) as f64
-            * (f64::from(CHART_WIDTH) - LEFT - RIGHT)
-    };
-    let vy = |pp: f64| TOP + (1.0 - pp / high) * (f64::from(CHART_HEIGHT) - TOP - BOTTOM);
+    let vx =
+        |at: i64| LEFT + (at - start) as f64 / (end - start).max(1) as f64 * (width - LEFT - RIGHT);
+    let vy = |pp: f64| TOP + (1.0 - pp / high) * (height - TOP - BOTTOM);
     let curve = Curve::through(
         points
             .iter()
@@ -561,13 +602,13 @@ pub fn chart(
         (x, curve.y_at(x))
     };
     let mut taken = Taken::default();
-    let firsts = marks(firsts, first_name, FIRST_LETTER, &at, &mut taken);
+    let firsts = marks(firsts, first_name, FIRST_LETTER, &at, (&mut taken, height));
     let again = marks(
         again,
         &|milestone| format!("{milestone} again"),
         AGAIN_LETTER,
         &at,
-        &mut taken,
+        (&mut taken, height),
     );
     let gap = step(high);
     let ticks = (1..)
@@ -578,6 +619,7 @@ pub fn chart(
             y: vy(value) as f32,
             label: tick_label(value),
             side: Side::Above,
+            at: 0,
         })
         .collect();
     let years = (year_of(start) + 1..=year_of(end))
@@ -588,6 +630,7 @@ pub fn chart(
                 y: 0.0,
                 label: year.to_string(),
                 side: Side::Above,
+                at: at.as_second(),
             })
         })
         .collect();
@@ -613,6 +656,9 @@ pub fn chart(
         reworks_tone,
         start,
         end,
+        width,
+        height,
+        curve,
     })
 }
 
@@ -622,7 +668,10 @@ mod tests {
     use lost_scores_app::timeline::{MonthPlays, SavedFirst, SavedSystem, SavedTimeline};
     use lost_scores_core::timeline::{ReworkChange, TimelinePoint};
 
-    use super::{BOTTOM, CHART_HEIGHT, CHART_WIDTH, Lane, Ring, Side, TOP, Tone, milestones_card};
+    use super::{
+        BOTTOM, CHART_HEIGHT, CHART_WIDTH, Lane, Ring, Side, TOP, Tone, chart, chart_in,
+        milestones_card, moments,
+    };
     use crate::share::rasters::CoverKey;
 
     const JAN_2017: i64 = 1_483_228_800;
@@ -730,6 +779,29 @@ mod tests {
 
     fn labels(marks: &[super::Mark]) -> Vec<&str> {
         marks.iter().map(|mark| mark.label.as_str()).collect()
+    }
+
+    #[test]
+    fn a_chart_drawn_wider_keeps_its_dots_on_the_line_and_inside_the_frame() {
+        let shown = timeline();
+        let reached = moments(&shown.firsts_then);
+        let name = |milestone: u32| milestone.to_string();
+        let picture = chart(&shown, &reached, &name, &[]).unwrap();
+        let wide = chart_in(&shown, &reached, &name, &[], (1_400.0, 250.0)).unwrap();
+        assert_eq!(
+            (picture.width, picture.height),
+            (f64::from(CHART_WIDTH), f64::from(CHART_HEIGHT))
+        );
+        assert_eq!(wide.firsts.len(), picture.firsts.len());
+        for mark in &wide.firsts {
+            let (x, y) = wide.on_line(mark.at);
+            assert!((f64::from(mark.x) - x).abs() < 0.01, "{mark:?}");
+            assert!((f64::from(mark.y) - y).abs() < 0.01, "{mark:?}");
+            assert!(mark.x > 0.0 && f64::from(mark.x) < 1_400.0, "{mark:?}");
+            assert!(mark.y > 0.0 && f64::from(mark.y) < 250.0, "{mark:?}");
+        }
+        assert!(wide.years.last().unwrap().x > picture.years.last().unwrap().x);
+        assert!(wide.ticks[0].y > picture.ticks[0].y);
     }
 
     #[test]

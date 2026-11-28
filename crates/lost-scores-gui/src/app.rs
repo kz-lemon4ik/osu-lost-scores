@@ -72,6 +72,8 @@ struct Session {
     counts: Cell<(usize, usize)>,
     reason: RefCell<Option<String>>,
     history: RefCell<Option<crate::timeline_view::TimelineView>>,
+    history_chart: RefCell<Option<crate::share::milestones::Chart>>,
+    chart_width: Cell<f32>,
     closed: Arc<AtomicBool>,
     settings: RefCell<Settings>,
     player: Cell<Option<u32>>,
@@ -227,6 +229,8 @@ impl Session {
             counts: Cell::new((0, 0)),
             reason: RefCell::new(None),
             history: RefCell::new(None),
+            history_chart: RefCell::new(None),
+            chart_width: Cell::new(900.0),
             closed: Arc::new(AtomicBool::new(false)),
             settings: RefCell::new(Settings::default()),
             player: Cell::new(None),
@@ -580,9 +584,24 @@ impl Session {
         state.on_open_privacy(move || session.launch("the page", PRIVACY_URL.into()));
         let session = self.clone();
         state.on_chart_hover(move |x| {
-            if let Some(view) = session.history.borrow().as_ref() {
-                crate::history_panel::hover(&session.window.global::<State>(), view, x);
+            if let (Some(view), Some(chart)) = (
+                session.history.borrow().as_ref(),
+                session.history_chart.borrow().as_ref(),
+            ) {
+                crate::history_panel::hover(&session.window.global::<State>(), view, chart, x);
             }
+        });
+        let session = self.clone();
+        state.on_chart_resized(move |width| {
+            if (width - session.chart_width.get()).abs() >= 1.0 {
+                session.chart_width.set(width);
+                session.redraw_chart();
+            }
+        });
+        let session = self.clone();
+        state.on_history_view_picked(move |view| {
+            session.window.global::<State>().set_history_view(view);
+            session.redraw_chart();
         });
         let session = self.clone();
         state.on_fair_toggled(move |fair| {
@@ -1629,9 +1648,7 @@ impl Session {
     fn refresh_history_covers(&self) {
         let state = self.window.global::<State>();
         let covers = cache::covers_dir();
-        if let Some(view) = self.history.borrow().as_ref() {
-            crate::history_panel::medals(&state, view, covers.as_deref());
-        }
+        self.redraw_chart();
         let shown = self.shown_timeline();
         crate::history_panel::milestones(
             &state,
@@ -2518,9 +2535,24 @@ impl Session {
             .as_ref()
             .and_then(|timeline| crate::timeline_view::view(timeline, &zone));
         let covers = cache::covers_dir();
-        crate::history_panel::show(&state, history.as_ref(), covers.as_deref());
+        crate::history_panel::show(&state, history.as_ref());
         crate::history_panel::milestones(&state, shown.as_ref(), covers.as_deref(), &zone);
         *self.history.borrow_mut() = history;
+        self.redraw_chart();
+    }
+
+    fn redraw_chart(&self) {
+        let state = self.window.global::<State>();
+        let covers = cache::covers_dir();
+        let shown = self.shown_timeline();
+        let chart = crate::history_panel::chart(
+            &state,
+            shown.as_ref(),
+            self.history.borrow().as_ref(),
+            covers.as_deref(),
+            self.chart_width.get(),
+        );
+        *self.history_chart.borrow_mut() = chart;
     }
 
     fn show_results(&self, scan: &history::SavedScan) {
@@ -3846,6 +3878,54 @@ mod tests {
             fair: None,
             playcounts: Vec::new(),
         }
+    }
+
+    #[test]
+    fn the_milestones_chart_is_the_picture_chart_drawn_at_the_window_width() {
+        use lost_scores_core::timeline::TotalMark;
+
+        let (window, session, _root) = session(650.0);
+        let state = window.global::<State>();
+        session.bind_extras(&state);
+        let mut scan = saved_scan();
+        let mut timeline = small_timeline();
+        timeline.totals_then = vec![TotalMark {
+            milestone: 1_000,
+            time: 1_700_000_000,
+        }];
+        scan.timeline = Some(timeline);
+        session.show_scan(0, None, &scan);
+        state.invoke_chart_resized(1_200.0);
+        let (_, height) = crate::history_panel::chart_size(1_200.0);
+        assert_eq!(state.get_chart_plot_height(), height as f32);
+        assert!(!state.get_chart_path().is_empty());
+        let firsts: Vec<(f32, f32, SharedString)> = state
+            .get_chart_firsts()
+            .iter()
+            .map(|mark| (mark.x, mark.y, mark.label))
+            .collect();
+        assert_eq!(firsts.len(), 1);
+        assert_eq!(firsts[0].2, "100");
+        assert!(firsts[0].0 > 40.0 && firsts[0].0 < 1_200.0);
+        let medal = state.get_chart_medals().row_data(0).unwrap();
+        assert_eq!((medal.x, medal.y), (firsts[0].0, firsts[0].1));
+        assert!(medal.beatmap_id > 0);
+        state.invoke_chart_hover(1_150.0);
+        let chart = session.history_chart.borrow().clone().unwrap();
+        let (x, y) = chart.on_line(chart.end);
+        assert!((f64::from(state.get_chart_hover_x()) - x).abs() < 0.01);
+        assert!((f64::from(state.get_chart_hover_y()) - y).abs() < 0.01);
+        state.invoke_history_view_picked(1);
+        let labels: Vec<SharedString> = state
+            .get_chart_firsts()
+            .iter()
+            .map(|mark| mark.label)
+            .collect();
+        assert_eq!(labels, ["1k"]);
+        assert_eq!(state.get_chart_medals().row_count(), 0);
+        assert_eq!(state.get_chart_hover_x(), -1.0);
+        state.invoke_history_view_picked(2);
+        assert!(state.get_chart_path().is_empty());
     }
 
     #[test]

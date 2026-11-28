@@ -1,55 +1,19 @@
 use jiff::Timestamp;
 use jiff::tz::TimeZone;
 use lost_scores_app::rows::thousands;
-use lost_scores_app::timeline::{MonthPlays, SavedFirst, SavedSystem, SavedTimeline};
-use lost_scores_core::lost::SCORE_V1_END;
+use lost_scores_app::timeline::{SavedFirst, SavedSystem, SavedTimeline};
 use lost_scores_core::timeline::{Moved, ReworkChange, TotalMark};
 
-use crate::share::milestones::{AGAIN_LETTER, FIRST_LETTER, Taken, place as share_place};
 use crate::table::{month_year, when_short};
 
-pub const VIEW_WIDTH: f64 = 1000.0;
-const MONTH: i64 = 31 * 86_400;
-const MONTH_MIDDLE: i64 = 15 * 86_400;
-pub const CHART_HEIGHT: f64 = 350.0;
-pub const LOST_HEIGHT: f64 = 90.0;
-const PLOT_PX: f64 = 680.0;
-const PLOT_RATIO: f64 = 0.35;
 const BEFORE_PLAYS: &str = "Before your first play";
 const EARLIER_FORMULA: &str = "Before your first play: the change is what this formula does to your plays of today, against the formula before it";
 const APPROXIMATE: &str =
     "\u{2248} This formula is rebuilt from what is known about it; no open code of it exists";
-const YEAR: f64 = 365.25 * 86_400.0;
-
-#[derive(Clone, Debug, PartialEq)]
-pub struct Tick {
-    pub at: f32,
-    pub text: String,
-}
-
-#[derive(Clone, Debug, PartialEq)]
-pub struct Mark {
-    pub x: f32,
-    pub up: bool,
-    pub text: String,
-    pub left: bool,
-}
-
-#[derive(Clone, Debug, PartialEq)]
-pub struct Medal {
-    pub x: f32,
-    pub y: f32,
-    pub text: String,
-    pub side: i32,
-    pub again: bool,
-    pub first: Option<usize>,
-}
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct HoverPoint {
-    pub x: f32,
-    pub kept_y: f32,
-    pub lost_y: f32,
+    pub time: i64,
     pub head: String,
     pub lost: String,
     pub all: String,
@@ -99,26 +63,8 @@ pub struct TotalRow {
 }
 
 #[derive(Clone, Debug, PartialEq)]
-pub struct ChartView {
-    pub kept: String,
-    pub plays: String,
-    pub lost_line: String,
-    pub lost_area: String,
-    pub has_lost: bool,
-    pub lost_now: String,
-    pub lost_now_y: f32,
-    pub y_ticks: Vec<Tick>,
-    pub x_ticks: Vec<Tick>,
-    pub reworks: Vec<Mark>,
-    pub cutoff: f32,
-    pub stub: String,
-    pub medals: Vec<Medal>,
-    pub hover: Vec<HoverPoint>,
-}
-
-#[derive(Clone, Debug, PartialEq)]
 pub struct TimelineView {
-    pub chart: ChartView,
+    pub hover: Vec<HoverPoint>,
     pub spark: String,
     pub since: String,
     pub summary_pp: String,
@@ -163,44 +109,6 @@ pub fn gap_text(previous: Option<i64>, at: i64) -> String {
     }
 }
 
-pub fn y_axis(peak: f64, first: f64) -> (f64, f64, Vec<Tick>) {
-    let mut floor = if first > 0.35 * peak {
-        first * 0.92
-    } else {
-        0.0
-    };
-    let steps = [1.0, 2.0, 2.5, 5.0];
-    let step = (1..6)
-        .flat_map(|power| steps.iter().map(move |m| m * 10f64.powi(power)))
-        .find(|step| (peak - (floor / step).floor() * step) / step <= 3.0)
-        .unwrap_or(100_000.0);
-    floor = (floor / step).floor() * step;
-    let count = ((peak - floor) / step).ceil().max(1.0) as usize;
-    let top = floor + count as f64 * step;
-    let compact = top >= 10_000.0;
-    let label = |value: f64| {
-        if value == 0.0 {
-            "0".to_owned()
-        } else if compact {
-            let thousands_of = value / 1000.0;
-            if thousands_of.fract() == 0.0 {
-                format!("{thousands_of:.0}K")
-            } else {
-                format!("{thousands_of}K")
-            }
-        } else {
-            thousands(value)
-        }
-    };
-    let ticks = (0..=count)
-        .map(|index| Tick {
-            at: (1.0 - index as f64 / count as f64) as f32,
-            text: label(floor + index as f64 * step),
-        })
-        .collect();
-    (floor, top, ticks)
-}
-
 fn rework_label(time: i64, name: &str) -> String {
     let month = Timestamp::from_second(time)
         .map(|at| at.to_zoned(TimeZone::UTC).strftime("%B %Y").to_string())
@@ -212,82 +120,8 @@ fn rework_label(time: i64, name: &str) -> String {
     }
 }
 
-fn year_start(year: i64) -> i64 {
-    civil_to_unix(year, 1, 1)
-}
-
-fn civil_to_unix(year: i64, month: i64, day: i64) -> i64 {
-    let year = if month <= 2 { year - 1 } else { year };
-    let era = year.div_euclid(400);
-    let year_of_era = year - era * 400;
-    let shifted = if month > 2 { month - 3 } else { month + 9 };
-    let day_of_year = (153 * shifted + 2) / 5 + day - 1;
-    let day_of_era = year_of_era * 365 + year_of_era / 4 - year_of_era / 100 + day_of_year;
-    (era * 146_097 + day_of_era - 719_468) * 86_400
-}
-
 fn year_of(unix: i64) -> i64 {
     Timestamp::from_second(unix).map_or(1970, |time| i64::from(time.to_zoned(TimeZone::UTC).year()))
-}
-
-pub fn x_ticks(from: i64, to: i64) -> Vec<Tick> {
-    let span = (to - from) as f64;
-    let at = |unix: i64| ((unix - from) as f64 / span) as f32;
-    let mut raw = Vec::new();
-    if span / YEAR >= 3.0 {
-        let every = if span / YEAR >= 13.0 { 2 } else { 1 };
-        let mut year = year_of(from) + 1;
-        while year_start(year) < to {
-            if year % every == 0 {
-                raw.push((at(year_start(year)), year.to_string()));
-            }
-            year += 1;
-        }
-    } else {
-        let mut year = year_of(from);
-        let mut month = 1;
-        while civil_to_unix(year, month, 1) <= from {
-            month += 1;
-            if month == 13 {
-                year += 1;
-                month = 1;
-            }
-        }
-        let mut shown_year = None;
-        while civil_to_unix(year, month, 1) < to {
-            if matches!(month, 1 | 4 | 7 | 10) {
-                let name = month_year(civil_to_unix(year, month, 1), &TimeZone::UTC);
-                let mut parts = name.split(' ');
-                let short = parts.next().unwrap_or_default().to_owned();
-                let text = if shown_year == Some(year) {
-                    short
-                } else {
-                    name
-                };
-                shown_year = Some(year);
-                raw.push((at(civil_to_unix(year, month, 1)), text));
-            }
-            month += 1;
-            if month == 13 {
-                year += 1;
-                month = 1;
-            }
-        }
-    }
-    let mut ticks: Vec<Tick> = Vec::new();
-    for (position, text) in raw {
-        if !(0.02..=0.98).contains(&position) {
-            continue;
-        }
-        if ticks
-            .last()
-            .is_some_and(|last| f64::from(position - last.at) * PLOT_PX < 56.0)
-        {
-            continue;
-        }
-        ticks.push(Tick { at: position, text });
-    }
-    ticks
 }
 
 fn path(points: &[(f64, f64)]) -> String {
@@ -297,18 +131,6 @@ fn path(points: &[(f64, f64)]) -> String {
         .map(|(index, (x, y))| format!("{} {x:.1} {y:.1}", if index == 0 { "M" } else { "L" }))
         .collect::<Vec<_>>()
         .join(" ")
-}
-
-fn closed(points: &[(f64, f64)], bottom: f64) -> String {
-    match (points.first(), points.last()) {
-        (Some(first), Some(last)) => format!(
-            "{} L {:.1} {bottom:.1} L {:.1} {bottom:.1} Z",
-            path(points),
-            last.0,
-            first.0
-        ),
-        _ => String::new(),
-    }
 }
 
 fn approximate_at(systems: &[SavedSystem], at: i64) -> bool {
@@ -421,115 +243,19 @@ fn moved_name(play: &Moved, all: &[Moved]) -> String {
     }
 }
 
-pub fn chart_marks(
-    firsts: &[SavedFirst],
-    regains: &[SavedFirst],
-    place: &dyn Fn(i64) -> (f32, f32),
-) -> Vec<Medal> {
-    let height = PLOT_PX * PLOT_RATIO;
-    let mut taken = Taken::default();
-    let mut out = Vec::new();
-    for (list, again) in [(firsts, false), (regains, true)] {
-        let mut order: Vec<usize> = (0..list.len()).collect();
-        order.sort_by_key(|index| std::cmp::Reverse(list[*index].milestone));
-        let mut moments = std::collections::HashSet::new();
-        for index in order {
-            let first = &list[index];
-            if !moments.insert(first.time) {
-                continue;
-            }
-            let (x, y) = place(first.time);
-            let text = if again {
-                format!("{} again", first.milestone)
-            } else {
-                first.milestone.to_string()
-            };
-            let letter = if again { AGAIN_LETTER } else { FIRST_LETTER };
-            let width = letter * text.chars().count() as f64;
-            let at = (f64::from(x) * PLOT_PX, f64::from(y) * height);
-            let side = share_place(&mut taken, at, width, height, 0.0);
-            out.push(Medal {
-                x,
-                y,
-                text: if side.is_some() { text } else { String::new() },
-                side: side.unwrap_or_default() as i32,
-                again,
-                first: (!again).then_some(index),
-            });
-        }
-    }
-    out.sort_by(|a, b| a.x.total_cmp(&b.x));
-    out
-}
-
 pub fn view(timeline: &SavedTimeline, zone: &TimeZone) -> Option<TimelineView> {
     let first_replay = timeline.first_play;
     let first = timeline.points.first()?;
     let last = timeline.points.last()?;
     let from = first.time;
-    let to = timeline.made_at.max(last.time + 1);
-    let peak_kept = timeline
-        .points
-        .iter()
-        .map(|point| point.kept)
-        .fold(0.0, f64::max);
-    let months: Vec<&MonthPlays> = timeline
-        .playcounts
-        .iter()
-        .filter(|month| month.time + MONTH > from && month.time <= to)
-        .collect();
-    let busiest = months
-        .iter()
-        .map(|month| f64::from(month.count))
-        .fold(0.0, f64::max);
-    let base = if busiest > 0.0 { 0.0 } else { first.kept };
-    let (floor, top, y_ticks) = y_axis(peak_kept.max(busiest) * 1.03, base);
-    let fx = |unix: i64| (unix - from) as f64 / (to - from) as f64 * VIEW_WIDTH;
-    let fy = |value: f64| CHART_HEIGHT - (value - floor) / (top - floor) * CHART_HEIGHT;
-    let kept: Vec<(f64, f64)> = timeline
-        .points
-        .iter()
-        .map(|point| (fx(point.time), fy(point.kept)))
-        .collect();
-    let plays: Vec<(f64, f64)> = months
-        .iter()
-        .map(|month| {
-            (
-                fx((month.time + MONTH_MIDDLE).clamp(from, to)),
-                fy(f64::from(month.count)),
-            )
-        })
-        .collect();
     let lost: Vec<(i64, f64)> = timeline
         .points
         .iter()
         .map(|point| (point.time, (point.all - point.kept).max(0.0)))
         .collect();
-    let lost_peak = lost.iter().map(|(_, value)| *value).fold(0.0, f64::max);
-    let has_lost = lost_peak > 0.5;
-    let lost_top = (lost_peak * 1.1).max(1.0);
-    let fl = |value: f64| LOST_HEIGHT - value / lost_top * (LOST_HEIGHT - 6.0);
-    let lost_points: Vec<(f64, f64)> = lost
-        .iter()
-        .map(|(time, value)| (fx(*time), fl(*value)))
-        .collect();
+    let has_lost = lost.iter().any(|(_, value)| *value > 0.5);
     let lost_now = lost.last().map_or(0.0, |(_, value)| *value);
-    let on_line = |unix: i64| {
-        let x = fx(unix.max(from));
-        let after = kept.partition_point(|point| point.0 < x);
-        let y = match (
-            after.checked_sub(1).map(|index| kept[index]),
-            kept.get(after),
-        ) {
-            (Some((x0, y0)), Some(&(x1, y1))) if x1 > x0 => y0 + (y1 - y0) * (x - x0) / (x1 - x0),
-            (_, Some(&(_, y1))) => y1,
-            (Some((_, y0)), None) => y0,
-            (None, None) => CHART_HEIGHT,
-        };
-        ((x / VIEW_WIDTH) as f32, (y / CHART_HEIGHT) as f32)
-    };
-    let medals = chart_marks(&timeline.firsts_then, &timeline.regains, &on_line);
-    let changes: Vec<(f64, f64, bool, String, i64, bool)> = timeline
+    let changes: Vec<(f64, bool, String, bool)> = timeline
         .reworks
         .iter()
         .filter(|change| (change.after - change.before).abs() >= 0.5)
@@ -544,55 +270,11 @@ pub fn view(timeline: &SavedTimeline, zone: &TimeZone) -> Option<TimelineView> {
                 .and_then(|before| timeline.systems.get(before))
                 .is_some_and(|system| system.approximate);
             (
-                fx(change.time) / VIEW_WIDTH,
                 change.after - change.before,
                 change.after > change.before,
                 name,
-                change.time,
                 approximate,
             )
-        })
-        .collect();
-    let mut merged: Vec<(f64, f64, bool)> = Vec::new();
-    for (x, delta, up, _, _, _) in &changes {
-        match merged.last_mut() {
-            Some(last) if (x - last.0) * PLOT_PX < 8.0 => {
-                if delta.abs() > last.1.abs() {
-                    *last = (*x, *delta, *up);
-                }
-            }
-            _ => merged.push((*x, *delta, *up)),
-        }
-    }
-    let biggest = merged
-        .iter()
-        .enumerate()
-        .max_by(|a, b| a.1.1.abs().total_cmp(&b.1.1.abs()))
-        .map(|(index, _)| index);
-    let reworks = merged
-        .iter()
-        .enumerate()
-        .map(|(index, (x, delta, up))| {
-            let mut mark = Mark {
-                x: *x as f32,
-                up: *up,
-                text: String::new(),
-                left: false,
-            };
-            if Some(index) == biggest {
-                let label = signed(*delta);
-                let need = (label.chars().count() as f64 * 6.5 + 12.0) / PLOT_PX;
-                let right_free =
-                    merged.get(index + 1).is_none_or(|next| next.0 - x > need) && x + need < 1.0;
-                let left_free = (index == 0 || x - merged[index - 1].0 > need) && x - need > 0.0;
-                if right_free {
-                    mark.text = label;
-                } else if left_free {
-                    mark.text = label;
-                    mark.left = true;
-                }
-            }
-            mark
         })
         .collect();
     let names: Vec<(i64, &str)> = timeline
@@ -611,9 +293,7 @@ pub fn view(timeline: &SavedTimeline, zone: &TimeZone) -> Option<TimelineView> {
             }
             let mark = about(approximate_at(&timeline.systems, point.time));
             HoverPoint {
-                x: (fx(point.time) / VIEW_WIDTH) as f32,
-                kept_y: (fy(point.kept) / CHART_HEIGHT) as f32,
-                lost_y: (fl(*lost_value) / LOST_HEIGHT) as f32,
+                time: point.time,
                 head: format!("{head} \u{b7} {mark}{} pp", thousands(point.kept)),
                 lost: if has_lost {
                     format!("{mark}{} lost", thousands(*lost_value))
@@ -628,12 +308,6 @@ pub fn view(timeline: &SavedTimeline, zone: &TimeZone) -> Option<TimelineView> {
             }
         })
         .collect();
-    let stub = match first_replay {
-        Some(replay) if replay < from && year_of(replay) < year_of(from) => {
-            year_of(replay).to_string()
-        }
-        _ => String::new(),
-    };
     let peak = timeline
         .points
         .iter()
@@ -644,8 +318,8 @@ pub fn view(timeline: &SavedTimeline, zone: &TimeZone) -> Option<TimelineView> {
         .iter()
         .find(|point| point.kept >= peak - 0.5)
         .map_or(last.time, |point| point.time);
-    let net: f64 = changes.iter().map(|change| change.1).sum();
-    let net_mark = about(changes.iter().any(|change| change.5));
+    let net: f64 = changes.iter().map(|change| change.0).sum();
+    let net_mark = about(changes.iter().any(|change| change.3));
     let mut kpis = vec![
         Kpi {
             label: "Now".to_owned(),
@@ -692,7 +366,7 @@ pub fn view(timeline: &SavedTimeline, zone: &TimeZone) -> Option<TimelineView> {
     };
     let largest = changes
         .iter()
-        .map(|change| change.1.abs())
+        .map(|change| change.0.abs())
         .chain((0..timeline.systems.len()).filter_map(|system| earlier_shift(system).map(f64::abs)))
         .fold(0.0, f64::max)
         .max(1.0);
@@ -797,20 +471,20 @@ pub fn view(timeline: &SavedTimeline, zone: &TimeZone) -> Option<TimelineView> {
             }
         })
         .collect();
-    let helped = changes.iter().filter(|change| change.2).count();
-    let worst = changes.iter().min_by(|a, b| a.1.total_cmp(&b.1));
+    let helped = changes.iter().filter(|change| change.1).count();
+    let worst = changes.iter().min_by(|a, b| a.0.total_cmp(&b.0));
     let rework_title = if net < 0.0 {
         format!("Reworks took {net_mark}{} pp from you", thousands(-net))
     } else {
         format!("Reworks gave you {net_mark}{} pp", thousands(net))
     };
     let mut rework_note = format!("{helped} helped, {} hurt", changes.len() - helped);
-    if let Some(worst) = worst.filter(|worst| worst.1 < 0.0) {
+    if let Some(worst) = worst.filter(|worst| worst.0 < 0.0) {
         rework_note.push_str(&format!(
             " \u{b7} worst: {} {}{}",
-            worst.3,
-            about(worst.5),
-            signed(worst.1)
+            worst.2,
+            about(worst.3),
+            signed(worst.0)
         ));
     }
     if let (Some(best), Some(totals), Some(today)) = (best, formulas, today_total) {
@@ -848,38 +522,7 @@ pub fn view(timeline: &SavedTimeline, zone: &TimeZone) -> Option<TimelineView> {
             "since {}",
             year_of(first_replay.map_or(from, |replay| replay.min(from)))
         ),
-        chart: ChartView {
-            kept: path(&kept),
-            plays: if busiest > 0.0 {
-                closed(&plays, CHART_HEIGHT)
-            } else {
-                String::new()
-            },
-            lost_line: if has_lost {
-                path(&lost_points)
-            } else {
-                String::new()
-            },
-            lost_area: if has_lost {
-                closed(&lost_points, LOST_HEIGHT)
-            } else {
-                String::new()
-            },
-            has_lost,
-            lost_now: thousands(lost_now),
-            lost_now_y: (fl(lost_now) / LOST_HEIGHT) as f32,
-            y_ticks,
-            x_ticks: x_ticks(from, to),
-            reworks,
-            cutoff: if (from..to).contains(&SCORE_V1_END) {
-                (fx(SCORE_V1_END) / VIEW_WIDTH) as f32
-            } else {
-                0.0
-            },
-            stub,
-            medals,
-            hover,
-        },
+        hover,
         summary_pp: format!("{} pp", thousands(last.kept)),
         summary_lost: if has_lost {
             format!("{} lost", thousands(lost_now))
@@ -907,12 +550,19 @@ mod tests {
     use lost_scores_app::timeline::{SavedEarlier, SavedFirst, SavedSystem, SavedTimeline};
     use lost_scores_core::timeline::{ReworkChange, TimelinePoint, TotalMark};
 
-    use super::{
-        APPROXIMATE, EARLIER_FORMULA, chart_marks, civil_to_unix, first_rows, gap_text,
-        rework_label, signed, view, x_ticks, y_axis,
-    };
+    use super::{APPROXIMATE, EARLIER_FORMULA, first_rows, gap_text, rework_label, signed, view};
 
     const DAY: i64 = 86_400;
+
+    fn civil_to_unix(year: i64, month: i64, day: i64) -> i64 {
+        let year = if month <= 2 { year - 1 } else { year };
+        let era = year.div_euclid(400);
+        let year_of_era = year - era * 400;
+        let shifted = if month > 2 { month - 3 } else { month + 9 };
+        let day_of_year = (153 * shifted + 2) / 5 + day - 1;
+        let day_of_era = year_of_era * 365 + year_of_era / 4 - year_of_era / 100 + day_of_year;
+        (era * 146_097 + day_of_era - 719_468) * 86_400
+    }
 
     fn first(milestone: u32, time: i64) -> SavedFirst {
         SavedFirst {
@@ -932,49 +582,6 @@ mod tests {
         }
     }
 
-    fn texts(ticks: &[super::Tick]) -> Vec<&str> {
-        ticks.iter().map(|tick| tick.text.as_str()).collect()
-    }
-
-    #[test]
-    fn plays_a_month_fill_the_chart_on_its_pp_scale_from_zero() {
-        let mut shown_timeline = timeline();
-        shown_timeline.playcounts = vec![
-            lost_scores_app::timeline::MonthPlays {
-                time: civil_to_unix(2018, 3, 1),
-                count: 5_000,
-            },
-            lost_scores_app::timeline::MonthPlays {
-                time: civil_to_unix(2018, 4, 1),
-                count: 900,
-            },
-        ];
-        let shown = view(&shown_timeline, &TimeZone::UTC).unwrap();
-        let four = shown
-            .chart
-            .y_ticks
-            .iter()
-            .find(|tick| tick.text == "5K")
-            .expect("a 5K tick")
-            .at;
-        let numbers: Vec<f64> = shown
-            .chart
-            .plays
-            .split(|c: char| c == ' ' || c.is_ascii_alphabetic())
-            .filter_map(|number| number.parse().ok())
-            .collect();
-        let ys: Vec<f64> = numbers.chunks(2).map(|pair| pair[1]).collect();
-        let top = ys.iter().copied().fold(f64::MAX, f64::min);
-        assert!(
-            (top / super::CHART_HEIGHT - f64::from(four)).abs() < 0.002,
-            "{top} {four}"
-        );
-        let bottom = ys.iter().copied().fold(0.0, f64::max);
-        assert!((bottom - super::CHART_HEIGHT).abs() < 0.5, "{bottom}");
-        let old = view(&timeline(), &TimeZone::UTC).unwrap();
-        assert!(old.chart.plays.is_empty());
-    }
-
     #[test]
     fn a_rework_named_after_its_month_is_not_named_twice() {
         assert_eq!(
@@ -984,16 +591,6 @@ mod tests {
         assert_eq!(
             rework_label(civil_to_unix(2017, 12, 1), "Touch device nerf"),
             "Dec 2017 \u{b7} Touch device nerf"
-        );
-    }
-
-    #[test]
-    fn the_y_axis_has_three_or_four_round_ticks() {
-        assert_eq!(texts(&y_axis(8_964.0, 0.0).2), ["0", "5K", "10K"]);
-        assert_eq!(texts(&y_axis(3_090.0, 0.0).2), ["0", "2,000", "4,000"]);
-        assert_eq!(
-            texts(&y_axis(11_700.0, 7_700.0).2),
-            ["6K", "8K", "10K", "12K"]
         );
     }
 
@@ -1008,21 +605,6 @@ mod tests {
         assert_eq!(
             gap_text(Some(start), civil_to_unix(2018, 8, 20)),
             "+1 y 2 mo"
-        );
-    }
-
-    #[test]
-    fn short_spans_get_months_and_long_ones_years() {
-        let months = x_ticks(civil_to_unix(2025, 8, 15), civil_to_unix(2026, 11, 24));
-        assert_eq!(texts(&months)[..2], ["Oct 2025", "Jan 2026"]);
-        let years = x_ticks(civil_to_unix(2016, 8, 1), civil_to_unix(2026, 11, 24));
-        assert_eq!(texts(&years).first(), Some(&"2017"));
-        assert_eq!(texts(&years).last(), Some(&"2026"));
-        let sparse = x_ticks(civil_to_unix(2008, 4, 20), civil_to_unix(2026, 11, 24));
-        assert!(
-            texts(&sparse)
-                .iter()
-                .all(|text| text.parse::<i64>().unwrap() % 2 == 0)
         );
     }
 
@@ -1061,70 +643,6 @@ mod tests {
             &TimeZone::UTC,
         );
         assert_eq!((rows[0].from_profile, rows[1].from_profile), (false, true));
-    }
-
-    #[test]
-    fn every_first_and_return_gets_a_dot_named_on_the_line_and_one_moment_one_dot() {
-        let firsts = [first(100, DAY), first(200, DAY), first(300, 200 * DAY)];
-        let regains = [first(300, 400 * DAY)];
-        let placed = chart_marks(&firsts, &regains, &|time| {
-            ((time / DAY) as f32 / 500.0, 0.5)
-        });
-        let shown: Vec<(&str, bool, Option<usize>)> = placed
-            .iter()
-            .map(|mark| (mark.text.as_str(), mark.again, mark.first))
-            .collect();
-        assert_eq!(
-            shown,
-            [
-                ("200", false, Some(1)),
-                ("300", false, Some(2)),
-                ("300 again", true, None)
-            ]
-        );
-    }
-
-    #[test]
-    fn every_dot_sits_on_the_drawn_line() {
-        let mut shown_timeline = timeline();
-        shown_timeline.firsts_then = vec![
-            first(100, civil_to_unix(2017, 6, 18)),
-            first(200, civil_to_unix(2018, 2, 8)),
-            first(400, civil_to_unix(2020, 6, 1)),
-        ];
-        let shown = view(&shown_timeline, &TimeZone::UTC).unwrap();
-        let numbers: Vec<f64> = shown
-            .chart
-            .kept
-            .split(|c: char| c == ' ' || c.is_ascii_alphabetic())
-            .filter_map(|number| number.parse().ok())
-            .collect();
-        let line: Vec<(f64, f64)> = numbers.chunks(2).map(|pair| (pair[0], pair[1])).collect();
-        for mark in &shown.chart.medals {
-            let x = f64::from(mark.x) * super::VIEW_WIDTH;
-            let y = f64::from(mark.y) * super::CHART_HEIGHT;
-            let after = line.iter().position(|point| point.0 >= x).unwrap();
-            let (x1, y1) = line[after];
-            let (x0, y0) = line[after.saturating_sub(1)];
-            let on = if x1 > x0 {
-                y0 + (y1 - y0) * (x - x0) / (x1 - x0)
-            } else {
-                y1
-            };
-            assert!((y - on).abs() < 0.5, "{}: {y} vs {on}", mark.text);
-        }
-        assert_eq!(shown.chart.medals.len(), 3);
-    }
-
-    #[test]
-    fn crowded_firsts_keep_their_dots_and_lose_only_the_labels_that_do_not_fit() {
-        let firsts: Vec<SavedFirst> = (1..=19)
-            .map(|n| first(n * 100, i64::from(n) * DAY))
-            .collect();
-        let placed = chart_marks(&firsts, &[], &|time| ((time / DAY) as f32 / 1_000.0, 0.9));
-        assert_eq!(placed.len(), 19);
-        assert!(placed.iter().any(|mark| mark.text.is_empty()));
-        assert!(placed.iter().any(|mark| mark.text == "1900"));
     }
 
     #[test]
@@ -1347,8 +865,8 @@ mod tests {
         assert_eq!(shown.totals_then[0].date, "\u{2248}1 Mar 2017");
         assert_eq!(shown.totals_then[1].date, "1 Jun 2018");
         assert_eq!(shown.totals_now[0].date, "1 Mar 2017");
-        assert!(shown.chart.hover[0].head.ends_with("\u{2248}500 pp"));
-        assert!(!shown.chart.hover[1].head.contains('\u{2248}'));
+        assert!(shown.hover[0].head.ends_with("\u{2248}500 pp"));
+        assert!(!shown.hover[1].head.contains('\u{2248}'));
         assert_eq!(shown.rework_bars[2].text, "\u{2248}+100");
         assert_eq!(shown.rework_bars[1].text, "+200");
         assert_eq!(shown.rework_title, "Reworks took \u{2248}100 pp from you");
@@ -1426,16 +944,6 @@ mod tests {
             .iter()
             .position(|point| point.time == boundary)
             .unwrap();
-        assert!(shown.chart.hover[point].head.starts_with("4 Feb 2019"));
-    }
-
-    #[test]
-    fn plays_from_before_the_chart_start_leave_a_year_stub() {
-        let mut veteran = timeline();
-        veteran.first_play = Some(civil_to_unix(2008, 4, 20));
-        assert_eq!(view(&veteran, &TimeZone::UTC).unwrap().chart.stub, "2008");
-        let mut recent = timeline();
-        recent.first_play = Some(civil_to_unix(2017, 1, 1));
-        assert_eq!(view(&recent, &TimeZone::UTC).unwrap().chart.stub, "");
+        assert!(shown.hover[point].head.starts_with("4 Feb 2019"));
     }
 }

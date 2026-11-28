@@ -1,3 +1,4 @@
+use std::cell::Cell;
 use std::path::PathBuf;
 use std::rc::Rc;
 use std::thread;
@@ -381,8 +382,25 @@ fn render_history_frames() {
     state.set_status("Scan finished: 338 lost plays, 238 on ranked maps".into());
     state.set_progress(1.0);
     state.set_tile_lost("238".into());
-    history_panel::show(&state, Some(&view), None);
+    history_panel::show(&state, Some(&view));
     history_panel::milestones(&state, Some(&fixture()), None, &TimeZone::UTC);
+    let shown = Rc::new((fixture(), view.clone()));
+    let width = Rc::new(Cell::new(900.0_f32));
+    let weak = window.as_weak();
+    state.on_chart_resized({
+        let shown = shown.clone();
+        let width = width.clone();
+        move |wide| {
+            width.set(wide);
+            if let Some(window) = weak.upgrade() {
+                let state = window.global::<State>();
+                history_panel::chart(&state, Some(&shown.0), Some(&shown.1), None, wide);
+            }
+        }
+    });
+    let redraw = |state: &State| {
+        history_panel::chart(state, Some(&shown.0), Some(&shown.1), None, width.get())
+    };
     draw(&surface, (650.0, 800.0), &dir.join("hub-after-scan.png"));
     draw(&surface, (650.0, 790.0), &dir.join("hub-lowest-full.png"));
     draw(&surface, (650.0, 680.0), &dir.join("hub-compact.png"));
@@ -394,7 +412,8 @@ fn render_history_frames() {
         &dir.join("history-narrow-full.png"),
     );
     draw(&surface, (1400.0, 800.0), &dir.join("history-wide.png"));
-    history_panel::hover(&state, &view, 0.5);
+    let chart = redraw(&state).unwrap();
+    history_panel::hover(&state, &view, &chart, (chart.width * 0.62) as f32);
     draw(
         &surface,
         (1400.0, 800.0),
@@ -412,12 +431,14 @@ fn render_history_frames() {
         &dir.join("history-widest-plays.png"),
     );
     state.set_history_view(1);
+    redraw(&state);
     draw(
         &surface,
         (1400.0, 1500.0),
         &dir.join("history-wide-account.png"),
     );
     state.set_history_view(2);
+    redraw(&state);
     draw(
         &surface,
         (1400.0, 1500.0),

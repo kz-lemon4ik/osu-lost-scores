@@ -886,16 +886,19 @@ export component MilestonePlayView inherits Rectangle {
     }
 }
 
-component MilestonesChart inherits Rectangle {
+export component MilestonesChart inherits Rectangle {
     in property <string> path;
     in property <string> plays-path;
     in property <[ShareMark]> ticks;
     in property <[ShareMark]> firsts;
     in property <[ShareMark]> again;
     in property <[ShareMark]> years;
-    height: 200px;
+    in property <length> plot-height: 176px;
+    in property <brush> card: T.row.with-alpha(0.92);
+    in property <bool> keyed: true;
+    height: root.plot-height + 24px;
     border-radius: 14px;
-    background: T.row.with-alpha(0.92);
+    background: root.card;
     for tick in root.ticks: Rectangle {
         x: 44px;
         y: tick.y;
@@ -916,7 +919,7 @@ component MilestonesChart inherits Rectangle {
         x: 0;
         y: 0;
         width: parent.width;
-        height: 176px;
+        height: root.plot-height;
         fit: preserve;
         commands: root.plays-path;
         fill: T.acc.with-alpha(0.16);
@@ -926,7 +929,7 @@ component MilestonesChart inherits Rectangle {
         x: 0;
         y: 0;
         width: parent.width;
-        height: 176px;
+        height: root.plot-height;
         fit: preserve;
         commands: root.path;
         stroke: T.acc;
@@ -973,14 +976,14 @@ component MilestonesChart inherits Rectangle {
     }
     for year in root.years: Text {
         x: year.x - 24px;
-        y: 178px;
+        y: root.plot-height + 2px;
         width: 48px;
         text: year.label;
         color: T.k;
         font-size: 12px;
         horizontal-alignment: center;
     }
-    if root.plays-path != "": HorizontalLayout {
+    if root.keyed && root.plays-path != "": HorizontalLayout {
         x: 52px;
         y: 8px;
         height: 16px;
