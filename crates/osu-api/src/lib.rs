@@ -10,7 +10,7 @@ const API_URL: &str = "https://osu.ppy.sh/api/v2";
 const FILE_URL: &str = "https://osu.ppy.sh/osu";
 const BATCH: usize = 50;
 const HOUR: u64 = 3600;
-const MAX_SUBMISSION: usize = 2 * 1024 * 1024;
+pub const MAX_SUBMISSION: usize = 4 * 1024 * 1024;
 pub const MAX_REPLAY: usize = 4 * 1024 * 1024;
 pub const MAX_PICTURE: usize = 4 * 1024 * 1024;
 const UPLOAD_BASE: Duration = Duration::from_secs(30);
@@ -86,7 +86,7 @@ pub enum ApiError {
     #[error("the Lost Scores server has no such play in this scan")]
     NoSuchPlay,
     #[error(
-        "this scan is too big to send ({:.1} MB; the server takes 2 MB)",
+        "this scan is too big to send ({:.1} MB; the server takes 4 MB)",
         megabytes(.bytes)
     )]
     TooBig { bytes: usize },
@@ -1423,13 +1423,21 @@ mod tests {
     #[test]
     fn a_scan_too_big_for_the_server_is_not_sent() {
         let mut api = server(Fake::default()).with_session("tok");
-        let error = api.submit(&vec![b' '; 2 * 1024 * 1024 + 1]).unwrap_err();
+        let error = api.submit(&vec![b' '; 4 * 1024 * 1024 + 1]).unwrap_err();
         assert!(matches!(error, ApiError::TooBig { .. }));
         assert_eq!(
             error.to_string(),
-            "this scan is too big to send (2.0 MB; the server takes 2 MB)"
+            "this scan is too big to send (4.0 MB; the server takes 4 MB)"
         );
         assert!(api.transport.requests.is_empty());
+    }
+
+    #[test]
+    fn a_scan_of_up_to_4_mb_goes_to_the_server() {
+        let mut api = server(Fake::default().answer(500, "{}")).with_session("tok");
+        let _ = api.submit(&vec![b' '; 3 * 1024 * 1024]);
+        assert_eq!(api.transport.requests.len(), 1);
+        assert_eq!(super::MAX_SUBMISSION, 4 * 1024 * 1024);
     }
 
     #[test]
