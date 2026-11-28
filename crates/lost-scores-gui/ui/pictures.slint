@@ -177,7 +177,7 @@ component PictureArrows inherits HorizontalLayout {
 
 export component PicturesPanel inherits Rectangle {
     in property <bool> show-back: false;
-    property <bool> narrow: root.width < 760px;
+    property <bool> narrow: false;
     property <int> jump: State.jump-serial;
     property <bool> gliding: false;
     property <length> glide-from;
@@ -188,9 +188,11 @@ export component PicturesPanel inherits Rectangle {
     property <length> images-total: imgs.content-height;
     background: T.bg;
     init => {
+        root.narrow = root.width < 760px;
         State.preview-room-changed(root.width - 66px);
     }
     changed width => {
+        root.narrow = root.width < 760px;
         State.preview-room-changed(root.width - 66px);
     }
     changed images-top => {
