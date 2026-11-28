@@ -732,9 +732,10 @@ export struct ShareMilestonePlay {
 export struct ShareMilestoneLane {
     pp: string,
     plays: [ShareMilestonePlay],
+    noted: bool,
 }
 
-component MilestoneFrame inherits Rectangle {
+export component MilestoneFrame inherits Rectangle {
     in property <int> ring;
     border-radius: root.width > 20px ? 10px : 4px;
     border-width: 2px;
@@ -1000,69 +1001,87 @@ export component MilestonesChart inherits Rectangle {
     }
 }
 
+export component LegendSwatch inherits Rectangle {
+    in property <int> ring;
+    width: 22px;
+    height: 16px;
+    Rectangle {
+        border-radius: 4px;
+        background: @linear-gradient(135deg, #8a78c8 0%, #4a3f6e 55%, #2c2640 100%);
+    }
+    MilestoneFrame {
+        ring: root.ring;
+    }
+}
+
 export component LegendFrame inherits HorizontalLayout {
     in property <int> ring;
     in property <string> label;
+    in property <length> text-size: 12.5px;
     spacing: 7px;
-    Rectangle {
-        width: 14px;
-        MilestoneFrame {
-            y: (parent.height - 14px) / 2;
-            width: 14px;
-            height: 14px;
+    VerticalLayout {
+        alignment: center;
+        LegendSwatch {
             ring: root.ring;
         }
     }
     Text {
         text: root.label;
         color: T.k;
-        font-size: 12.5px;
+        font-size: root.text-size;
         vertical-alignment: center;
     }
 }
 
 export component MilestonesLegend inherits HorizontalLayout {
-    height: 20px;
-    padding-left: 72px;
+    in property <length> text-size: 12.5px;
+    in property <length> inset: 72px;
+    in property <bool> again: true;
+    in property <string> formula-of: "pp by the formula of";
+    height: root.text-size * 1.6;
+    padding-left: root.inset;
     spacing: 22px;
     alignment: start;
     LegendFrame {
         ring: 0;
         label: "first time";
+        text-size: root.text-size;
     }
-    LegendFrame {
+    if root.again: LegendFrame {
         ring: 1;
         label: "again";
+        text-size: root.text-size;
     }
     LegendFrame {
         ring: 2;
         label: "today's formula";
+        text-size: root.text-size;
     }
     HorizontalLayout {
         spacing: 5px;
         Text {
-            text: "pp by the formula of";
+            text: root.formula-of;
             color: T.k;
-            font-size: 12.5px;
+            font-size: root.text-size;
             vertical-alignment: center;
         }
         Text {
             text: "that day";
             color: #ffffff;
-            font-size: 12.5px;
+            font-size: root.text-size;
             font-weight: 600;
             vertical-alignment: center;
         }
         Text {
             text: "\u{2192}";
             color: T.arrow;
-            font-size: 11px;
+            font-size: root.text-size - 1.5px;
             vertical-alignment: center;
         }
         Text {
             text: "today";
             color: #ffffff;
-            font-size: 12.5px;
+            font-size: root.text-size;
             font-weight: 600;
             vertical-alignment: center;
         }
@@ -1506,48 +1525,9 @@ export component ShareStars inherits Window {
                         }
                     }
                 }
-                HorizontalLayout {
-                    height: 20px;
-                    padding-left: 72px;
-                    spacing: 22px;
-                    alignment: start;
-                    LegendFrame {
-                        ring: 0;
-                        label: "first time";
-                    }
-                    LegendFrame {
-                        ring: 2;
-                        label: "today's formula";
-                    }
-                    HorizontalLayout {
-                        spacing: 5px;
-                        Text {
-                            text: "stars by the formula of";
-                            color: T.k;
-                            font-size: 12.5px;
-                            vertical-alignment: center;
-                        }
-                        Text {
-                            text: "that day";
-                            color: #ffffff;
-                            font-size: 12.5px;
-                            font-weight: 600;
-                            vertical-alignment: center;
-                        }
-                        Text {
-                            text: "\u{2192}";
-                            color: T.arrow;
-                            font-size: 11px;
-                            vertical-alignment: center;
-                        }
-                        Text {
-                            text: "today";
-                            color: #ffffff;
-                            font-size: 12.5px;
-                            font-weight: 600;
-                            vertical-alignment: center;
-                        }
-                    }
+                MilestonesLegend {
+                    again: false;
+                    formula-of: "stars by the formula of";
                 }
             }
             ShareFooter {

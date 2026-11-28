@@ -319,7 +319,42 @@ fn fixture() -> SavedTimeline {
             (2020, 7, 1),
             (2024, 9, 4),
         ]),
-        stars: Default::default(),
+        stars: {
+            let star = |level: u32, at: i64, then: f64, now: f64, title: &str, mods: &str| {
+                let mut first = first(level, at, then, now, false, false, title);
+                first.beatmapset_id = 3_000 + level;
+                first.mods = mods.to_owned();
+                first
+            };
+            let pass = vec![
+                star(4, day(2016, 9, 2), 4.12, 4.31, "Night Drive", ""),
+                star(5, day(2017, 3, 14), 5.08, 5.52, "Paper Lanterns", "HD"),
+                star(6, day(2018, 7, 1), 6.01, 6.44, "Glass Garden", "HDDT"),
+                star(7, day(2020, 11, 20), 7.05, 7.38, "Sunlit Song", "DT"),
+            ];
+            let full_combo = vec![
+                star(4, day(2016, 12, 2), 4.40, 4.47, "Morning Glow", ""),
+                star(5, day(2018, 2, 9), 5.21, 5.60, "Garnet", "HD"),
+                star(6, day(2021, 5, 30), 6.10, 6.05, "Kaikai Kitan", "HDHR"),
+            ];
+            let perfect = vec![star(4, day(2019, 8, 8), 4.55, 4.61, "Mirror Field", "")];
+            let mut today_pass = pass.clone();
+            today_pass[2].time = day(2018, 3, 3);
+            today_pass[2].title = "Spring Clover".to_owned();
+            lost_scores_app::timeline::StarMilestones {
+                then: lost_scores_app::timeline::SavedStars {
+                    pass: pass.clone(),
+                    full_combo: full_combo.clone(),
+                    perfect: perfect.clone(),
+                },
+                now: lost_scores_app::timeline::SavedStars {
+                    pass: today_pass,
+                    full_combo,
+                    perfect,
+                },
+                ..Default::default()
+            }
+        },
         formulas: vec![
             9_822.0, 8_800.0, 9_053.0, 8_859.0, 8_725.0, 8_127.0, 8_329.0, 8_664.0, 8_684.0,
             8_584.0, 8_494.0,

@@ -1365,6 +1365,7 @@ mod tests {
                 .into_iter()
                 .map(|card| ShareMilestoneLane {
                     pp: "100".into(),
+                    noted: !card.note.is_empty(),
                     plays: ModelRc::new(VecModel::from(vec![card])),
                 })
                 .collect::<Vec<_>>(),

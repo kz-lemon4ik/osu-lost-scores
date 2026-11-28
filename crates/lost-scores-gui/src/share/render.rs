@@ -500,6 +500,7 @@ pub fn lane_items(
             .iter()
             .map(|lane| ShareMilestoneLane {
                 pp: label(lane.milestone).into(),
+                noted: lane.plays.iter().any(|play| !play.note.is_empty()),
                 plays: ModelRc::new(VecModel::from(
                     lane.plays
                         .iter()

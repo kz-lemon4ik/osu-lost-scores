@@ -3860,6 +3860,50 @@ mod tests {
     }
 
     #[test]
+    fn milestone_cards_fill_the_row_show_their_notes_and_the_legend_shows_covers() {
+        let (window, session, _root) = session(1400.0);
+        let state = window.global::<State>();
+        session.bind_extras(&state);
+        let mut timeline = small_timeline();
+        timeline.firsts_then[0].overweighted = true;
+        let mut second = timeline.firsts_then[0].clone();
+        second.overweighted = false;
+        second.beatmap_id = 6;
+        second.title = "Other".into();
+        timeline.firsts_now = vec![second];
+        let mut scan = saved_scan();
+        scan.timeline = Some(timeline);
+        session.show_scan(0, None, &scan);
+        state.set_feature(2);
+        state.set_history_ready(true);
+        let find = |name: &str| {
+            i_slint_backend_testing::ElementHandle::find_by_element_type_name(&window, name)
+                .collect::<Vec<_>>()
+        };
+        let lanes = find("WindowLanes");
+        assert_eq!(lanes.len(), 1);
+        let room = lanes[0].size().width - 84.0;
+        let per_row = ((room + 10.0) / 310.0).floor().max(1.0);
+        let wide = (room - (per_row - 1.0) * 10.0) / per_row;
+        let cards = find("MilestoneCard");
+        assert_eq!(cards.len(), 2);
+        for card in &cards {
+            assert!(
+                (card.size().width - wide).abs() < 0.5,
+                "{} {wide}",
+                card.size().width
+            );
+        }
+        let notes = i_slint_backend_testing::ElementHandle::find_by_accessible_label(
+            &window,
+            "overweighted map",
+        )
+        .count();
+        assert_eq!(notes, 1);
+        assert_eq!(find("LegendSwatch").len(), 3);
+    }
+
+    #[test]
     fn only_the_plays_view_of_milestones_has_the_chart() {
         let (window, session, _root) = session(1400.0);
         let state = window.global::<State>();

@@ -8,7 +8,7 @@ use lost_scores_app::timeline::SavedTimeline;
 use slint::{Image, ModelRc, SharedString, VecModel};
 
 use crate::share::account::{self, account_card};
-use crate::share::art::{MODS_SMALL, buffer};
+use crate::share::art::{MODS, buffer};
 use crate::share::milestones::{Chart, Mark, Scale, chart_in, lanes_of, moments, size_for};
 use crate::share::rasters::{self, CoverKey};
 use crate::share::render::{lane_items, share_marks};
@@ -26,8 +26,7 @@ fn icon(acronym: &str) -> Option<Image> {
     ICONS.with(|slot| {
         slot.borrow_mut()
             .get_or_insert_with(|| {
-                MODS_SMALL
-                    .iter()
+                MODS.iter()
                     .map(|(name, png)| (*name, Image::from_rgba8(buffer(png))))
                     .collect()
             })
