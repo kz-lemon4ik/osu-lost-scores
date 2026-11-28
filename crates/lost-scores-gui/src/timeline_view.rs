@@ -1098,6 +1098,7 @@ mod tests {
             stars: Default::default(),
             formulas: vec![9_800.0, 8_800.0, 9_050.0, 8_460.0],
             fair: None,
+            playcounts: Vec::new(),
         }
     }
 

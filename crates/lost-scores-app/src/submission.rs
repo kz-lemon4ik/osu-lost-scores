@@ -80,6 +80,7 @@ mod tests {
             stars: Default::default(),
             formulas: vec![8_000.0],
             fair: None,
+            playcounts: Vec::new(),
         });
         kept.potential = Some(PotentialResult {
             current_pp: 8_000.0,
@@ -134,6 +135,7 @@ mod tests {
                 reworks: Vec::new(),
                 formulas: vec![7_900.0],
             }),
+            playcounts: Vec::new(),
         });
         let sent: serde_json::Value = serde_json::from_slice(&body(&kept).unwrap()).unwrap();
         assert_eq!(

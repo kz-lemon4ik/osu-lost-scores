@@ -259,6 +259,7 @@ mod tests {
                 reworks: Vec::new(),
                 formulas: Vec::new(),
             }),
+            playcounts: Vec::new(),
         };
         assert_eq!(
             cover_keys(&timeline),

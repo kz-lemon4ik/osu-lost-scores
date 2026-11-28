@@ -2911,6 +2911,7 @@ mod tests {
             pp: Some(1.0),
             accuracy: Some(99.0),
             global_rank: Some(1),
+            playcounts: Vec::new(),
         })
     }
 
@@ -3167,6 +3168,7 @@ mod tests {
             pp: None,
             accuracy: None,
             global_rank: None,
+            playcounts: Vec::new(),
         };
         let mut asked = Vec::new();
         let found = super::by_id_then_name(UserKey::Id, "727", &mut |key, value: &str| {
@@ -3839,6 +3841,7 @@ mod tests {
             stars: Default::default(),
             formulas: vec![1_200.0],
             fair: None,
+            playcounts: Vec::new(),
         }
     }
 

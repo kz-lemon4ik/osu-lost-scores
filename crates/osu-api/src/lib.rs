@@ -159,6 +159,14 @@ pub struct User {
     pub previous_usernames: Vec<String>,
     #[serde(default)]
     pub statistics: Option<UserStatistics>,
+    #[serde(default)]
+    pub monthly_playcounts: Vec<MonthlyPlaycount>,
+}
+
+#[derive(Clone, Debug, PartialEq, Deserialize)]
+pub struct MonthlyPlaycount {
+    pub start_date: String,
+    pub count: u32,
 }
 
 #[derive(Clone, Debug, PartialEq, Deserialize)]
@@ -891,9 +899,9 @@ mod tests {
     use std::time::Duration;
 
     use super::{
-        ApiError, Client, Credentials, Http, Login, MAX_PICTURE, Picture, Response, Score,
-        ScoreBeatmap, ScoreBeatmapset, ScoreStatistics, Server, Submission, SubmissionInfo,
-        Transport, User, UserKey, UserStatistics, unix_time, upload_timeout,
+        ApiError, Client, Credentials, Http, Login, MAX_PICTURE, MonthlyPlaycount, Picture,
+        Response, Score, ScoreBeatmap, ScoreBeatmapset, ScoreStatistics, Server, Submission,
+        SubmissionInfo, Transport, User, UserKey, UserStatistics, unix_time, upload_timeout,
     };
 
     #[derive(Default)]
@@ -1546,6 +1554,7 @@ mod tests {
                 username: "New Name".into(),
                 previous_usernames: vec!["Old".into()],
                 statistics: None,
+                monthly_playcounts: Vec::new(),
             }
         );
         assert_eq!(
@@ -1657,6 +1666,27 @@ mod tests {
         assert_eq!(api.top_plays(7).unwrap().len(), super::BEST_PAGE as usize);
         assert_eq!(api.transport.requests.len(), 3);
         assert!(api.transport.requests[2].contains("offset=100"));
+    }
+
+    #[test]
+    fn user_carries_its_plays_a_month() {
+        let fake = Fake::default().answer(200, TOKEN).answer(
+            200,
+            r#"{"id":42,"username":"Name","monthly_playcounts":[{"start_date":"2016-07-01","count":12},{"start_date":"2016-08-01","count":340}]}"#,
+        );
+        assert_eq!(
+            client(fake).user("Name").unwrap().monthly_playcounts,
+            vec![
+                MonthlyPlaycount {
+                    start_date: "2016-07-01".into(),
+                    count: 12,
+                },
+                MonthlyPlaycount {
+                    start_date: "2016-08-01".into(),
+                    count: 340,
+                },
+            ]
+        );
     }
 
     #[test]

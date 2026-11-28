@@ -195,6 +195,7 @@ fn execute(job: &Job, api: &mut dyn Api, sink: &dyn Sink) -> Result<Outcome> {
         Profile {
             rows: scan.online(),
             songs: &read.scan.beatmaps,
+            playcounts: &player.playcounts,
         },
         &known,
         &mut timings,
@@ -300,6 +301,7 @@ fn refresh(
         Profile {
             rows: updated.online(),
             songs: &scan.beatmaps,
+            playcounts: &player.playcounts,
         },
         &known,
         timings,

@@ -1,7 +1,11 @@
 use crate::pipeline::Api;
 use lost_scores_core::maps::{FetchedMap, MapInfo, MapSource, MapStatus};
 use lost_scores_core::missing::OsuFiles;
-use osu_api::{ApiError, Beatmap, Client, Credentials, Http, Score, User, UserKey};
+use osu_api::{
+    ApiError, Beatmap, Client, Credentials, Http, MonthlyPlaycount, Score, User, UserKey,
+};
+
+use crate::timeline::MonthPlays;
 
 pub const USER_AGENT: &str = concat!("lost-scores/", env!("CARGO_PKG_VERSION"));
 
@@ -16,6 +20,7 @@ pub struct Player {
     pub pp: Option<f64>,
     pub accuracy: Option<f64>,
     pub global_rank: Option<u32>,
+    pub playcounts: Vec<MonthPlays>,
 }
 
 impl Online {
@@ -80,7 +85,24 @@ pub(crate) fn player_from(name: &str, user: User) -> Player {
         pp: statistics.as_ref().map(|s| s.pp),
         accuracy: statistics.as_ref().map(|s| s.hit_accuracy),
         global_rank: statistics.and_then(|s| s.global_rank),
+        playcounts: months(&user.monthly_playcounts),
     }
+}
+
+fn months(counts: &[MonthlyPlaycount]) -> Vec<MonthPlays> {
+    let mut months: Vec<MonthPlays> = counts
+        .iter()
+        .filter_map(|month| {
+            let date: jiff::civil::Date = month.start_date.parse().ok()?;
+            let time = date.to_zoned(jiff::tz::TimeZone::UTC).ok()?.timestamp();
+            Some(MonthPlays {
+                time: time.as_second(),
+                count: month.count,
+            })
+        })
+        .collect();
+    months.sort_by_key(|month| month.time);
+    months
 }
 
 fn all_names(player: &str, current: String, previous: Vec<String>) -> Vec<String> {
@@ -120,7 +142,9 @@ mod tests {
     use lost_scores_core::maps::{FetchedMap, MapInfo, MapStatus};
     use osu_api::{Beatmap, Beatmapset};
 
-    use osu_api::{User, UserStatistics};
+    use osu_api::{MonthlyPlaycount, User, UserStatistics};
+
+    use crate::timeline::MonthPlays;
 
     use super::{all_names, fetched, player_from};
 
@@ -131,6 +155,7 @@ mod tests {
             username: "Name".into(),
             previous_usernames: Vec::new(),
             statistics,
+            monthly_playcounts: Vec::new(),
         };
         let bare = player_from("Name", user(None));
         assert_eq!(
@@ -146,6 +171,41 @@ mod tests {
             })),
         );
         assert_eq!((ranked.pp, ranked.accuracy), (Some(0.0), Some(0.0)));
+    }
+
+    #[test]
+    fn a_players_plays_a_month_start_at_the_month_in_utc_and_unreadable_months_stay_out() {
+        let month = |start_date: &str, count| MonthlyPlaycount {
+            start_date: start_date.into(),
+            count,
+        };
+        let player = player_from(
+            "Name",
+            User {
+                id: 1,
+                username: "Name".into(),
+                previous_usernames: Vec::new(),
+                statistics: None,
+                monthly_playcounts: vec![
+                    month("2016-08-01", 340),
+                    month("not a date", 5),
+                    month("2016-07-01", 12),
+                ],
+            },
+        );
+        assert_eq!(
+            player.playcounts,
+            [
+                MonthPlays {
+                    time: 1_467_331_200,
+                    count: 12,
+                },
+                MonthPlays {
+                    time: 1_470_009_600,
+                    count: 340,
+                },
+            ]
+        );
     }
 
     #[test]

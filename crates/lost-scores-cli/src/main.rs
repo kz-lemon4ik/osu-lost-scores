@@ -596,6 +596,7 @@ fn submit(
         Profile {
             rows: scan.online(),
             songs: &read.scan.beatmaps,
+            playcounts: &player.playcounts,
         },
         &known,
         timings,

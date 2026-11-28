@@ -268,6 +268,7 @@ fn a_scan_with_a_history_gets_a_milestones_picture_a_row_taller_for_each_row_of_
         stars: Default::default(),
         formulas: vec![5_000.0],
         fair: None,
+        playcounts: Vec::new(),
     });
     let images = render_images(&scan, &options, &Prepared::default(), &TimeZone::UTC).unwrap();
     let picture = images
@@ -325,6 +326,7 @@ fn a_milestone_dot_sits_on_the_line_it_marks() {
         stars: Default::default(),
         formulas: vec![4_000.0],
         fair: None,
+        playcounts: Vec::new(),
     });
     let images = render_images(&scan, &options, &Prepared::default(), &TimeZone::UTC).unwrap();
     let picture = images

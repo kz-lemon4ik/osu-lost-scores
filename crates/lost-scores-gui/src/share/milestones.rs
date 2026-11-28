@@ -560,6 +560,7 @@ mod tests {
             stars: Default::default(),
             formulas: vec![3_000.0, 4_000.0],
             fair: None,
+            playcounts: Vec::new(),
         }
     }
 

@@ -70,6 +70,14 @@ pub struct SavedTimeline {
     pub formulas: Vec<f64>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub fair: Option<FairHistory>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub playcounts: Vec<MonthPlays>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct MonthPlays {
+    pub time: i64,
+    pub count: u32,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
@@ -136,6 +144,7 @@ impl SavedTimeline {
 pub struct Profile<'a> {
     pub rows: &'a [OnlineRow],
     pub songs: &'a HashMap<String, LocalBeatmap>,
+    pub playcounts: &'a [MonthPlays],
 }
 
 static NO_SONGS: LazyLock<HashMap<String, LocalBeatmap>> = LazyLock::new(HashMap::new);
@@ -145,6 +154,7 @@ impl Default for Profile<'_> {
         Self {
             rows: &[],
             songs: &NO_SONGS,
+            playcounts: &[],
         }
     }
 }
@@ -438,6 +448,7 @@ pub fn history<F: Formulas>(
         },
         formulas: built.formulas,
         fair,
+        playcounts: profile.playcounts.to_vec(),
     })
 }
 
@@ -465,8 +476,8 @@ mod tests {
     use lost_scores_core::grade::Grade;
 
     use super::{
-        Formulas, Profile, SavedEarlier, SavedFirst, SavedSystem, SavedTimeline, history,
-        stable_mods,
+        Formulas, MonthPlays, Profile, SavedEarlier, SavedFirst, SavedSystem, SavedTimeline,
+        history, stable_mods,
     };
     use crate::history::SavedScan;
     use crate::rows::{Hits, OnlineRow};
@@ -539,6 +550,7 @@ mod tests {
             stars: Default::default(),
             formulas: vec![8_800.0, 9_053.0],
             fair: None,
+            playcounts: Vec::new(),
         }
     }
 
@@ -1008,6 +1020,7 @@ mod tests {
             Profile {
                 rows: &rows,
                 songs: &songs,
+                playcounts: &[],
             },
             &ranked("m", 11, 22),
             &TwoEras,
@@ -1029,6 +1042,35 @@ mod tests {
         );
         assert_eq!(saved.formulas, [410.0, 205.0]);
         assert_eq!(saved.first_play, Some(5_000));
+    }
+
+    #[test]
+    fn the_history_keeps_the_players_plays_a_month() {
+        let replays = [played("m", 150_000, 5_000, "Kimi no Shiranai Monogatari")];
+        let months = [
+            MonthPlays {
+                time: 1_467_331_200,
+                count: 12,
+            },
+            MonthPlays {
+                time: 1_470_009_600,
+                count: 340,
+            },
+        ];
+        let saved = history(
+            Path::new("/osu"),
+            &replays,
+            Profile {
+                playcounts: &months,
+                ..Profile::default()
+            },
+            &ranked("m", 11, 22),
+            &TwoEras,
+            20_000,
+            &mut RatedPlays::default(),
+        )
+        .unwrap();
+        assert_eq!(saved.playcounts, months);
     }
 
     #[test]

@@ -123,6 +123,7 @@ impl Api for Fake {
             pp: (!self.bare_player).then_some(1000.0),
             accuracy: (!self.bare_player).then_some(98.0),
             global_rank: Some(1),
+            playcounts: Vec::new(),
         })
     }
 
@@ -1037,6 +1038,7 @@ fn the_window_and_the_command_line_build_the_same_saved_scan() {
         pp: Some(1000.0),
         accuracy: Some(98.5),
         global_rank: Some(12),
+        playcounts: Vec::new(),
     };
     let found = Lost {
         rows: Vec::new(),
@@ -1093,6 +1095,7 @@ fn the_saved_scan_counts_what_the_online_top_shows_on_the_map() {
         pp: Some(1000.0),
         accuracy: Some(98.5),
         global_rank: Some(12),
+        playcounts: Vec::new(),
     };
     let mut in_top = lost_row("a", 5, None);
     in_top.counted_pp = Some(210.0);
@@ -1161,6 +1164,7 @@ fn a_play_from_the_profile_joins_the_history_when_its_map_is_in_songs() {
         Profile {
             rows: &rows,
             songs: &read.scan.beatmaps,
+            playcounts: &[],
         },
         &MapCatalog::default(),
         &mut timings,

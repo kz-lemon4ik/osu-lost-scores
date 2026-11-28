@@ -119,6 +119,7 @@ impl Api for Fake {
                 pp: self.statistics.then_some(1000.0),
                 accuracy: self.statistics.then_some(98.0),
                 global_rank: Some(1),
+                playcounts: Vec::new(),
             })
         } else {
             Err(ApiError::Status {
@@ -814,6 +815,7 @@ fn history_milestones_get_their_covers_with_the_scan() {
         stars: Default::default(),
         formulas: Vec::new(),
         fair: None,
+        playcounts: Vec::new(),
     });
     let mut fetch = Pictures { asked: Vec::new() };
     create_images(&job, &scan, root.path(), None, &mut |_| {}, &mut fetch);

@@ -167,6 +167,7 @@ fn the_milestones_picture_shows_each_play_in_its_round_cover() {
         stars: Default::default(),
         formulas: Vec::new(),
         fair: None,
+        playcounts: Vec::new(),
     });
     let folder = save(&dir.path().join("scans"), &history).unwrap();
     let options = ShareOptions {
