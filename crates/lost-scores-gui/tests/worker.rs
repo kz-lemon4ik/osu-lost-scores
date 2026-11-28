@@ -798,6 +798,7 @@ fn history_milestones_get_their_covers_with_the_scan() {
         beatmapset_id,
         earlier: None,
         from_profile: false,
+        mods: String::new(),
     };
     scan.timeline = Some(SavedTimeline {
         made_at: 1_794_649_471,

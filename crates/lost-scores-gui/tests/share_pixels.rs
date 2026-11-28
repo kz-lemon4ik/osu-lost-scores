@@ -231,6 +231,7 @@ fn a_scan_with_a_history_gets_a_milestones_picture_a_row_taller_for_each_row_of_
         beatmapset_id: milestone,
         earlier: None,
         from_profile: false,
+        mods: String::new(),
     };
     scan.timeline = Some(SavedTimeline {
         made_at: MADE_AT,
@@ -312,6 +313,7 @@ fn a_milestone_dot_sits_on_the_line_it_marks() {
             beatmapset_id: 1,
             earlier: None,
             from_profile: false,
+            mods: String::new(),
         }],
         firsts_now: Vec::new(),
         regains: Vec::new(),

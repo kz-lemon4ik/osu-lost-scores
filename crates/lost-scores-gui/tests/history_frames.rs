@@ -96,6 +96,7 @@ fn first(
         beatmapset_id: 2_000 + milestone,
         earlier: None,
         from_profile: false,
+        mods: String::new(),
     }
 }
 

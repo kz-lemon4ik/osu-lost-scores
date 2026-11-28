@@ -1201,6 +1201,7 @@ fn milestone_play(
         beatmapset_id: id * 10,
         earlier: None,
         from_profile: false,
+        mods: String::new(),
     }
 }
 
@@ -1227,7 +1228,7 @@ fn milestones_timeline() -> lost_scores_app::timeline::SavedTimeline {
         })
         .collect();
     let play = milestone_play;
-    SavedTimeline {
+    let mut timeline = SavedTimeline {
         made_at: on(2026, 11, 1),
         first_play: Some(on(2016, 5, 20)),
         systems: vec![
@@ -1394,7 +1395,23 @@ fn milestones_timeline() -> lost_scores_app::timeline::SavedTimeline {
         stars: Default::default(),
         formulas: vec![7_400.0, 8_600.0, 8_450.0],
         fair: None,
+    };
+    for first in timeline
+        .firsts_then
+        .iter_mut()
+        .chain(&mut timeline.firsts_now)
+        .chain(&mut timeline.regains)
+    {
+        first.mods = match first.title.as_str() {
+            "Hidamari no Uta" => "DT",
+            "Uragiri no Yuuyake" => "HDDT",
+            "Start Again" => "HR",
+            "Kaikai Kitan" => "HD",
+            _ => "",
+        }
+        .to_owned();
     }
+    timeline
 }
 
 #[test]

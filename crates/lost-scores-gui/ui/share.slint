@@ -711,6 +711,7 @@ export struct ShareMark {
     x: length,
     y: length,
     label: string,
+    below: bool,
 }
 
 export struct ShareMilestonePlay {
@@ -723,6 +724,7 @@ export struct ShareMilestonePlay {
     now: string,
     below: bool,
     ring: int,
+    mods: [ShareMod],
 }
 
 export struct ShareMilestoneLane {
@@ -740,7 +742,7 @@ component MilestoneRing inherits Rectangle {
 
 component MilestonePlayView inherits Rectangle {
     in property <ShareMilestonePlay> play;
-    width: 202px;
+    width: 276px;
     height: 80px;
     border-radius: 12px;
     background: T.row.with-alpha(0.92);
@@ -820,6 +822,28 @@ component MilestonePlayView inherits Rectangle {
                 font-size: 14px;
                 font-weight: 600;
             }
+            Rectangle {
+                horizontal-stretch: 1;
+            }
+            for m in root.play.mods: Rectangle {
+                width: 30px;
+                height: 21px;
+                if m.has-icon: Image {
+                    source: m.icon;
+                    width: 30px;
+                    height: 21px;
+                }
+                if !m.has-icon: Rectangle {
+                    border-radius: 5px;
+                    background: #9aa0aa;
+                    Text {
+                        text: m.text;
+                        color: T.ink;
+                        font-size: 10px;
+                        font-weight: 600;
+                    }
+                }
+            }
         }
     }
 }
@@ -870,7 +894,7 @@ component MilestonesChart inherits Rectangle {
     }
     for dot in root.firsts: Text {
         x: clamp(dot.x - 30px, 0px, parent.width - 60px);
-        y: dot.y - 26px;
+        y: dot.below ? dot.y + 9px : dot.y - 26px;
         width: 60px;
         text: dot.label;
         color: #ffffff;
@@ -890,7 +914,7 @@ component MilestonesChart inherits Rectangle {
     }
     for dot in root.again: Text {
         x: clamp(dot.x - 45px, 0px, parent.width - 90px);
-        y: dot.y - 27px;
+        y: dot.below ? dot.y + 10px : dot.y - 27px;
         width: 90px;
         text: dot.label;
         color: T.k2;
@@ -1041,35 +1065,6 @@ export component ShareMilestones inherits Window {
                 again: root.again;
                 years: root.years;
             }
-            VerticalLayout {
-                spacing: 12px;
-                MilestonesLegend { }
-                VerticalLayout {
-                    spacing: 10px;
-                    for lane in root.lanes: HorizontalLayout {
-                        height: Math.ceil(lane.plays.length / 4) * 90px - 10px;
-                        spacing: 12px;
-                        alignment: start;
-                        Text {
-                            width: 52px;
-                            text: lane.pp;
-                            color: #ffffff;
-                            font-size: 20px;
-                            font-weight: 600;
-                            vertical-alignment: top;
-                            horizontal-alignment: right;
-                        }
-                        Rectangle {
-                            width: 4 * 212px - 10px;
-                            for play[index] in lane.plays: MilestonePlayView {
-                                x: Math.mod(index, 4) * 212px;
-                                y: Math.floor(index / 4) * 90px;
-                                play: play;
-                            }
-                        }
-                    }
-                }
-            }
             HorizontalLayout {
                 height: 50px;
                 spacing: 56px;
@@ -1092,6 +1087,35 @@ export component ShareMilestones inherits Window {
                     label: "pp from reworks";
                     tone: root.reworks-tone == 1 ? T.up : root.reworks-tone == 2 ? T.down : #ffffff;
                 }
+            }
+            VerticalLayout {
+                spacing: 12px;
+                VerticalLayout {
+                    spacing: 10px;
+                    for lane in root.lanes: HorizontalLayout {
+                        height: Math.ceil(lane.plays.length / 3) * 90px - 10px;
+                        spacing: 12px;
+                        alignment: start;
+                        Text {
+                            width: 52px;
+                            text: lane.pp;
+                            color: #ffffff;
+                            font-size: 20px;
+                            font-weight: 600;
+                            vertical-alignment: top;
+                            horizontal-alignment: right;
+                        }
+                        Rectangle {
+                            width: 3 * 286px - 10px;
+                            for play[index] in lane.plays: MilestonePlayView {
+                                x: Math.mod(index, 3) * 286px;
+                                y: Math.floor(index / 3) * 90px;
+                                play: play;
+                            }
+                        }
+                    }
+                }
+                MilestonesLegend { }
             }
             ShareFooter {
                 art: root.art;

@@ -347,7 +347,7 @@ pub fn render_images(
         picture.set_firsts(share_marks(&card.firsts));
         picture.set_again(share_marks(&card.again));
         picture.set_years(share_marks(&card.years));
-        picture.set_lanes(milestone_lanes(&card.lanes, prepared));
+        picture.set_lanes(milestone_lanes(&card.lanes, prepared, &art));
         picture.set_rows(i32::try_from(card.rows()).unwrap_or(i32::MAX));
         picture.set_since(card.since.as_str().into());
         picture.set_now_pp(card.now.as_str().into());
@@ -366,7 +366,7 @@ pub fn render_images(
     Ok(images)
 }
 
-fn milestone_lanes(lanes: &[Lane], prepared: &Prepared) -> ModelRc<ShareMilestoneLane> {
+fn milestone_lanes(lanes: &[Lane], prepared: &Prepared, art: &Art) -> ModelRc<ShareMilestoneLane> {
     let blank = Image::from_rgba8(rasters::blank_circle());
     let cover = |key: &Option<CoverKey>| {
         key.as_ref()
@@ -395,6 +395,19 @@ fn milestone_lanes(lanes: &[Lane], prepared: &Prepared) -> ModelRc<ShareMileston
                             now: play.now.as_str().into(),
                             below: play.below,
                             ring: play.ring as i32,
+                            mods: ModelRc::new(VecModel::from(
+                                play.mods
+                                    .iter()
+                                    .map(|acronym| {
+                                        let icon = art.module(acronym);
+                                        ShareMod {
+                                            has_icon: icon.is_some(),
+                                            icon: icon.unwrap_or_default(),
+                                            text: acronym.as_str().into(),
+                                        }
+                                    })
+                                    .collect::<Vec<_>>(),
+                            )),
                         })
                         .collect::<Vec<_>>(),
                 )),
@@ -411,6 +424,7 @@ fn share_marks(marks: &[Mark]) -> ModelRc<ShareMark> {
                 x: mark.x,
                 y: mark.y,
                 label: mark.label.as_str().into(),
+                below: mark.below,
             })
             .collect::<Vec<_>>(),
     ))

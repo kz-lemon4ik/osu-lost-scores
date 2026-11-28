@@ -872,6 +872,7 @@ mod tests {
             beatmapset_id: 2,
             earlier: None,
             from_profile: false,
+            mods: String::new(),
         }
     }
 

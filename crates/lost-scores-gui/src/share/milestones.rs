@@ -8,15 +8,17 @@ use lost_scores_app::rows::thousands;
 use lost_scores_app::timeline::{SavedFirst, SavedTimeline};
 
 use crate::share::rasters::CoverKey;
+use crate::table::mod_acronyms;
 
 pub const CHART_WIDTH: f32 = 924.0;
 pub const CHART_HEIGHT: f32 = 176.0;
-pub const PER_ROW: usize = 4;
+pub const PER_ROW: usize = 3;
 const LEFT: f64 = 50.0;
 const RIGHT: f64 = 22.0;
 const TOP: f64 = 30.0;
 const BOTTOM: f64 = 6.0;
 const LABEL_GAP: f64 = 6.0;
+const LABEL_UNDER: f64 = 26.0;
 const FIRST_LETTER: f64 = 9.0;
 const AGAIN_LETTER: f64 = 8.0;
 
@@ -25,6 +27,7 @@ pub struct Mark {
     pub x: f32,
     pub y: f32,
     pub label: String,
+    pub below: bool,
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -54,6 +57,7 @@ pub struct MilestonePlay {
     pub then: String,
     pub now: String,
     pub below: bool,
+    pub mods: Vec<String>,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -251,6 +255,10 @@ fn card(play: &SavedFirst, ring: Ring, milestone: u32, zone: &TimeZone) -> Miles
         then: thousands(play.then),
         now: thousands(play.now),
         below: play.now + 0.5 < f64::from(milestone),
+        mods: mod_acronyms(&play.mods)
+            .into_iter()
+            .map(str::to_owned)
+            .collect(),
     }
 }
 
@@ -300,12 +308,24 @@ fn lanes(timeline: &SavedTimeline, zone: &TimeZone) -> Vec<Lane> {
         .collect()
 }
 
+#[derive(Default)]
+struct Taken {
+    above: Vec<(f64, f64)>,
+    below: Vec<(f64, f64)>,
+}
+
+fn fits(taken: &[(f64, f64)], x: f64, width: f64) -> bool {
+    taken
+        .iter()
+        .all(|(other, size)| (other - x).abs() >= (size + width) / 2.0 + LABEL_GAP)
+}
+
 fn marks(
     firsts: &[SavedFirst],
     name: impl Fn(u32) -> String,
     letter: f64,
     at: &impl Fn(i64) -> (f64, f64),
-    taken: &mut Vec<(f64, f64)>,
+    taken: &mut Taken,
 ) -> Vec<Mark> {
     let mut sorted: Vec<&SavedFirst> = firsts.iter().collect();
     sorted.sort_by_key(|first| Reverse(first.milestone));
@@ -318,16 +338,21 @@ fn marks(
         let (x, y) = at(first.time);
         let text = name(first.milestone);
         let width = letter * text.chars().count() as f64;
-        let free = taken
-            .iter()
-            .all(|(other, size)| (other - x).abs() >= (size + width) / 2.0 + LABEL_GAP);
-        if free {
-            taken.push((x, width));
-        }
+        let room_under = y + LABEL_UNDER <= f64::from(CHART_HEIGHT);
+        let (label, below) = if fits(&taken.above, x, width) {
+            taken.above.push((x, width));
+            (text, false)
+        } else if room_under && fits(&taken.below, x, width) {
+            taken.below.push((x, width));
+            (text, true)
+        } else {
+            (String::new(), false)
+        };
         marks.push(Mark {
             x: x as f32,
             y: y as f32,
-            label: if free { text } else { String::new() },
+            label,
+            below,
         });
     }
     marks.sort_by(|a, b| a.x.total_cmp(&b.x));
@@ -362,7 +387,7 @@ pub fn milestones_card(timeline: &SavedTimeline, zone: &TimeZone) -> Option<Mile
         let x = vx(time);
         (x, curve.y_at(x))
     };
-    let mut taken = Vec::new();
+    let mut taken = Taken::default();
     let firsts = marks(
         &timeline.firsts_then,
         |milestone| milestone.to_string(),
@@ -385,6 +410,7 @@ pub fn milestones_card(timeline: &SavedTimeline, zone: &TimeZone) -> Option<Mile
             x: 0.0,
             y: vy(value) as f32,
             label: tick_label(value),
+            below: false,
         })
         .collect();
     let years = (year_of(start) + 1..=year_of(end))
@@ -394,6 +420,7 @@ pub fn milestones_card(timeline: &SavedTimeline, zone: &TimeZone) -> Option<Mile
                 x: vx(at.as_second()) as f32,
                 y: 0.0,
                 label: year.to_string(),
+                below: false,
             })
         })
         .collect();
@@ -448,6 +475,7 @@ mod tests {
             beatmapset_id: id * 10,
             earlier: None,
             from_profile: false,
+            mods: String::new(),
         }
     }
 
@@ -606,7 +634,7 @@ mod tests {
     }
 
     #[test]
-    fn a_lane_wraps_after_four_plays_into_another_row() {
+    fn a_lane_wraps_after_three_plays_into_another_row() {
         let mut history = timeline();
         history.regains = (0..4)
             .map(|n| {
@@ -624,6 +652,19 @@ mod tests {
         assert_eq!(card.lanes[1].plays.len(), 6);
         assert_eq!(card.lanes[1].plays[5].ring, Ring::Missing);
         assert_eq!(card.rows(), 5);
+        history.regains.truncate(1);
+        let card = milestones_card(&history, &TimeZone::UTC).unwrap();
+        assert_eq!(card.lanes[1].plays.len(), 3);
+        assert_eq!(card.rows(), 4);
+    }
+
+    #[test]
+    fn a_card_shows_the_mods_of_its_play() {
+        let mut history = timeline();
+        history.firsts_then[2].mods = "HDDT".to_owned();
+        let card = milestones_card(&history, &TimeZone::UTC).unwrap();
+        assert_eq!(card.lanes[1].plays[0].mods, ["HD", "DT"]);
+        assert!(card.lanes[1].plays[1].mods.is_empty());
     }
 
     #[test]
@@ -679,16 +720,30 @@ mod tests {
     }
 
     #[test]
-    fn labels_too_close_to_read_keep_the_higher_milestone_and_one_moment_gets_one_dot() {
+    fn a_label_too_close_to_read_goes_under_the_line_and_one_moment_gets_one_dot() {
         let mut history = timeline();
         history.firsts_then = vec![
             play(1, 100, JAN_2017 + 30 * DAY, 150.0, 98.0),
             play(2, 200, JAN_2017 + 200 * DAY, 210.0, 190.0),
             play(3, 300, JAN_2017 + 202 * DAY, 318.0, 246.0),
             play(3, 400, JAN_2017 + 202 * DAY, 418.0, 246.0),
+            play(5, 500, JAN_2017 + 204 * DAY, 518.0, 246.0),
         ];
         let card = milestones_card(&history, &TimeZone::UTC).unwrap();
-        assert_eq!(labels(&card.firsts), ["100", "", "400"]);
+        assert_eq!(labels(&card.firsts), ["100", "", "400", "500"]);
+        let under: Vec<bool> = card.firsts.iter().map(|mark| mark.below).collect();
+        assert_eq!(under, [false, false, true, false]);
+    }
+
+    #[test]
+    fn a_label_stays_hidden_when_under_the_line_there_is_no_room_left() {
+        let mut history = timeline();
+        history.firsts_then = vec![
+            play(1, 100, JAN_2017 + 2 * DAY, 105.0, 98.0),
+            play(2, 200, JAN_2017 + 4 * DAY, 210.0, 190.0),
+        ];
+        let card = milestones_card(&history, &TimeZone::UTC).unwrap();
+        assert_eq!(labels(&card.firsts), ["", "200"]);
     }
 
     #[test]
