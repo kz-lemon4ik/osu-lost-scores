@@ -5,7 +5,7 @@ use jiff::Timestamp;
 use jiff::civil::date;
 use jiff::tz::TimeZone;
 use lost_scores_app::rows::thousands;
-use lost_scores_app::timeline::{SavedFirst, SavedTimeline};
+use lost_scores_app::timeline::{MonthPlays, SavedFirst, SavedTimeline};
 
 use crate::share::rasters::CoverKey;
 use crate::table::mod_acronyms;
@@ -17,6 +17,9 @@ const LEFT: f64 = 50.0;
 const RIGHT: f64 = 22.0;
 const TOP: f64 = 30.0;
 const BOTTOM: f64 = 6.0;
+const PLAYS_SHARE: f64 = 1.0 / 3.0;
+const MONTH: i64 = 31 * 86_400;
+const MONTH_MIDDLE: i64 = 15 * 86_400;
 const LABEL_GAP: f64 = 6.0;
 const LABEL_UNDER: f64 = 26.0;
 const LABEL_ASIDE: f64 = 8.0;
@@ -79,6 +82,9 @@ pub struct Lane {
 pub struct MilestonesCard {
     pub subtitle: String,
     pub path: String,
+    pub today_path: String,
+    pub plays_path: String,
+    pub plays_label: String,
     pub ticks: Vec<Mark>,
     pub firsts: Vec<Mark>,
     pub again: Vec<Mark>,
@@ -374,6 +380,47 @@ fn marks(
     marks
 }
 
+fn plays(
+    months: &[MonthPlays],
+    (start, end): (i64, i64),
+    vx: &dyn Fn(i64) -> f64,
+) -> (String, String) {
+    let shown: Vec<&MonthPlays> = months
+        .iter()
+        .filter(|month| month.time + MONTH > start && month.time <= end)
+        .collect();
+    let Some(busiest) = shown
+        .iter()
+        .copied()
+        .max_by_key(|month| (month.count, Reverse(month.time)))
+        .filter(|month| month.count > 0)
+    else {
+        return (String::new(), String::new());
+    };
+    let floor = f64::from(CHART_HEIGHT) - BOTTOM;
+    let height = (f64::from(CHART_HEIGHT) - TOP - BOTTOM) * PLAYS_SHARE;
+    let spot = |month: &MonthPlays| {
+        (
+            vx((month.time + MONTH_MIDDLE).clamp(start, end)),
+            floor - f64::from(month.count) / f64::from(busiest.count) * height,
+        )
+    };
+    let spots: Vec<(f64, f64)> = shown.iter().map(|month| spot(month)).collect();
+    let (first, last) = (spots[0].0, spots[spots.len() - 1].0);
+    let path = format!(
+        "{} L {last:.1} {floor:.1} L {first:.1} {floor:.1} Z",
+        Curve::through(spots).path()
+    );
+    let month = Timestamp::from_second(busiest.time)
+        .map(|time| time.to_zoned(TimeZone::UTC).strftime("%b %Y").to_string())
+        .unwrap_or_default();
+    let label = format!(
+        "plays a month, peak {} in {month}",
+        thousands(f64::from(busiest.count))
+    );
+    (path, label)
+}
+
 pub fn milestones_card(timeline: &SavedTimeline, zone: &TimeZone) -> Option<MilestonesCard> {
     let points = &timeline.points;
     let (first, last) = (points.first()?, points.last()?);
@@ -386,7 +433,8 @@ pub fn milestones_card(timeline: &SavedTimeline, zone: &TimeZone) -> Option<Mile
     }
     let (start, end) = (first.time, last.time);
     let peak = points.iter().map(|point| point.kept).fold(0.0, f64::max);
-    let high = peak.max(100.0) * 1.08;
+    let today_peak = points.iter().map(|point| point.today).fold(0.0, f64::max);
+    let high = peak.max(today_peak).max(100.0) * 1.08;
     let vx = |at: i64| {
         LEFT + (at - start) as f64 / (end - start).max(1) as f64
             * (f64::from(CHART_WIDTH) - LEFT - RIGHT)
@@ -398,6 +446,18 @@ pub fn milestones_card(timeline: &SavedTimeline, zone: &TimeZone) -> Option<Mile
             .map(|point| (vx(point.time), vy(point.kept)))
             .collect(),
     );
+    let today_path = if today_peak > 0.0 {
+        Curve::through(
+            points
+                .iter()
+                .map(|point| (vx(point.time), vy(point.today)))
+                .collect(),
+        )
+        .path()
+    } else {
+        String::new()
+    };
+    let (plays_path, plays_label) = plays(&timeline.playcounts, (start, end), &vx);
     let at = |time: i64| {
         let x = vx(time);
         (x, curve.y_at(x))
@@ -449,6 +509,9 @@ pub fn milestones_card(timeline: &SavedTimeline, zone: &TimeZone) -> Option<Mile
     Some(MilestonesCard {
         subtitle: format!("total pp, {} to {}", year_of(start), year_of(end)),
         path: curve.path(),
+        today_path,
+        plays_path,
+        plays_label,
         ticks,
         firsts,
         again,
@@ -465,7 +528,7 @@ pub fn milestones_card(timeline: &SavedTimeline, zone: &TimeZone) -> Option<Mile
 #[cfg(test)]
 mod tests {
     use jiff::tz::{TimeZone, offset};
-    use lost_scores_app::timeline::{SavedFirst, SavedSystem, SavedTimeline};
+    use lost_scores_app::timeline::{MonthPlays, SavedFirst, SavedSystem, SavedTimeline};
     use lost_scores_core::timeline::{ReworkChange, TimelinePoint};
 
     use super::{BOTTOM, CHART_HEIGHT, CHART_WIDTH, Lane, Ring, Side, TOP, Tone, milestones_card};
@@ -696,6 +759,80 @@ mod tests {
         assert!(card.ticks.windows(2).all(|pair| pair[0].y > pair[1].y));
         assert_eq!(labels(&card.years), ["2018", "2019"]);
         assert_eq!(card.subtitle, "total pp, 2017 to 2019");
+    }
+
+    fn path_ys(path: &str) -> Vec<f64> {
+        let numbers: Vec<f64> = path
+            .split(|c: char| c == ' ' || c.is_ascii_alphabetic())
+            .filter_map(|number| number.parse().ok())
+            .collect();
+        numbers.chunks(2).map(|pair| pair[1]).collect()
+    }
+
+    #[test]
+    fn the_line_by_todays_formula_shares_the_scale_and_stays_inside_the_chart() {
+        let mut timeline = timeline();
+        for (point, today) in timeline
+            .points
+            .iter_mut()
+            .zip([150.0, 3_500.0, 3_500.0, 5_000.0])
+        {
+            point.today = today;
+        }
+        let card = milestones_card(&timeline, &TimeZone::UTC).unwrap();
+        let ys = path_ys(&card.today_path);
+        assert_eq!(ys.len(), 10, "{}", card.today_path);
+        let floor = f64::from(CHART_HEIGHT) - BOTTOM;
+        assert!(
+            ys.iter().all(|y| *y >= TOP - 0.5 && *y <= floor + 0.5),
+            "{ys:?}"
+        );
+        assert_eq!(labels(&card.ticks), ["1k", "2k", "3k", "4k", "5k"]);
+    }
+
+    #[test]
+    fn plays_a_month_fill_only_the_lower_third_and_the_busiest_month_is_named() {
+        let mut timeline = timeline();
+        timeline.playcounts = vec![
+            MonthPlays {
+                time: JAN_2017 - 31 * DAY,
+                count: 9_000,
+            },
+            MonthPlays {
+                time: JAN_2017,
+                count: 300,
+            },
+            MonthPlays {
+                time: JAN_2017 + 31 * DAY,
+                count: 1_200,
+            },
+            MonthPlays {
+                time: JAN_2018,
+                count: 450,
+            },
+        ];
+        let card = milestones_card(&timeline, &TimeZone::UTC).unwrap();
+        let ys = path_ys(&card.plays_path);
+        let floor = f64::from(CHART_HEIGHT) - BOTTOM;
+        let third = (f64::from(CHART_HEIGHT) - TOP - BOTTOM) / 3.0;
+        assert!(
+            ys.iter()
+                .all(|y| *y >= floor - third - 0.5 && *y <= floor + 0.5),
+            "{ys:?}"
+        );
+        assert!(
+            ys.iter().any(|y| (*y - (floor - third)).abs() < 0.5),
+            "{ys:?}"
+        );
+        assert_eq!(card.plays_label, "plays a month, peak 1,200 in Feb 2017");
+    }
+
+    #[test]
+    fn an_old_history_draws_only_the_line_of_that_day_without_plays() {
+        let card = milestones_card(&timeline(), &TimeZone::UTC).unwrap();
+        assert!(card.today_path.is_empty());
+        assert!(card.plays_path.is_empty());
+        assert!(card.plays_label.is_empty());
     }
 
     #[test]

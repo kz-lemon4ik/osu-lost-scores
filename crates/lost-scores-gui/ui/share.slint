@@ -732,12 +732,48 @@ export struct ShareMilestoneLane {
     plays: [ShareMilestonePlay],
 }
 
-component MilestoneRing inherits Rectangle {
+component MilestoneFrame inherits Rectangle {
     in property <int> ring;
-    border-radius: self.width / 2;
-    border-width: root.ring == 3 ? 2px : root.width > 20px ? 3px : 2.5px;
+    border-radius: root.width > 20px ? 10px : 4px;
+    border-width: 2px;
     border-color: root.ring == 0 ? T.acc : root.ring == 1 ? #8f8da3 : root.ring == 2 ? #ffffff : T.arrow;
     background: transparent;
+}
+
+component ChartKey inherits HorizontalLayout {
+    in property <int> kind;
+    in property <string> label;
+    spacing: 6px;
+    Rectangle {
+        width: 16px;
+        if root.kind == 0: Rectangle {
+            y: (parent.height - 3px) / 2;
+            width: 16px;
+            height: 3px;
+            border-radius: 1.5px;
+            background: T.acc;
+        }
+        if root.kind == 1: Rectangle {
+            y: (parent.height - 2px) / 2;
+            width: 16px;
+            height: 2px;
+            border-radius: 1px;
+            background: #ffffff.with-alpha(0.6);
+        }
+        if root.kind == 2: Rectangle {
+            y: (parent.height - 10px) / 2;
+            width: 16px;
+            height: 10px;
+            border-radius: 2px;
+            background: T.acc.with-alpha(0.32);
+        }
+    }
+    Text {
+        text: root.label;
+        color: T.k;
+        font-size: 11px;
+        vertical-alignment: center;
+    }
 }
 
 component MilestonePlayView inherits Rectangle {
@@ -753,7 +789,7 @@ component MilestonePlayView inherits Rectangle {
         height: 56px;
         source: root.play.cover;
     }
-    MilestoneRing {
+    MilestoneFrame {
         x: 10px;
         y: 12px;
         width: 56px;
@@ -857,6 +893,9 @@ component MilestonePlayView inherits Rectangle {
 
 component MilestonesChart inherits Rectangle {
     in property <string> path;
+    in property <string> today-path;
+    in property <string> plays-path;
+    in property <string> plays-label;
     in property <[ShareMark]> ticks;
     in property <[ShareMark]> firsts;
     in property <[ShareMark]> again;
@@ -879,6 +918,27 @@ component MilestonesChart inherits Rectangle {
         color: T.k;
         font-size: 11px;
         horizontal-alignment: right;
+    }
+    if root.plays-path != "": Path {
+        x: 0;
+        y: 0;
+        width: parent.width;
+        height: 176px;
+        fit: preserve;
+        commands: root.plays-path;
+        fill: T.acc.with-alpha(0.16);
+        stroke: transparent;
+    }
+    if root.today-path != "": Path {
+        x: 0;
+        y: 0;
+        width: parent.width;
+        height: 176px;
+        fit: preserve;
+        commands: root.today-path;
+        stroke: #ffffff.with-alpha(0.6);
+        stroke-width: 2px;
+        fill: transparent;
     }
     Path {
         x: 0;
@@ -938,15 +998,34 @@ component MilestonesChart inherits Rectangle {
         font-size: 12px;
         horizontal-alignment: center;
     }
+    if root.today-path != "" || root.plays-path != "": HorizontalLayout {
+        x: 52px;
+        y: 8px;
+        height: 16px;
+        spacing: 16px;
+        alignment: start;
+        ChartKey {
+            kind: 0;
+            label: "pp of that day";
+        }
+        if root.today-path != "": ChartKey {
+            kind: 1;
+            label: "by today's formula";
+        }
+        if root.plays-path != "": ChartKey {
+            kind: 2;
+            label: root.plays-label;
+        }
+    }
 }
 
-component LegendRing inherits HorizontalLayout {
+component LegendFrame inherits HorizontalLayout {
     in property <int> ring;
     in property <string> label;
     spacing: 7px;
     Rectangle {
         width: 14px;
-        MilestoneRing {
+        MilestoneFrame {
             y: (parent.height - 14px) / 2;
             width: 14px;
             height: 14px;
@@ -966,15 +1045,15 @@ component MilestonesLegend inherits HorizontalLayout {
     padding-left: 72px;
     spacing: 22px;
     alignment: start;
-    LegendRing {
+    LegendFrame {
         ring: 0;
         label: "first time";
     }
-    LegendRing {
+    LegendFrame {
         ring: 1;
         label: "again";
     }
-    LegendRing {
+    LegendFrame {
         ring: 2;
         label: "today's formula";
     }
@@ -1037,6 +1116,9 @@ export component ShareMilestones inherits Window {
     in property <string> date;
     in property <string> subtitle;
     in property <string> path;
+    in property <string> today-path;
+    in property <string> plays-path;
+    in property <string> plays-label;
     in property <[ShareMark]> ticks;
     in property <[ShareMark]> firsts;
     in property <[ShareMark]> again;
@@ -1067,6 +1149,9 @@ export component ShareMilestones inherits Window {
             }
             MilestonesChart {
                 path: root.path;
+                today-path: root.today-path;
+                plays-path: root.plays-path;
+                plays-label: root.plays-label;
                 ticks: root.ticks;
                 firsts: root.firsts;
                 again: root.again;

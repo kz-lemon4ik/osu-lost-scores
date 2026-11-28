@@ -77,7 +77,7 @@ type Pixels = SharedPixelBuffer<Rgba8Pixel>;
 #[derive(Default)]
 pub struct Prepared {
     pub strips: HashMap<CoverKey, Pixels>,
-    pub circles: HashMap<CoverKey, Pixels>,
+    pub tiles: HashMap<CoverKey, Pixels>,
     pub header_avatar: Option<Pixels>,
     pub badge_avatar: Option<Pixels>,
     pub covers_total: usize,
@@ -343,6 +343,9 @@ pub fn render_images(
         picture.set_date(day.as_str().into());
         picture.set_subtitle(card.subtitle.as_str().into());
         picture.set_path(card.path.as_str().into());
+        picture.set_today_path(card.today_path.as_str().into());
+        picture.set_plays_path(card.plays_path.as_str().into());
+        picture.set_plays_label(card.plays_label.as_str().into());
         picture.set_ticks(share_marks(&card.ticks));
         picture.set_firsts(share_marks(&card.firsts));
         picture.set_again(share_marks(&card.again));
@@ -367,10 +370,10 @@ pub fn render_images(
 }
 
 fn milestone_lanes(lanes: &[Lane], prepared: &Prepared, art: &Art) -> ModelRc<ShareMilestoneLane> {
-    let blank = Image::from_rgba8(rasters::blank_circle());
+    let blank = Image::from_rgba8(rasters::blank_tile());
     let cover = |key: &Option<CoverKey>| {
         key.as_ref()
-            .and_then(|key| prepared.circles.get(key))
+            .and_then(|key| prepared.tiles.get(key))
             .map_or_else(|| blank.clone(), |pixels| Image::from_rgba8(pixels.clone()))
     };
     ModelRc::new(VecModel::from(
@@ -437,17 +440,17 @@ pub fn prepare(
     fetch: &mut dyn Fetch,
 ) -> Prepared {
     let row_keys = cover_keys(scan, options);
-    let circle_keys = scan
+    let tile_keys = scan
         .timeline
         .as_ref()
         .map(milestones::cover_keys)
         .unwrap_or_default();
-    let mut keys: Vec<CoverKey> = row_keys.iter().chain(&circle_keys).cloned().collect();
+    let mut keys: Vec<CoverKey> = row_keys.iter().chain(&tile_keys).cloned().collect();
     keys.sort_unstable();
     keys.dedup();
     let mut covers_failed = 0;
     let mut strips = HashMap::new();
-    let mut circles = HashMap::new();
+    let mut tiles = HashMap::new();
     if let Some(dir) = caches.covers.as_deref() {
         let covers = rasters::covers(&keys, dir, None, fetch, &mut |_, _| {});
         covers_failed = covers.failed;
@@ -460,10 +463,10 @@ pub fn prepare(
                     Err(_) => covers_failed += 1,
                 }
             }
-            if circle_keys.contains(&key) {
-                match rasters::cover_circle(&bytes) {
-                    Ok(circle) => {
-                        circles.insert(key, circle);
+            if tile_keys.contains(&key) {
+                match rasters::cover_tile(&bytes) {
+                    Ok(tile) => {
+                        tiles.insert(key, tile);
                     }
                     Err(_) => covers_failed += 1,
                 }
@@ -492,7 +495,7 @@ pub fn prepare(
     let badge_avatar = square(BADGE_AVATAR);
     Prepared {
         strips,
-        circles,
+        tiles,
         header_avatar,
         badge_avatar,
         covers_total: keys.len(),

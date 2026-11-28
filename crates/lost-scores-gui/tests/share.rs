@@ -118,7 +118,7 @@ fn size(path: &Path) -> (u32, u32) {
 }
 
 #[test]
-fn the_milestones_picture_shows_each_play_in_its_round_cover() {
+fn the_milestones_picture_shows_each_play_in_its_cover_inside_a_thin_frame() {
     use lost_scores_app::timeline::{SavedFirst, SavedTimeline};
     use lost_scores_core::timeline::TimelinePoint;
 
@@ -184,11 +184,24 @@ fn the_milestones_picture_shows_each_play_in_its_round_cover() {
         .unwrap();
     assert_eq!(size(milestones), (1960, 2 * (498 + 90)));
     let drawn = image::open(milestones).unwrap().to_rgba8();
+    let near = |pixel: [u8; 4], wanted: [u8; 3]| {
+        pixel[..3]
+            .iter()
+            .zip(wanted)
+            .all(|(value, wanted)| value.abs_diff(wanted) <= 6)
+    };
     let middle = drawn.get_pixel(276, 896).0;
-    let near = |value: u8, wanted: u8| value.abs_diff(wanted) <= 4;
+    assert!(near(middle, [170, 85, 43]), "{middle:?}");
+    for x in 221..223 {
+        let frame = drawn.get_pixel(x, 896).0;
+        assert!(near(frame, [0xa2, 0x8a, 0xea]), "{x}: {frame:?}");
+    }
+    let inside = drawn.get_pixel(225, 896).0;
+    assert!(near(inside, [170, 85, 43]), "{inside:?}");
+    let corner = drawn.get_pixel(223, 843).0;
     assert!(
-        near(middle[0], 170) && near(middle[1], 85) && near(middle[2], 43),
-        "{middle:?}"
+        !near(corner, [170, 85, 43]) && !near(corner, [0xa2, 0x8a, 0xea]),
+        "{corner:?}"
     );
 }
 

@@ -1224,7 +1224,17 @@ fn milestones_timeline() -> lost_scores_app::timeline::SavedTimeline {
                 time,
                 kept,
                 all: kept + 120.0,
-                today: 0.0,
+                today: 8_450.0 * (1.0 - (-f64::from(index) / 26.0).exp()),
+            }
+        })
+        .collect();
+    let playcounts = (0..126)
+        .map(|index: i32| {
+            let month = index + 5;
+            let wave = (f64::from(index) / 9.0).sin().abs();
+            lost_scores_app::timeline::MonthPlays {
+                time: on(2016 + (month / 12) as i16, (month % 12 + 1) as i8, 1),
+                count: (200.0 + 4_800.0 * wave * (-f64::from(index) / 90.0).exp()) as u32,
             }
         })
         .collect();
@@ -1396,7 +1406,7 @@ fn milestones_timeline() -> lost_scores_app::timeline::SavedTimeline {
         stars: Default::default(),
         formulas: vec![7_400.0, 8_600.0, 8_450.0],
         fair: None,
-        playcounts: Vec::new(),
+        playcounts,
     };
     for first in timeline
         .firsts_then
