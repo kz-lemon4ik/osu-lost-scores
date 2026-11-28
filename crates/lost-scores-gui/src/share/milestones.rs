@@ -5,7 +5,7 @@ use jiff::Timestamp;
 use jiff::civil::date;
 use jiff::tz::TimeZone;
 use lost_scores_app::rows::thousands;
-use lost_scores_app::timeline::{MonthPlays, SavedFirst, SavedTimeline};
+use lost_scores_app::timeline::{MonthPlays, SavedFirst, SavedSystem, SavedTimeline};
 
 use crate::share::rasters::CoverKey;
 use crate::table::mod_acronyms;
@@ -384,7 +384,7 @@ fn card(
     play: &SavedFirst,
     ring: Ring,
     milestone: u32,
-    scale: Scale,
+    (scale, systems): (Scale, &[SavedSystem]),
     zone: &TimeZone,
 ) -> MilestonePlay {
     MilestonePlay {
@@ -394,7 +394,11 @@ fn card(
         version: play.version.clone(),
         day: stamp(play.time, zone, "%-d %b %Y"),
         time: stamp(play.time, zone, "%H:%M"),
-        then: scale.show(play.then),
+        then: format!(
+            "{}{}",
+            about(approximate_at(systems, play.time)),
+            scale.show(play.then)
+        ),
         now: scale.show(play.now),
         below: scale.below(play.now, milestone),
         mods: mod_acronyms(&play.mods)
@@ -434,7 +438,7 @@ fn lanes(timeline: &SavedTimeline, zone: &TimeZone) -> Vec<Lane> {
         &timeline.firsts_then,
         &timeline.regains,
         &timeline.firsts_now,
-        Scale::Pp,
+        (Scale::Pp, &timeline.systems),
         zone,
     )
 }
@@ -443,7 +447,7 @@ pub fn lanes_of(
     firsts_then: &[SavedFirst],
     regains: &[SavedFirst],
     firsts_now: &[SavedFirst],
-    scale: Scale,
+    (scale, systems): (Scale, &[SavedSystem]),
     zone: &TimeZone,
 ) -> Vec<Lane> {
     let milestones: BTreeSet<u32> = firsts_then
@@ -472,7 +476,7 @@ pub fn lanes_of(
             }
             let mut cards: Vec<MilestonePlay> = plays
                 .into_iter()
-                .map(|(play, ring)| card(play, ring, milestone, scale, zone))
+                .map(|(play, ring)| card(play, ring, milestone, (scale, systems), zone))
                 .collect();
             if today.is_none() {
                 cards.push(MilestonePlay::default());
@@ -930,6 +934,47 @@ mod tests {
         let today = &card.lanes[1].plays[1];
         assert_eq!((today.now.as_str(), today.below), ("301", false));
         assert_eq!(card.lanes[0].plays[1].cover, None);
+    }
+
+    #[test]
+    fn a_card_from_an_estimated_formula_marks_its_pp_of_that_day() {
+        let mut estimated = timeline();
+        estimated.systems[0].approximate = true;
+        let card = milestones_card(&estimated, &TimeZone::UTC).unwrap();
+        let values: Vec<(&str, &str, &str)> = card
+            .lanes
+            .iter()
+            .flat_map(|lane| &lane.plays)
+            .map(|play| (play.title.as_str(), play.then.as_str(), play.now.as_str()))
+            .collect();
+        assert!(
+            values.contains(&("Song 3", "\u{2248}318", "246")),
+            "{values:?}"
+        );
+        assert!(values.contains(&("Song 4", "305", "301")), "{values:?}");
+        let account = crate::share::account::account_card(
+            &SavedTimeline {
+                totals_then: vec![
+                    lost_scores_core::timeline::TotalMark {
+                        milestone: 1_000,
+                        time: JAN_2017 + DAY,
+                    },
+                    lost_scores_core::timeline::TotalMark {
+                        milestone: 2_000,
+                        time: JAN_2018 + DAY,
+                    },
+                ],
+                ..estimated
+            },
+            &TimeZone::UTC,
+        )
+        .unwrap();
+        let dates: Vec<&str> = account
+            .rows
+            .iter()
+            .map(|row| row.then_text.as_str())
+            .collect();
+        assert_eq!(dates, ["2 Jan 2018  00:00", "\u{2248}2 Jan 2017  00:00"]);
     }
 
     #[test]

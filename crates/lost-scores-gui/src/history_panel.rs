@@ -73,7 +73,7 @@ pub fn milestones(
         &timeline.firsts_then,
         &timeline.regains,
         &timeline.firsts_now,
-        Scale::Pp,
+        (Scale::Pp, &timeline.systems),
         zone,
     );
     state.set_history_lanes(lane_items(&lanes, &cover, &icon, &|milestone| {

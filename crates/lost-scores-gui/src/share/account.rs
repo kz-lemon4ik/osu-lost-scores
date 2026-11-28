@@ -4,6 +4,7 @@ use jiff::tz::TimeZone;
 use lost_scores_app::timeline::SavedTimeline;
 
 use crate::share::milestones::{Mark, Side, Stats, stats};
+use crate::timeline_view::{about, approximate_at};
 
 pub const TRACK: f64 = 470.0;
 const DAY: i64 = 86_400;
@@ -59,7 +60,11 @@ pub fn account_card(timeline: &SavedTimeline, zone: &TimeZone) -> Option<Account
                 label: kilo(then.milestone),
                 then_x: tx(then.time),
                 now_x: now.map(|now| tx(now.time)),
-                then_text: moment(then.time, zone),
+                then_text: format!(
+                    "{}{}",
+                    about(approximate_at(&timeline.systems, then.time)),
+                    moment(then.time, zone)
+                ),
                 now_text: now.map_or_else(String::new, |now| moment(now.time, zone)),
                 gap: now.map_or_else(
                     || "not reached today".to_owned(),

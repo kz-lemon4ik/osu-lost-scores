@@ -45,7 +45,7 @@ pub fn stars_card(timeline: &SavedTimeline, zone: &TimeZone) -> Option<StarsCard
         .iter()
         .map(|(title, then, now)| StarSection {
             title,
-            lanes: lanes_of(then, &[], now, Scale::Stars, zone),
+            lanes: lanes_of(then, &[], now, (Scale::Stars, &timeline.systems), zone),
         })
         .filter(|section| !section.lanes.is_empty())
         .collect();
