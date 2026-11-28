@@ -39,15 +39,14 @@ impl Platform for Offscreen {
 }
 
 #[test]
-fn the_results_header_fits_one_row_in_the_narrowest_window() {
+fn the_pictures_header_fits_one_row_in_the_narrowest_window() {
     let surface = MinimalSoftwareWindow::new(RepaintBufferType::NewBuffer);
     slint::platform::set_platform(Box::new(Offscreen(surface.clone()))).unwrap();
     let window = MainWindow::new().unwrap();
     let state = window.global::<State>();
     state.set_has_results(true);
-    state.set_show_results(true);
     state.set_has_images(true);
-    state.set_images_shown(true);
+    state.set_feature(4);
     state.set_sent_state("Published \u{b7} checking".into());
     state.set_sent_public(true);
     state.set_lost_count(1234);
@@ -93,10 +92,10 @@ fn the_results_header_fits_one_row_in_the_narrowest_window() {
             state.set_pictures_label(label.as_str().into());
             thread::sleep(Duration::from_millis(400));
             slint::platform::update_timers_and_animations();
-            let switch = ElementHandle::find_by_element_type_name(&window, "ModeSwitch")
+            let button = ElementHandle::find_by_element_type_name(&window, "PicturesButton")
                 .next()
                 .unwrap();
-            let right = switch.absolute_position().x + switch.size().width;
+            let right = button.absolute_position().x + button.size().width;
             assert!(
                 right <= LOGICAL.0 - 26.0 + 0.5,
                 "{sent} {label}: right edge {right}"
@@ -769,7 +768,7 @@ fn render_results_snapshots() {
     state.set_offer_before("8,557".into());
     state.set_offer_after("8,668".into());
     state.set_offer_shown(true);
-    state.set_images_shown(true);
+    state.set_feature(4);
     state.set_has_images(true);
     draw(&surface, &dir.join("27-results-offer.png"));
     draw_sized(&surface, TWO_COLUMNS, &dir.join("28-two-columns-offer.png"));
@@ -787,7 +786,7 @@ fn render_results_snapshots() {
     draw(&surface, &dir.join("40d-results-drawing-images.png"));
     state.set_drawing_images(false);
     state.set_has_images(true);
-    state.set_images_shown(false);
+    state.set_feature(1);
     state.set_show_results(true);
     draw(&surface, &dir.join("29-results-submit.png"));
     state.set_scans(ModelRc::new(VecModel::from(vec![
@@ -1024,12 +1023,14 @@ fn preview_from(state: &State<'_>, folder: &std::path::Path, room: f32) {
     ];
     let items: Vec<Preview> = files
         .iter()
-        .map(|(label, file)| {
+        .enumerate()
+        .map(|(index, (label, file))| {
             let path = folder.join(file);
             let pixels = preview_pixels(natural_width(&path), room, SCALE);
             let buffer = render_preview(&path, pixels).unwrap();
             Preview {
                 label: (*label).into(),
+                section: if index == 0 { "Lost Scores" } else { "" }.into(),
                 width: buffer.width() as f32 / SCALE,
                 height: buffer.height() as f32 / SCALE,
                 image: slint::Image::from_rgba8(buffer),
@@ -1090,7 +1091,7 @@ fn render_switch_snapshots() {
     state.set_show_results(true);
     draw_sized(&surface, LOGICAL, &dir.join("switch3-table-650.png"));
 
-    state.set_images_shown(true);
+    state.set_feature(4);
     state.set_prev_picture_ok(false);
     state.set_next_picture_ok(true);
     draw_sized(&surface, LOGICAL, &dir.join("switch3-images-650.png"));
@@ -1101,7 +1102,7 @@ fn render_switch_snapshots() {
     state.set_pictures_label("Uploading 2 of 3".into());
     state.set_pictures_busy(true);
     state.set_show_results(true);
-    state.set_images_shown(true);
+    state.set_feature(4);
     draw_sized(
         &surface,
         LOGICAL,
@@ -1116,7 +1117,7 @@ fn render_switch_snapshots() {
     state.set_sent_public(false);
     state.set_scan_date("14 Nov 2026".into());
 
-    state.set_images_shown(false);
+    state.set_feature(1);
     state.set_show_results(true);
     results.present(&state, &scan, Tab::Potential);
     draw_sized(&surface, LOGICAL, &dir.join("potential-foot-650.png"));

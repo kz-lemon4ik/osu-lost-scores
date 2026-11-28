@@ -333,7 +333,7 @@ mod tests {
         let state = window.global::<State>();
         state.set_connected(true);
         state.set_has_results(true);
-        state.set_images_shown(true);
+        show_pictures(&state, true);
         state.on_start_scan(move || {
             let window = weak.upgrade().unwrap();
             *record.borrow_mut() = window.global::<State>().get_scores_pending().to_string();
@@ -371,6 +371,7 @@ mod tests {
             .iter()
             .map(|label| Preview {
                 label: (*label).into(),
+                section: "".into(),
                 image: slint::Image::default(),
                 width: 0.0,
                 height: 0.0,
@@ -382,12 +383,17 @@ mod tests {
         window
     }
 
+    fn show_pictures(state: &State<'_>, on: bool) {
+        state.set_show_results(!on);
+        state.set_feature(if on { 4 } else { 1 });
+    }
+
     fn count(window: &MainWindow, type_name: &str) -> usize {
         ElementHandle::find_by_element_type_name(window, type_name).count()
     }
 
     #[test]
-    fn table_mode_has_the_three_tabs_and_images_mode_has_none() {
+    fn the_table_has_the_three_tabs_and_the_pictures_panel_has_none() {
         let window = images_window(650.0, &["Lost Scores"]);
         let mut tabs: Vec<_> = ElementHandle::find_by_element_type_name(&window, "Tab")
             .map(|tab| (tab.absolute_position().x, tab.accessible_label().unwrap()))
@@ -395,7 +401,7 @@ mod tests {
         tabs.sort_by(|a, b| a.0.total_cmp(&b.0));
         let labels: Vec<_> = tabs.iter().map(|(_, label)| label.as_str()).collect();
         assert_eq!(labels, ["Lost Scores", "Online Top", "Potential Top"]);
-        window.global::<State>().set_images_shown(true);
+        show_pictures(&window.global::<State>(), true);
         i_slint_backend_testing::mock_elapsed_time(std::time::Duration::from_millis(250));
         assert_eq!(count(&window, "Tab"), 0);
     }
@@ -417,105 +423,6 @@ mod tests {
         assert_eq!(*calls.borrow(), [0, 1, 2]);
     }
 
-    fn switch_places(width: f32) {
-        let window = make_images_window(width, &["Lost Scores"]);
-        let state = window.global::<State>();
-        state.set_tab(1);
-        let calls = Rc::new(std::cell::RefCell::new(Vec::new()));
-        let (images, tables) = (calls.clone(), calls.clone());
-        state.on_show_images(move || images.borrow_mut().push(-1));
-        state.on_set_tab(move |index| tables.borrow_mut().push(index));
-        let label_y = |label: &str| {
-            ElementHandle::find_by_accessible_label(&window, label)
-                .next()
-                .unwrap()
-                .absolute_position()
-        };
-        let table = label_y("Table");
-        let images = label_y("Images");
-        assert!(images.x < table.x, "{width}");
-        assert_eq!(table.y, images.y);
-        let selector = ElementHandle::find_by_element_type_name(&window, "ScanSelector")
-            .next()
-            .unwrap();
-        if width >= 1480.0 {
-            assert!(
-                table.y >= selector.absolute_position().y
-                    && table.y < selector.absolute_position().y + selector.size().height,
-                "the switch is not in the first row: {} vs {}",
-                table.y,
-                selector.absolute_position().y
-            );
-        }
-        let panel = ElementHandle::find_by_element_type_name(&window, "ResultsPanel")
-            .next()
-            .unwrap();
-        let edge = panel.absolute_position().x + panel.size().width;
-        assert!(
-            images.x < edge && images.x > edge - 220.0,
-            "{width}: {}",
-            images.x
-        );
-    }
-
-    #[test]
-    fn switching_modes_fades_the_content_and_slides_the_thumb() {
-        let window = images_window(650.0, &["Lost Scores"]);
-        let state = window.global::<State>();
-        state.set_images_shown(false);
-        i_slint_backend_testing::mock_elapsed_time(std::time::Duration::from_millis(400));
-        let tabs = || {
-            ElementHandle::find_by_element_type_name(&window, "Tab")
-                .filter(|tab| tab.accessible_label().as_deref() == Some("Lost Scores"))
-                .count()
-        };
-        let thumb_x = || {
-            ElementHandle::find_by_element_type_name(&window, "ModeThumb")
-                .next()
-                .unwrap()
-                .absolute_position()
-                .x
-        };
-        assert_eq!(tabs(), 1);
-        let table_x = thumb_x();
-        state.set_images_shown(true);
-        i_slint_backend_testing::mock_elapsed_time(std::time::Duration::from_millis(60));
-        assert_eq!(tabs(), 1, "the table stays while it fades out");
-        let middle = thumb_x();
-        assert!(
-            middle < table_x,
-            "the thumb is moving: {middle} vs {table_x}"
-        );
-        i_slint_backend_testing::mock_elapsed_time(std::time::Duration::from_millis(400));
-        assert_eq!(tabs(), 0, "the pictures replaced the table");
-        let images_x = thumb_x();
-        assert!(images_x < middle, "{images_x} vs {middle}");
-    }
-
-    #[test]
-    fn a_click_anywhere_on_the_switch_flips_the_mode() {
-        let window = images_window(650.0, &["Lost Scores"]);
-        let state = window.global::<State>();
-        state.set_tab(1);
-        let calls = Rc::new(std::cell::RefCell::new(Vec::new()));
-        let (images, tables) = (calls.clone(), calls.clone());
-        state.on_show_images(move || images.borrow_mut().push(-1));
-        state.on_set_tab(move |index| tables.borrow_mut().push(index));
-        let click = |label: &str| {
-            ElementHandle::find_by_accessible_label(&window, label)
-                .next()
-                .unwrap()
-                .mock_single_click(PointerEventButton::Left);
-        };
-        state.set_images_shown(false);
-        click("Table");
-        click("Images");
-        state.set_images_shown(true);
-        click("Images");
-        click("Table");
-        assert_eq!(*calls.borrow(), [-1, -1, 1, 1]);
-    }
-
     fn arrows(window: &MainWindow) -> usize {
         ["Previous picture", "Next picture"]
             .iter()
@@ -528,7 +435,7 @@ mod tests {
         let window = images_window(650.0, &["Badge", "Lost Scores"]);
         let state = window.global::<State>();
         assert_eq!(arrows(&window), 0);
-        state.set_images_shown(true);
+        show_pictures(&state, true);
         i_slint_backend_testing::mock_elapsed_time(std::time::Duration::from_millis(250));
         assert_eq!(arrows(&window), 2);
         state.set_has_images(false);
@@ -540,7 +447,7 @@ mod tests {
     fn the_arrows_sit_in_the_bottom_right_corner_and_follow_their_enabled_state() {
         let window = images_window(650.0, &["Badge", "Lost Scores"]);
         let state = window.global::<State>();
-        state.set_images_shown(true);
+        show_pictures(&state, true);
         state.set_next_picture_ok(true);
         let steps = Rc::new(std::cell::RefCell::new(Vec::new()));
         let log = steps.clone();
@@ -561,25 +468,13 @@ mod tests {
     }
 
     #[test]
-    fn the_switch_sits_at_the_right_of_the_header_in_one_column() {
-        i_slint_backend_testing::init_no_event_loop();
-        switch_places(650.0);
-    }
-
-    #[test]
-    fn the_switch_sits_at_the_right_of_the_header_in_two_columns() {
-        i_slint_backend_testing::init_no_event_loop();
-        switch_places(1600.0);
-    }
-
-    #[test]
-    fn images_mode_hides_the_search_the_header_the_tabs_and_the_foot_in_one_column() {
+    fn the_pictures_panel_has_no_search_header_tabs_or_foot_in_one_column() {
         i_slint_backend_testing::init_no_event_loop();
         search_and_header_follow_the_tab(650.0);
     }
 
     #[test]
-    fn images_mode_hides_the_search_the_header_the_tabs_and_the_foot_in_two_columns() {
+    fn the_pictures_panel_has_no_search_header_tabs_or_foot_in_two_columns() {
         i_slint_backend_testing::init_no_event_loop();
         search_and_header_follow_the_tab(1600.0);
     }
@@ -601,7 +496,7 @@ mod tests {
             assert_eq!(count(&window, "Tab"), 3, "{width} tables");
             assert_eq!(count(&window, "SearchField"), 1, "{width} tables");
             assert!(count(&window, "HeaderCell") > 0, "{width} tables");
-            state.set_images_shown(true);
+            show_pictures(&state, true);
             i_slint_backend_testing::mock_elapsed_time(std::time::Duration::from_millis(250));
             assert_eq!(count(&window, "SearchField"), 0, "{width} images");
             assert_eq!(count(&window, "SearchToggle"), 0, "{width} images");
@@ -612,10 +507,10 @@ mod tests {
     }
 
     #[test]
-    fn one_share_button_sits_next_to_the_switch_and_none_on_the_pictures() {
+    fn one_share_button_sits_in_the_pictures_header_and_none_on_the_pictures() {
         let window = images_window(650.0, &["Badge", "Lost Scores", "Potential Top"]);
         let state = window.global::<State>();
-        state.set_images_shown(true);
+        show_pictures(&state, true);
         i_slint_backend_testing::mock_elapsed_time(std::time::Duration::from_millis(400));
         let labelled =
             |label: &str| ElementHandle::find_by_accessible_label(&window, label).count();
@@ -624,14 +519,14 @@ mod tests {
         let share = ElementHandle::find_by_accessible_label(&window, "Copy link")
             .next()
             .unwrap();
-        let switch = ElementHandle::find_by_element_type_name(&window, "ModeSwitch")
+        let selector = ElementHandle::find_by_element_type_name(&window, "ScanSelector")
             .next()
             .unwrap();
         let middle =
             |element: &ElementHandle| element.absolute_position().y + element.size().height / 2.0;
-        assert!((middle(&share) - middle(&switch)).abs() < 2.0);
-        assert!(share.absolute_position().x + share.size().width <= switch.absolute_position().x);
-        state.set_images_shown(false);
+        assert!((middle(&share) - middle(&selector)).abs() < 2.0);
+        assert!(share.absolute_position().x > selector.absolute_position().x);
+        show_pictures(&state, false);
         i_slint_backend_testing::mock_elapsed_time(std::time::Duration::from_millis(400));
         assert_eq!(labelled("Copy link"), 0);
     }
@@ -640,7 +535,7 @@ mod tests {
     fn the_share_button_uploads_all_pictures_at_once() {
         let window = images_window(650.0, &["Badge", "Lost Scores", "Potential Top"]);
         let state = window.global::<State>();
-        state.set_images_shown(true);
+        show_pictures(&state, true);
         let uploads = Rc::new(Cell::new(0));
         let seen = uploads.clone();
         state.on_upload_all(move || seen.set(seen.get() + 1));
@@ -660,7 +555,7 @@ mod tests {
     fn the_share_button_shows_the_upload_and_ignores_clicks_while_busy() {
         let window = images_window(650.0, &["Badge", "Lost Scores"]);
         let state = window.global::<State>();
-        state.set_images_shown(true);
+        show_pictures(&state, true);
         let uploads = Rc::new(Cell::new(0));
         let seen = uploads.clone();
         state.on_upload_all(move || seen.set(seen.get() + 1));
@@ -681,30 +576,6 @@ mod tests {
         assert_eq!(uploads.get(), 1);
     }
 
-    #[test]
-    fn in_one_column_the_share_button_takes_the_place_of_the_search() {
-        let window = images_window(650.0, &["Badge"]);
-        let state = window.global::<State>();
-        state.set_images_shown(false);
-        i_slint_backend_testing::mock_elapsed_time(std::time::Duration::from_millis(400));
-        let search = ElementHandle::find_by_element_type_name(&window, "SearchToggle")
-            .next()
-            .unwrap();
-        let search_x = search.absolute_position().x + search.size().width;
-        state.set_images_shown(true);
-        i_slint_backend_testing::mock_elapsed_time(std::time::Duration::from_millis(400));
-        let share = ElementHandle::find_by_element_type_name(&window, "PicturesButton")
-            .next()
-            .unwrap();
-        let switch = ElementHandle::find_by_element_type_name(&window, "ModeSwitch")
-            .next()
-            .unwrap();
-        assert!((share.absolute_position().x + share.size().width - search_x).abs() < 1.0);
-        let middle =
-            |element: &ElementHandle| element.absolute_position().y + element.size().height / 2.0;
-        assert!((middle(&share) - middle(&switch)).abs() < 2.0);
-    }
-
     fn picture(window: &MainWindow, label: &str) -> ElementHandle {
         ElementHandle::find_by_accessible_label(window, &format!("{label} picture"))
             .next()
@@ -715,7 +586,7 @@ mod tests {
     fn a_click_on_a_picture_opens_it() {
         let window = images_window(650.0, &["Badge", "Lost Scores"]);
         let state = window.global::<State>();
-        state.set_images_shown(true);
+        show_pictures(&state, true);
         let opened = Rc::new(std::cell::RefCell::new(Vec::new()));
         let seen = opened.clone();
         state.on_open_image(move |index| seen.borrow_mut().push(index));
@@ -728,7 +599,7 @@ mod tests {
     fn a_right_click_on_a_picture_offers_copy_and_open() {
         let window = images_window(650.0, &["Badge", "Lost Scores"]);
         let state = window.global::<State>();
-        state.set_images_shown(true);
+        show_pictures(&state, true);
         let calls = Rc::new(std::cell::RefCell::new(Vec::new()));
         let (copy, open) = (calls.clone(), calls.clone());
         state.on_copy_image(move |index| copy.borrow_mut().push(("copy", index)));
@@ -759,7 +630,7 @@ mod tests {
     fn escape_closes_the_picture_menu_before_anything_else() {
         let window = images_window(650.0, &["Badge"]);
         let state = window.global::<State>();
-        state.set_images_shown(true);
+        show_pictures(&state, true);
         i_slint_backend_testing::mock_elapsed_time(std::time::Duration::from_millis(250));
         picture(&window, "Badge").mock_single_click(PointerEventButton::Right);
         assert_eq!(
@@ -771,13 +642,13 @@ mod tests {
             ElementHandle::find_by_accessible_label(&window, "Copy image").count(),
             0
         );
-        assert!(state.get_show_results());
+        assert_eq!(state.get_feature(), 4);
     }
 
     #[test]
     fn images_mode_has_no_open_folder_button_and_no_picture_titles() {
         let window = images_window(650.0, &["Lost Scores", "Badge"]);
-        window.global::<State>().set_images_shown(true);
+        show_pictures(&window.global::<State>(), true);
         i_slint_backend_testing::mock_elapsed_time(std::time::Duration::from_millis(250));
         let labelled =
             |label: &str| ElementHandle::find_by_accessible_label(&window, label).count();
@@ -792,7 +663,7 @@ mod tests {
     #[test]
     fn a_scan_without_images_shows_one_muted_line() {
         let window = images_window(650.0, &[]);
-        window.global::<State>().set_images_shown(true);
+        show_pictures(&window.global::<State>(), true);
         i_slint_backend_testing::mock_elapsed_time(std::time::Duration::from_millis(250));
         let line = "This scan has no images. Images are made after every scan from now on.";
         assert_eq!(
@@ -810,11 +681,80 @@ mod tests {
     }
 
     #[test]
+    fn the_pictures_banner_comes_with_results_and_opens_the_pictures() {
+        i_slint_backend_testing::init_no_event_loop();
+        for (width, two_columns) in [(1400.0, true), (650.0, false)] {
+            let window = MainWindow::new().unwrap();
+            window.show().unwrap();
+            window.window().set_size(LogicalSize::new(width, 800.0));
+            let state = window.global::<State>();
+            let asked = Rc::new(Cell::new(0));
+            let seen = asked.clone();
+            state.on_see_pictures(move || seen.set(seen.get() + 1));
+            settle();
+            let banners = || ElementHandle::find_by_accessible_label(&window, "Pictures");
+            assert_eq!(banners().count(), 0, "{width}");
+            state.set_has_results(true);
+            settle();
+            banners()
+                .next()
+                .unwrap()
+                .mock_single_click(PointerEventButton::Left);
+            if two_columns {
+                assert_eq!((state.get_feature(), asked.get()), (4, 0), "{width}");
+            } else {
+                assert_eq!((state.get_feature(), asked.get()), (1, 1), "{width}");
+            }
+        }
+    }
+
+    #[test]
+    fn the_first_picture_of_a_section_carries_its_heading() {
+        let window = images_window(1400.0, &[]);
+        let state = window.global::<State>();
+        let make = |label: &str, section: &str| Preview {
+            label: label.into(),
+            section: section.into(),
+            image: slint::Image::from_rgba8(slint::SharedPixelBuffer::<slint::Rgba8Pixel>::new(
+                400, 60,
+            )),
+            width: 400.0,
+            height: 60.0,
+            ready: true,
+        };
+        state.set_has_images(true);
+        state.set_previews(ModelRc::new(VecModel::from(vec![
+            make("Badge", "First section"),
+            make("Lost Scores", ""),
+            make("Milestones", "Second section"),
+        ])));
+        show_pictures(&state, true);
+        i_slint_backend_testing::mock_elapsed_time(std::time::Duration::from_millis(250));
+        let top = |label: &str| {
+            ElementHandle::find_by_accessible_label(&window, label)
+                .next()
+                .unwrap()
+                .absolute_position()
+                .y
+        };
+        let first = top("First section");
+        let second = top("Second section");
+        assert!(first < top("Badge picture"));
+        assert!(top("Lost Scores picture") < second);
+        assert!(second < top("Milestones picture"));
+        assert_eq!(
+            ElementHandle::find_by_element_type_name(&window, "PicturesPanel").count(),
+            1
+        );
+    }
+
+    #[test]
     fn every_picture_is_centred() {
         let window = images_window(650.0, &[]);
         let state = window.global::<State>();
         let make = |label: &str, width: f32| Preview {
             label: label.into(),
+            section: "".into(),
             image: slint::Image::from_rgba8(slint::SharedPixelBuffer::<slint::Rgba8Pixel>::new(
                 width as u32,
                 60,
@@ -828,7 +768,7 @@ mod tests {
             make("Badge", 300.0),
             make("Lost Scores", 500.0),
         ])));
-        state.set_images_shown(true);
+        show_pictures(&state, true);
         i_slint_backend_testing::mock_elapsed_time(std::time::Duration::from_millis(250));
 
         let image = |width: f32| {
@@ -1010,7 +950,7 @@ mod tests {
         state.set_scores_to_show(10);
         state.set_has_results(true);
         state.set_show_results(true);
-        state.set_images_shown(true);
+        show_pictures(&state, true);
         settle();
         let boxed = || {
             ElementHandle::find_by_element_type_name(&window, "ScoresBox")
@@ -1134,7 +1074,6 @@ mod tests {
         state.on_open_profile(record("open-profile"));
         state.on_check_updates(record("check-updates"));
         state.on_delete_older_scans(record("delete-older-scans"));
-        state.on_show_images(record("show-images"));
         let tabs = calls.clone();
         state.on_set_tab(move |tab| {
             tabs.borrow_mut()
@@ -1229,7 +1168,7 @@ mod tests {
         let (window, calls) = results_window();
         record_more(&window, &calls);
         let state = window.global::<State>();
-        state.set_images_shown(false);
+        show_pictures(&state, false);
         settle();
         activate(&window, "Back");
         for label in ["Online Top", "Potential Top", "Lost Scores"] {

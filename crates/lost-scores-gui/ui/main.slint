@@ -8,7 +8,8 @@ import { KeysSheet } from "keys.slint";
 import { ConfirmSheet } from "confirm.slint";
 import { UploadSheet } from "upload.slint";
 import { ResultsPanel } from "results.slint";
-import { Roster, HallBanner } from "hub.slint";
+import { Roster, PicturesBanner, HallBanner } from "hub.slint";
+import { PicturesPanel } from "pictures.slint";
 import { HistoryPanel } from "history.slint";
 import { AboutSheet } from "about.slint";
 import { ShareLost, SharePotential, ShareBadge, ShareMilestones, ShareItem, ShareMod, ShareArt, ShareMark, ShareMilestonePlay, ShareMilestoneLane, ShareAccount, ShareAccountRow, ShareStars, ShareStarSection } from "share.slint";
@@ -50,7 +51,7 @@ export component MainWindow inherits Window {
     default-font-family: "Fredoka";
     default-font-size: 14px;
 
-    property <int> layers: (State.picture-menu-index >= 0 ? 1 : 0) + (State.scans-open ? 1 : 0) + (State.keys-open ? 1 : 0) + (State.confirm-open ? 1 : 0) + (State.upload-confirm-open ? 1 : 0) + (State.delete-confirm-open ? 1 : 0) + (State.unsend-confirm-open ? 1 : 0) + (State.cache-confirm-open ? 1 : 0) + (State.about-open ? 1 : 0) + (State.show-results && !root.two-columns ? 1 : 0) + (State.feature == 2 && !root.two-columns ? 1 : 0) + (State.log-open ? 1 : 0);
+    property <int> layers: (State.picture-menu-index >= 0 ? 1 : 0) + (State.scans-open ? 1 : 0) + (State.keys-open ? 1 : 0) + (State.confirm-open ? 1 : 0) + (State.upload-confirm-open ? 1 : 0) + (State.delete-confirm-open ? 1 : 0) + (State.unsend-confirm-open ? 1 : 0) + (State.cache-confirm-open ? 1 : 0) + (State.about-open ? 1 : 0) + (State.show-results && !root.two-columns ? 1 : 0) + ((State.feature == 2 || State.feature == 4) && !root.two-columns ? 1 : 0) + (State.log-open ? 1 : 0);
     changed layers => {
         keys.focus();
     }
@@ -71,7 +72,7 @@ export component MainWindow inherits Window {
             self.focus();
         }
         key-pressed(event) => {
-            if (event.modifiers.control && (event.text == "f" || event.text == "F") && State.has-results && (State.show-results || (root.two-columns && State.feature != 2))) {
+            if (event.modifiers.control && (event.text == "f" || event.text == "F") && State.has-results && (State.show-results || (root.two-columns && State.feature != 2 && State.feature != 4))) {
                 State.search-open = true;
                 return accept;
             }
@@ -100,11 +101,11 @@ export component MainWindow inherits Window {
                     }
                 } else if (State.editing-name) {
                     State.editing-name = false;
-                } else if ((State.show-results || (root.two-columns && State.feature != 2)) && !State.images-shown && (State.search-open || State.search-text != "")) {
+                } else if ((State.show-results || (root.two-columns && State.feature != 2 && State.feature != 4)) && (State.search-open || State.search-text != "")) {
                     State.search-text = "";
                     State.search-open = false;
                     State.search-changed("");
-                } else if ((State.show-results || State.feature == 2) && !root.two-columns) {
+                } else if ((State.show-results || State.feature == 2 || State.feature == 4) && !root.two-columns) {
                     State.back();
                 } else {
                     return reject;
@@ -287,6 +288,11 @@ export component MainWindow inherits Window {
                     two-columns: root.two-columns;
                 }
                 Rectangle { height: root.compact ? 6px : 10px; }
+                if State.has-results: PicturesBanner {
+                    compact: root.compact;
+                    two-columns: root.two-columns;
+                }
+                if State.has-results: Rectangle { height: root.compact ? 6px : 10px; }
                 HallBanner {
                     compact: root.compact;
                 }
@@ -297,10 +303,13 @@ export component MainWindow inherits Window {
                 width: 2px;
                 background: T.divider;
             }
-            if root.two-columns && State.feature != 2: ResultsPanel {
+            if root.two-columns && State.feature != 2 && State.feature != 4: ResultsPanel {
                 horizontal-stretch: 1;
             }
             if root.two-columns && State.feature == 2: HistoryPanel {
+                horizontal-stretch: 1;
+            }
+            if root.two-columns && State.feature == 4: PicturesPanel {
                 horizontal-stretch: 1;
             }
         }
@@ -320,6 +329,13 @@ export component MainWindow inherits Window {
             }
         }
         if State.feature == 2 && !root.two-columns: HistoryPanel {
+            x: 0px;
+            y: 0px;
+            width: root.width;
+            height: root.height;
+            show-back: true;
+        }
+        if State.feature == 4 && !root.two-columns: PicturesPanel {
             x: 0px;
             y: 0px;
             width: root.width;

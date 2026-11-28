@@ -13,6 +13,7 @@ pub const BADGE_LOGICAL: f32 = 520.0;
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Wanted {
     pub label: &'static str,
+    pub section: &'static str,
     pub path: PathBuf,
     pub width: u32,
     pub stamp: Option<SystemTime>,
@@ -38,6 +39,7 @@ pub fn plan(images: &[ShareImage], room: f32, scale: f32) -> Vec<Wanted> {
         .iter()
         .map(|image| Wanted {
             label: image.label,
+            section: image.section,
             path: image.path.clone(),
             width: preview_pixels(natural_width(&image.path), room, scale),
             stamp: std::fs::metadata(&image.path)
@@ -50,14 +52,15 @@ pub fn plan(images: &[ShareImage], room: f32, scale: f32) -> Vec<Wanted> {
 pub const MAX_HEIGHT: u32 = 16_000;
 pub const CARD_HEAD: f32 = 12.0;
 pub const CARD_FOOT: f32 = 18.0;
+pub const SECTION_HEAD: f32 = 34.0;
 
-pub fn picture_tops(heights: &[f32]) -> Vec<f32> {
+pub fn picture_tops(cards: &[(f32, bool)]) -> Vec<f32> {
     let mut top = 0.0;
-    heights
+    cards
         .iter()
-        .map(|height| {
+        .map(|(height, headed)| {
             let here = top;
-            top += CARD_HEAD + height + CARD_FOOT;
+            top += CARD_HEAD + if *headed { SECTION_HEAD } else { 0.0 } + height + CARD_FOOT;
             here
         })
         .collect()
@@ -182,7 +185,10 @@ mod tests {
 
     #[test]
     fn each_picture_starts_after_the_card_of_the_one_before() {
-        assert_eq!(picture_tops(&[100.0, 200.0, 50.0]), [0.0, 130.0, 360.0]);
+        assert_eq!(
+            picture_tops(&[(100.0, true), (200.0, false), (50.0, true)]),
+            [0.0, 164.0, 394.0]
+        );
         assert!(picture_tops(&[]).is_empty());
     }
 

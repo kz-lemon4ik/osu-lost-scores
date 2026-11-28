@@ -51,28 +51,43 @@ pub const MILESTONES_FILE: &str = "milestones.png";
 pub const ACCOUNT_FILE: &str = "milestones_account.png";
 pub const STARS_FILE: &str = "milestones_stars.png";
 
-const IMAGES: [(&str, &str, &str); 6] = [
-    (BADGE_FILE, "Badge", "badge"),
-    (LOST_FILE, "Lost Scores", "lost"),
-    (POTENTIAL_FILE, "Potential Top", "potential"),
-    (MILESTONES_FILE, "Milestones", "milestones"),
-    (ACCOUNT_FILE, "Account milestones", "account"),
-    (STARS_FILE, "Star milestones", "stars"),
+const LOST_SECTION: &str = "Lost Scores";
+const MILESTONES_SECTION: &str = "Milestones";
+
+const IMAGES: [(&str, &str, &str, &str); 6] = [
+    (BADGE_FILE, "Badge", "badge", LOST_SECTION),
+    (LOST_FILE, "Lost Scores", "lost", LOST_SECTION),
+    (POTENTIAL_FILE, "Potential Top", "potential", LOST_SECTION),
+    (
+        MILESTONES_FILE,
+        "Milestones",
+        "milestones",
+        MILESTONES_SECTION,
+    ),
+    (
+        ACCOUNT_FILE,
+        "Account milestones",
+        "account",
+        MILESTONES_SECTION,
+    ),
+    (STARS_FILE, "Star milestones", "stars", MILESTONES_SECTION),
 ];
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ShareImage {
     pub label: &'static str,
     pub kind: &'static str,
+    pub section: &'static str,
     pub path: PathBuf,
 }
 
 pub fn images_in(folder: &Path) -> Vec<ShareImage> {
     IMAGES
         .iter()
-        .map(|(file, label, kind)| ShareImage {
+        .map(|(file, label, kind, section)| ShareImage {
             label,
             kind,
+            section,
             path: folder.join(file),
         })
         .filter(|image| image.path.is_file())

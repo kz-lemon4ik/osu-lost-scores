@@ -49,6 +49,7 @@ export struct FootItem {
 
 export struct Preview {
     label: string,
+    section: string,
     image: image,
     width: length,
     height: length,
@@ -149,6 +150,7 @@ export global State {
     in-out property <bool> unranked-potential;
     callback pick-unranked-potential(bool);
     callback see-history();
+    callback see-pictures();
     callback chart-hover(float);
     callback chart-resized(float);
     callback history-view-picked(int);
@@ -235,7 +237,7 @@ export global State {
     in-out property <bool> copied;
     in-out property <string> copied-text: "Copied to clipboard";
     in-out property <bool> has-images;
-    in-out property <bool> images-shown;
+    in-out property <int> pictures-count;
     in-out property <[Preview]> previews;
     in-out property <bool> prev-picture-ok;
     in-out property <bool> next-picture-ok;
@@ -278,7 +280,6 @@ export global State {
     callback delete-older-scans();
     callback confirm-delete();
     callback cancel-delete();
-    callback show-images();
     callback results-opening();
     callback images-scrolled(length, length, length);
     callback step-picture(int);

@@ -1,7 +1,7 @@
-import { ListView, ScrollView } from "std-widgets.slint";
+import { ListView } from "std-widgets.slint";
 import { T } from "theme.slint";
-import { State, ScoreRow, FootItem, Preview } from "state.slint";
-import { IconButton, PrimaryButton, SecondaryButton, TipArea, HintArea, ScoresBox } from "widgets.slint";
+import { State, ScoreRow, FootItem } from "state.slint";
+import { IconButton, PrimaryButton, SecondaryButton, TipArea, HintArea } from "widgets.slint";
 
 component Hit inherits HorizontalLayout {
     in property <string> label;
@@ -468,26 +468,6 @@ component Choice inherits Rectangle {
         mouse-cursor: pointer;
         clicked => {
             root.picked();
-        }
-    }
-}
-
-component PlaysPicker inherits HorizontalLayout {
-    spacing: 6px;
-    Text {
-        text: "Plays";
-        color: T.k2;
-        font-size: 13px;
-        font-weight: 500;
-        vertical-alignment: center;
-    }
-    ScoresBox {
-        value: State.scores-to-show;
-        outside: State.outside-clicks;
-        pending <=> State.scores-pending;
-        enabled: !State.busy && !State.drawing-images;
-        commit(text) => {
-            State.commit-scores(text);
         }
     }
 }
@@ -964,248 +944,6 @@ component OfferCard inherits Rectangle {
     }
 }
 
-component PicturesButton inherits VerticalLayout {
-    alignment: center;
-    button := Rectangle {
-        width: row.preferred-width + 26px;
-        height: 40px;
-        border-radius: 10px;
-        background: T.btn;
-        border-width: 2px;
-        border-color: State.pictures-tone > 0 ? T.up : (State.pictures-tone < 0 ? T.down : (ta.has-hover && !State.pictures-busy ? T.acc : transparent));
-        animate border-color { duration: 150ms; }
-        row := HorizontalLayout {
-            x: 13px;
-            width: parent.width - 26px;
-            spacing: 8px;
-            alignment: center;
-            Text {
-                accessible-role: none;
-                text: State.pictures-label != "" ? State.pictures-label : "Copy link";
-                color: State.pictures-busy ? T.k : #ffffff;
-                font-size: 14px;
-                font-weight: 600;
-                vertical-alignment: center;
-            }
-        }
-        ta := TipArea {
-            accessible-role: AccessibleRole.button;
-            accessible-label: State.pictures-label != "" ? State.pictures-label : "Copy link";
-            tip: State.pictures-error != "" ? State.pictures-error : "Put all pictures on the Lost Scores site and copy the link to them";
-            anchor: button.absolute-position;
-            anchor-height: button.height;
-            mouse-cursor: State.pictures-busy ? MouseCursor.default : MouseCursor.pointer;
-            clicked => {
-                if (!State.pictures-busy) {
-                    State.upload-all();
-                }
-            }
-        }
-    }
-}
-
-component PreviewCard inherits Rectangle {
-    in property <Preview> item;
-    in property <int> index;
-    property <length> span: max(root.item.width, 160px);
-    property <length> shift: max(0px, (root.width - root.span) / 2);
-    height: 12px + root.item.height + 18px;
-    if root.item.ready: Image {
-        x: root.shift;
-        y: 12px;
-        source: root.item.image;
-        width: root.item.width;
-        height: root.item.height;
-        image-fit: fill;
-        image-rendering: pixelated;
-        opacity: pic.has-hover ? 0.86 : 1;
-        animate opacity { duration: 120ms; }
-    }
-    if !root.item.ready: Text {
-        x: 0px;
-        y: 12px;
-        text: "The " + root.item.label + " preview could not be made. Open the image to see it.";
-        color: T.k;
-        font-size: 14px;
-        font-italic: true;
-    }
-    pic := TipArea {
-        x: root.item.ready ? root.shift : 0px;
-        y: 12px;
-        width: root.item.ready ? root.item.width : root.width;
-        height: root.item.ready ? root.item.height : 24px;
-        tip: "Click to open, right-click to copy";
-        anchor: { x: self.absolute-position.x + self.mouse-x, y: self.absolute-position.y + self.mouse-y };
-        anchor-height: 16px;
-        mouse-cursor: pointer;
-        accessible-role: button;
-        accessible-label: root.item.label + " picture";
-        clicked => {
-            State.open-image(root.index);
-        }
-        pointer-event(event) => {
-            if (event.button == PointerEventButton.right && event.kind == PointerEventKind.up) {
-                State.picture-menu-x = self.absolute-position.x + self.mouse-x;
-                State.picture-menu-y = self.absolute-position.y + self.mouse-y;
-                State.picture-menu-index = root.index;
-            }
-        }
-    }
-}
-
-component MenuRow inherits Rectangle {
-    in property <string> text;
-    callback clicked;
-    height: 34px;
-    border-radius: 6px;
-    background: ta.has-hover ? T.btn : transparent;
-    Text {
-        accessible-role: none;
-        x: 12px;
-        text: root.text;
-        color: #ffffff;
-        font-size: 14px;
-        vertical-alignment: center;
-    }
-    ta := TouchArea {
-        accessible-role: button;
-        accessible-label: root.text;
-        accessible-action-default => {
-            root.clicked();
-        }
-        mouse-cursor: pointer;
-        clicked => {
-            root.clicked();
-        }
-    }
-}
-
-component PictureArrows inherits HorizontalLayout {
-    spacing: 6px;
-    IconButton {
-        width: 40px;
-        height: 40px;
-        icon: @image-url("../assets/i-chev-up.svg");
-        tip: "Previous picture";
-        enabled: State.prev-picture-ok;
-        clicked => {
-            State.step-picture(-1);
-        }
-    }
-    IconButton {
-        width: 40px;
-        height: 40px;
-        icon: @image-url("../assets/i-chev-down.svg");
-        tip: "Next picture";
-        enabled: State.next-picture-ok;
-        clicked => {
-            State.step-picture(1);
-        }
-    }
-}
-
-component ModeSegment inherits Rectangle {
-    in property <image> icon;
-    in property <string> label;
-    in property <bool> active;
-    in property <bool> hovered;
-    accessible-role: button;
-    accessible-label: root.label;
-    Image {
-        x: (parent.width - self.width) / 2;
-        y: (parent.height - self.height) / 2;
-        width: 18px;
-        height: 18px;
-        source: root.icon;
-        colorize: root.active || root.hovered ? #ffffff : T.k;
-        image-fit: contain;
-    }
-}
-
-component TableSegment inherits Rectangle {
-    in property <int> count;
-    in property <bool> active;
-    in property <bool> hovered;
-    property <length> content: 18px + (root.count > 0 ? 6px + number.preferred-width : 0px);
-    width: root.count > 0 ? root.content + 24px : 44px;
-    accessible-role: button;
-    accessible-label: "Table";
-    Image {
-        x: (parent.width - root.content) / 2;
-        y: (parent.height - self.height) / 2;
-        width: 18px;
-        height: 18px;
-        source: @image-url("../assets/i-list.svg");
-        colorize: root.active || root.hovered ? #ffffff : T.k;
-        image-fit: contain;
-    }
-    number := Text {
-        x: (parent.width - root.content) / 2 + 24px;
-        y: (parent.height - self.height) / 2;
-        text: root.count > 0 ? "\{root.count}" : "";
-        color: root.active || root.hovered ? #ffffff : T.k;
-        font-size: 14px;
-        font-weight: 600;
-    }
-}
-
-component ModeThumb inherits Rectangle {
-    border-radius: 8px;
-    background: T.tog-on;
-    border-width: 2px;
-    border-color: T.acc;
-}
-
-component ModeSwitch inherits Rectangle {
-    in property <bool> compact;
-    property <length> segment: 44px;
-    width: 3px + root.segment + 2px + table.width + 3px;
-    height: 40px;
-    border-radius: 10px;
-    background: T.btn;
-    ModeThumb {
-        x: State.images-shown ? 3px : 5px + root.segment;
-        y: 3px;
-        width: State.images-shown ? root.segment : table.width;
-        height: root.height - 6px;
-        animate x, width {
-            duration: 180ms;
-            easing: ease-out;
-        }
-    }
-    HorizontalLayout {
-        padding: 3px;
-        spacing: 2px;
-        ModeSegment {
-            width: root.segment;
-            icon: @image-url("../assets/i-image.svg");
-            label: "Images";
-            active: State.images-shown;
-            hovered: ta.has-hover;
-        }
-        table := TableSegment {
-            count: root.compact ? 0 : State.lost-count;
-            active: !State.images-shown;
-            hovered: ta.has-hover;
-        }
-    }
-    ta := TipArea {
-        accessible-role: button;
-        accessible-label: State.images-shown ? "Show the table" : "Show the images";
-        tip: State.images-shown ? "Show the table" : "Show the images to share";
-        anchor: root.absolute-position;
-        anchor-height: root.height;
-        mouse-cursor: pointer;
-        clicked => {
-            if (State.images-shown) {
-                State.set-tab(State.tab);
-            } else {
-                State.show-images();
-            }
-        }
-    }
-}
-
 component FootPair inherits HorizontalLayout {
     in property <FootItem> item;
     in property <bool> first;
@@ -1438,29 +1176,20 @@ export component ResultsPanel inherits Rectangle {
     property <bool> split-foot: root.narrow && State.foot.length > 3;
     property <bool> picker: State.tab == 2 && State.has-unranked-potential;
     property <int> jump: State.jump-serial;
-    property <float> mode-t: State.images-shown ? 1 : 0;
-    animate mode-t {
-        duration: 220ms;
-        easing: ease-in-out;
-    }
-    property <bool> view-images: root.mode-t > 0.5;
     property <float> offer-t: State.has-results && State.offer-shown ? 1 : 0;
     animate offer-t {
         duration: 220ms;
         easing: ease-out;
     }
-    property <float> body-fade: Math.abs(root.mode-t - 0.5) * 2;
     init => {
         root.narrow = root.width < 980px;
         root.tight = root.width < 760px;
         root.switch-up = root.width >= 800px;
-        State.preview-room-changed(root.width - 66px);
     }
     changed width => {
         root.narrow = root.width < 980px;
         root.tight = root.width < 760px;
         root.switch-up = root.width >= 800px;
-        State.preview-room-changed(root.width - 66px);
     }
     property <length> view-y: list.content-y;
     property <bool> gliding: false;
@@ -1470,37 +1199,15 @@ export component ResultsPanel inherits Rectangle {
     changed view-y => {
         State.scroll-y = root.view-y;
     }
-    property <bool> glide-images: false;
-    property <length> images-top: -imgs.content-y;
-    property <length> images-room: imgs.visible-height;
-    property <length> images-total: imgs.content-height;
-    changed images-top => {
-        State.images-scrolled(root.images-top, root.images-room, root.images-total);
-    }
-    changed images-room => {
-        State.images-scrolled(root.images-top, root.images-room, root.images-total);
-    }
-    changed images-total => {
-        State.images-scrolled(root.images-top, root.images-room, root.images-total);
-    }
     changed jump => {
-        root.glide-images = State.images-shown;
-        if (root.glide-images) {
-            root.glide-to = Math.min(0px, Math.max(State.jump-y, imgs.visible-height - imgs.content-height));
-        } else {
-            root.glide-to = Math.min(0px, Math.max(State.jump-y, list.visible-height - list.content-height));
-        }
+        root.glide-to = Math.min(0px, Math.max(State.jump-y, list.visible-height - list.content-height));
         if (State.jump-animated) {
-            root.glide-from = root.glide-images ? imgs.content-y : list.content-y;
+            root.glide-from = list.content-y;
             root.glide-start = animation-tick();
             root.gliding = true;
         } else {
             root.gliding = false;
-            if (root.glide-images) {
-                imgs.content-y = root.glide-to;
-            } else {
-                list.content-y = root.glide-to;
-            }
+            list.content-y = root.glide-to;
         }
     }
     Timer {
@@ -1509,12 +1216,7 @@ export component ResultsPanel inherits Rectangle {
         triggered => {
             let t = Math.min(1.0, (animation-tick() - root.glide-start) / 250ms);
             let eased = 1.0 - (1.0 - t) * (1.0 - t) * (1.0 - t);
-            let y = root.glide-from + (root.glide-to - root.glide-from) * eased;
-            if (root.glide-images) {
-                imgs.content-y = y;
-            } else {
-                list.content-y = y;
-            }
+            list.content-y = root.glide-from + (root.glide-to - root.glide-from) * eased;
             if (t >= 1.0) {
                 root.gliding = false;
             }
@@ -1532,7 +1234,7 @@ export component ResultsPanel inherits Rectangle {
             HorizontalLayout {
                 spacing: 6px;
                 vertical-stretch: 0;
-                property <bool> searching: State.search-open && !root.view-images;
+                property <bool> searching: State.search-open;
                 if root.show-back: BackButton {
                     clicked => {
                         State.back();
@@ -1546,26 +1248,8 @@ export component ResultsPanel inherits Rectangle {
                 if self.searching: SearchField {
                     horizontal-stretch: 1;
                     min-width: 120px;
-                    opacity: root.body-fade;
                 }
-                if State.has-results && !root.view-images: SearchToggle {
-                    opacity: root.body-fade;
-                }
-                if State.has-results && root.view-images && !root.narrow: PlaysPicker {
-                    opacity: root.body-fade;
-                }
-                if State.has-results && root.view-images && State.has-images: PicturesButton {
-                    opacity: root.body-fade;
-                }
-                if State.has-results: ModeSwitch {
-                    compact: root.narrow && State.pictures-label != "";
-                }
-            }
-            if State.has-results && root.view-images && root.narrow: HorizontalLayout {
-                padding-top: 10px;
-                alignment: start;
-                opacity: root.body-fade;
-                PlaysPicker { }
+                if State.has-results: SearchToggle { }
             }
             offer-slot := Rectangle {
                 visible: root.offer-t > 0;
@@ -1589,10 +1273,9 @@ export component ResultsPanel inherits Rectangle {
             vertical-alignment: center;
             wrap: word-wrap;
         }
-        if State.has-results && !root.view-images: VerticalLayout {
+        if State.has-results: VerticalLayout {
             spacing: 0px;
             vertical-stretch: 0;
-            opacity: root.body-fade;
             HorizontalLayout {
                 spacing: 28px;
                 alignment: start;
@@ -1635,8 +1318,7 @@ export component ResultsPanel inherits Rectangle {
                 TopPicker { }
             }
         }
-        if State.has-results && !root.view-images: HorizontalLayout {
-            opacity: root.body-fade;
+        if State.has-results: HorizontalLayout {
             padding-left: 12px;
             padding-right: 16px;
             spacing: 14px;
@@ -1680,13 +1362,11 @@ export component ResultsPanel inherits Rectangle {
         }
         Rectangle {
             vertical-stretch: 1;
-            opacity: root.body-fade;
             list := ListView {
                 x: 0px;
                 y: 0px;
                 width: parent.width;
                 height: parent.height;
-                visible: !root.view-images;
                 for entry[i] in State.rows: Rectangle {
                     height: 64px;
                     RowView {
@@ -1703,53 +1383,8 @@ export component ResultsPanel inherits Rectangle {
                     }
                 }
             }
-            imgs := ScrollView {
-                x: 0px;
-                y: 6px;
-                width: parent.width;
-                height: parent.height - 6px;
-                visible: root.view-images && State.has-images;
-                VerticalLayout {
-                    for item[i] in State.previews: PreviewCard {
-                        item: item;
-                        index: i;
-                    }
-                }
-            }
-            if root.view-images && !State.has-images: VerticalLayout {
-                x: 0px;
-                y: 12px;
-                width: parent.width;
-                spacing: 12px;
-                alignment: start;
-                Text {
-                    text: "This scan has no images. Images are made after every scan from now on.";
-                    color: T.k;
-                    font-size: 14px;
-                    font-italic: true;
-                    wrap: word-wrap;
-                }
-                HorizontalLayout {
-                    alignment: start;
-                    SecondaryButton {
-                        width: 200px;
-                        text: State.drawing-images ? "Drawing pictures…" : "Draw pictures";
-                        tip: "Draw the share pictures of this scan again";
-                        text-size: 15px;
-                        enabled: !State.drawing-images && !State.busy;
-                        clicked => {
-                            State.draw-images();
-                        }
-                    }
-                }
-            }
-            if root.view-images && State.has-images: PictureArrows {
-                x: parent.width - self.preferred-width - 24px;
-                y: parent.height - 40px - 12px;
-            }
         }
-        if State.has-results && !root.view-images: Rectangle {
-            opacity: root.body-fade;
+        if State.has-results: Rectangle {
             height: root.split-foot ? 76px : 46px;
             border-radius: 10px;
             background: T.card;
@@ -1774,44 +1409,6 @@ export component ResultsPanel inherits Rectangle {
                         item: item;
                         first: i == 3;
                     }
-                }
-            }
-        }
-    }
-    if State.picture-menu-index >= 0: TouchArea {
-        pointer-event(event) => {
-            if (event.kind == PointerEventKind.down) {
-                State.picture-menu-index = -1;
-            }
-        }
-    }
-    if State.picture-menu-index >= 0: Rectangle {
-        x: max(8px, min(State.picture-menu-x - root.absolute-position.x, root.width - self.width - 8px));
-        y: max(8px, min(State.picture-menu-y - root.absolute-position.y, root.height - self.height - 8px));
-        width: 176px;
-        height: 12px + 2 * 34px + 2px;
-        border-radius: 10px;
-        background: T.card;
-        border-width: 2px;
-        border-color: T.togb;
-        TouchArea { }
-        VerticalLayout {
-            padding: 6px;
-            spacing: 2px;
-            MenuRow {
-                text: "Copy image";
-                clicked => {
-                    let index = State.picture-menu-index;
-                    State.picture-menu-index = -1;
-                    State.copy-image(index);
-                }
-            }
-            MenuRow {
-                text: "Open";
-                clicked => {
-                    let index = State.picture-menu-index;
-                    State.picture-menu-index = -1;
-                    State.open-image(index);
                 }
             }
         }

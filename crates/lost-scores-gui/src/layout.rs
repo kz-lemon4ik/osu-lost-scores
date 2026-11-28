@@ -50,6 +50,14 @@ pub fn bind(window: &MainWindow) {
         }
     });
     let weak = window.as_weak();
+    let pictures = fullscreen.clone();
+    state.on_see_pictures(move || {
+        if let Some(window) = weak.upgrade() {
+            pictures.borrow_mut().enter(window.window());
+            window.global::<State>().set_feature(4);
+        }
+    });
+    let weak = window.as_weak();
     let leaving = fullscreen.clone();
     state.on_back(move || {
         if let Some(window) = weak.upgrade() {

@@ -200,6 +200,7 @@ mod tests {
         ShareImage {
             label,
             kind,
+            section: "",
             path: PathBuf::from(path),
         }
     }

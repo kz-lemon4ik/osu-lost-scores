@@ -94,7 +94,7 @@ struct Session {
     choices: RefCell<Choices>,
     uploading: Cell<bool>,
     pending_delete: RefCell<Option<Removal>>,
-    opens_results: Cell<bool>,
+    opens_pictures: Cell<bool>,
     opener: RefCell<Opener>,
     revoker: RefCell<Revoker>,
     courier: RefCell<Courier>,
@@ -108,8 +108,6 @@ struct Session {
     replays_turned_away: RefCell<Vec<PathBuf>>,
     top_rows: RefCell<Vec<usize>>,
     marks: RefCell<Vec<(usize, i32)>>,
-    images_view: Cell<bool>,
-    picked_images: Cell<bool>,
     picture_tops: RefCell<Vec<f32>>,
     images_scroll: Cell<(f32, f32, f32)>,
     preview_room: Cell<f32>,
@@ -181,7 +179,7 @@ impl Session {
             choices: RefCell::new(Choices::default()),
             uploading: Cell::new(false),
             pending_delete: RefCell::new(None),
-            opens_results: Cell::new(false),
+            opens_pictures: Cell::new(false),
             opener: RefCell::new(Arc::new(|target| open::that(target))),
             revoker: RefCell::new(Arc::new(|login: Login| {
                 thread::spawn(move || {
@@ -201,8 +199,6 @@ impl Session {
             replays_turned_away: RefCell::new(Vec::new()),
             top_rows: RefCell::new(Vec::new()),
             marks: RefCell::new(Vec::new()),
-            images_view: Cell::new(true),
-            picked_images: Cell::new(true),
             picture_tops: RefCell::new(Vec::new()),
             images_scroll: Cell::new((0.0, 0.0, 0.0)),
             preview_room: Cell::new(0.0),
@@ -303,7 +299,7 @@ impl Session {
             state.set_scores_to_show(i32::from(clamped_scores(settings.scores_to_show)));
             self.consent.set(Consent::new(settings.pictures_confirmed));
         }
-        self.init_mode();
+        self.show_tab(self.tab.get());
         self.bind(&state);
         self.bind_extras(&state);
         self.load_newest();
@@ -458,7 +454,7 @@ impl Session {
             let changed = self.settings.borrow().scores_to_show != count;
             state.set_scores_to_show(i32::from(count));
             self.change_settings(|settings| settings.scores_to_show = count);
-            if changed && state.get_images_shown() && state.get_has_images() {
+            if changed && state.get_feature() == 4 && state.get_has_images() {
                 self.draw_images();
             }
         }
@@ -501,7 +497,7 @@ impl Session {
         let session = self.clone();
         state.on_start_scan(move || session.start_scan());
         let session = self.clone();
-        state.on_set_tab(move |index| session.pick_table(Tab::from_index(index)));
+        state.on_set_tab(move |index| session.show_tab(Tab::from_index(index)));
         let session = self.clone();
         state.on_pick_unranked_potential(move |on| session.pick_unranked_potential(on));
         let session = self.clone();
@@ -531,9 +527,7 @@ impl Session {
         let session = self.clone();
         state.on_cancel_delete(move || session.cancel_delete());
         let session = self.clone();
-        state.on_show_images(move || session.pick_images());
-        let session = self.clone();
-        state.on_results_opening(move || session.show_picked_mode());
+        state.on_results_opening(move || session.show_tab(session.tab.get()));
         let session = self.clone();
         state.on_images_scrolled(move |top, visible, content| {
             session.images_scrolled(top, visible, content)
@@ -813,11 +807,7 @@ impl Session {
         state.set_has_results(true);
         self.show_history(scan);
         self.refresh_shared();
-        let images = self.images_view.get();
         self.show_tab(self.tab.get());
-        if images {
-            self.show_images();
-        }
         self.show_sent();
         self.refresh_sent();
         let waiting = self
@@ -986,6 +976,7 @@ impl Session {
             .unwrap_or_default();
         let state = self.window.global::<State>();
         state.set_has_images(!found.is_empty());
+        state.set_pictures_count(found.len() as i32);
         self.choices.borrow_mut().replace(found);
         self.refresh_previews();
     }
@@ -1631,20 +1622,6 @@ impl Session {
             });
     }
 
-    fn init_mode(&self) {
-        self.show_picked_mode();
-    }
-
-    fn pick_images(&self) {
-        self.picked_images.set(true);
-        self.show_images();
-    }
-
-    fn pick_table(&self, tab: Tab) {
-        self.picked_images.set(false);
-        self.show_tab(tab);
-    }
-
     fn refresh_history_covers(&self) {
         let state = self.window.global::<State>();
         let covers = cache::covers_dir();
@@ -1661,26 +1638,10 @@ impl Session {
     fn pick_unranked_potential(&self, on: bool) {
         self.table.borrow_mut().set_unranked_potential(on);
         self.window.global::<State>().set_unranked_potential(on);
-        self.pick_table(Tab::Potential);
-    }
-
-    fn show_picked_mode(&self) {
-        if self.picked_images.get() {
-            self.show_images();
-        } else {
-            self.show_tab(self.tab.get());
-        }
-    }
-
-    fn show_images(&self) {
-        self.images_view.set(true);
-        self.window.global::<State>().set_images_shown(true);
-        self.refresh_previews();
+        self.show_tab(Tab::Potential);
     }
 
     fn show_tab(&self, tab: Tab) {
-        self.images_view.set(false);
-        self.window.global::<State>().set_images_shown(false);
         self.table.borrow_mut().clear_fresh();
         self.show_rows(tab);
         self.jump(0, false);
@@ -2211,9 +2172,7 @@ impl Session {
 
     fn begin_scan(&self) {
         self.scan.borrow_mut().start(false);
-        let showing = self.window.global::<State>().get_show_results();
-        self.opens_results
-            .set(!self.window.get_two_columns() && !showing);
+        self.opens_pictures.set(!self.window.get_two_columns());
         self.sync();
     }
 
@@ -2310,7 +2269,6 @@ impl Session {
                     .set((done.scan.lost_total, done.scan.lost_ranked));
                 self.reason.replace(done.scan.zero_reason());
                 self.show_results(&done.scan);
-                self.images_view.set(true);
                 self.register(&done.folder, &done.scan);
                 self.offer(&done.folder, &done.scan);
                 self.window
@@ -2334,14 +2292,13 @@ impl Session {
                     self.offer(&done.folder, &done.scan);
                 }
                 self.refresh_shared();
-                self.show_images();
                 let (total, ranked) = self.counts.get();
                 let images = self.window.global::<State>().get_has_images();
                 let reason = self.reason.borrow().clone();
                 self.scan
                     .borrow_mut()
                     .finish(total, ranked, images, reason.as_deref());
-                self.open_results_if_narrow();
+                self.open_pictures_after_scan();
                 self.save_privately();
             }
             Message::Failed(error) => {
@@ -2358,10 +2315,10 @@ impl Session {
         self.sync();
     }
 
-    fn open_results_if_narrow(&self) {
+    fn open_pictures_after_scan(&self) {
         let narrow = !self.window.get_two_columns();
-        if self.opens_results.replace(false) && narrow {
-            self.window.global::<State>().set_show_results(true);
+        if self.opens_pictures.replace(false) || !narrow {
+            self.window.global::<State>().set_feature(4);
         }
     }
 
@@ -2461,10 +2418,18 @@ impl Session {
         let scale = self.window.window().scale_factor();
         let mut shown = Vec::new();
         let mut items = Vec::new();
+        let mut previous = None;
         for (item, result) in made {
+            let section = if previous == Some(item.section) {
+                ""
+            } else {
+                item.section
+            };
+            previous = Some(item.section);
             let preview = match result {
                 Ok(buffer) => Preview {
                     label: item.label.into(),
+                    section: section.into(),
                     width: buffer.width() as f32 / scale,
                     height: buffer.height() as f32 / scale,
                     image: slint::Image::from_rgba8(buffer),
@@ -2472,6 +2437,7 @@ impl Session {
                 },
                 Err(_) => Preview {
                     label: item.label.into(),
+                    section: section.into(),
                     image: slint::Image::default(),
                     width: 0.0,
                     height: 0.0,
@@ -2481,8 +2447,11 @@ impl Session {
             items.push(preview);
             shown.push(item);
         }
-        let heights: Vec<f32> = items.iter().map(|item| item.height).collect();
-        *self.picture_tops.borrow_mut() = picture_tops(&heights);
+        let cards: Vec<(f32, bool)> = items
+            .iter()
+            .map(|item| (item.height, !item.section.is_empty()))
+            .collect();
+        *self.picture_tops.borrow_mut() = picture_tops(&cards);
         *self.preview_shown.borrow_mut() = shown;
         self.window
             .global::<State>()
@@ -3355,13 +3324,13 @@ mod tests {
     }
 
     #[test]
-    fn a_scan_started_in_one_column_opens_the_results_when_it_ends() {
+    fn a_scan_started_in_one_column_opens_the_pictures_when_it_ends() {
         let (window, session, _root) = session(650.0);
         assert!(!window.get_two_columns());
         begin(&session);
-        assert!(!window.global::<State>().get_show_results());
+        assert_eq!(window.global::<State>().get_feature(), 1);
         finish(&session);
-        assert!(window.global::<State>().get_show_results());
+        assert_eq!(window.global::<State>().get_feature(), 4);
         assert!(!window.window().is_maximized());
     }
 
@@ -3380,6 +3349,7 @@ mod tests {
             .map(|file| ShareImage {
                 label: "x",
                 kind: "lost",
+                section: "",
                 path: root.join(file),
             })
             .collect();
@@ -3679,7 +3649,7 @@ mod tests {
         *session.renderer.borrow_mut() = Some(root.path().join("moved-away"));
         let state = window.global::<State>();
         state.set_has_images(true);
-        state.set_images_shown(images_shown);
+        state.set_feature(if images_shown { 4 } else { 1 });
         (window, session, fixture, root)
     }
 
@@ -3733,48 +3703,43 @@ mod tests {
     }
 
     #[test]
-    fn a_scan_started_in_one_column_opens_the_results_on_the_images() {
+    fn a_scan_started_in_one_column_opens_the_pictures() {
         let (window, session, root) = session(650.0);
         let state = window.global::<State>();
         open_scan(&session, &scan_folder(root.path(), true));
         begin(&session);
         finish(&session);
-        assert!(state.get_show_results());
-        assert!(state.get_images_shown());
-        assert!(session.images_view.get());
+        assert_eq!(state.get_feature(), 4);
+        assert!(!state.get_show_results());
     }
 
     #[test]
-    fn two_columns_switch_the_right_panel_to_the_images() {
+    fn a_scan_in_two_columns_switches_the_right_panel_to_the_pictures() {
         let (window, session, root) = session(1600.0);
         let state = window.global::<State>();
+        state.set_feature(2);
         open_scan(&session, &scan_folder(root.path(), true));
         begin(&session);
         finish(&session);
         assert!(!state.get_show_results());
-        assert!(state.get_images_shown());
+        assert_eq!(state.get_feature(), 4);
+    }
+
+    #[test]
+    fn the_pictures_open_from_the_hub_and_back_returns_to_it_in_one_column() {
+        let (window, _session, _root) = with_layout(650.0);
+        let state = window.global::<State>();
+        state.invoke_see_pictures();
+        assert_eq!(state.get_feature(), 4);
+        state.invoke_back();
+        assert_eq!(state.get_feature(), 1);
+        assert!(!state.get_show_results());
     }
 
     fn with_layout(width: f32) -> (MainWindow, std::rc::Rc<Session>, Fixture) {
         let (window, session, root) = session(width);
         crate::layout::bind(&window);
         (window, session, root)
-    }
-
-    #[test]
-    fn the_default_mode_is_images_in_one_column() {
-        let (window, session, _root) = session(650.0);
-        session.init_mode();
-        assert!(window.global::<State>().get_images_shown());
-        assert!(session.picked_images.get());
-    }
-
-    #[test]
-    fn the_default_mode_is_images_in_two_columns() {
-        let (window, session, _root) = session(1600.0);
-        session.init_mode();
-        assert!(window.global::<State>().get_images_shown());
-        assert!(session.picked_images.get());
     }
 
     fn loved_lost_row() -> lost_scores_app::rows::PotentialRow {
@@ -4163,59 +4128,6 @@ mod tests {
         assert_eq!(session.table.borrow().rows(Tab::Potential).len(), 0);
     }
 
-    #[test]
-    fn a_picked_table_is_kept_by_back_and_see_full_results() {
-        let (window, _session, _root) = with_layout(650.0);
-        let state = window.global::<State>();
-        state.invoke_set_tab(0);
-        assert!(!state.get_images_shown());
-        state.invoke_see_full_results();
-        assert!(state.get_show_results());
-        assert!(!state.get_images_shown());
-        state.invoke_back();
-        state.invoke_see_full_results();
-        assert!(!state.get_images_shown());
-    }
-
-    #[test]
-    fn a_picked_images_is_kept_by_back_and_see_full_results() {
-        let (window, session, _root) = with_layout(650.0);
-        let state = window.global::<State>();
-        state.invoke_set_tab(1);
-        state.invoke_show_images();
-        assert!(session.picked_images.get());
-        state.invoke_see_full_results();
-        state.invoke_back();
-        state.invoke_see_full_results();
-        assert!(state.get_images_shown());
-    }
-
-    #[test]
-    fn a_scan_that_ends_shows_images_without_changing_the_pick() {
-        let (window, session, root) = with_layout(650.0);
-        let state = window.global::<State>();
-        state.invoke_set_tab(2);
-        assert!(!session.picked_images.get());
-        begin(&session);
-        scan_ends(&session, &scan_folder(root.path(), true));
-        assert!(state.get_images_shown());
-        assert!(!session.picked_images.get());
-        state.invoke_back();
-        state.invoke_see_full_results();
-        assert!(!state.get_images_shown());
-    }
-
-    #[test]
-    fn after_a_scan_back_and_see_full_results_open_the_images_by_default() {
-        let (window, session, root) = with_layout(650.0);
-        let state = window.global::<State>();
-        begin(&session);
-        scan_ends(&session, &scan_folder(root.path(), true));
-        state.invoke_back();
-        state.invoke_see_full_results();
-        assert!(state.get_images_shown());
-    }
-
     fn scan_ends(session: &Session, folder: &Path) {
         session.handle(Message::Finished(Box::new(Finished {
             scan: saved_scan(),
@@ -4225,59 +4137,45 @@ mod tests {
     }
 
     #[test]
-    fn a_scan_that_ends_leaves_a_table_mode_for_the_images_in_one_column() {
+    fn a_scan_that_ends_in_one_column_opens_the_pictures_from_any_table() {
         let (window, session, root) = session(650.0);
         let state = window.global::<State>();
         session.show_tab(Tab::Potential);
-        assert!(!state.get_images_shown());
         begin(&session);
         scan_ends(&session, &scan_folder(root.path(), true));
-        assert!(state.get_show_results());
-        assert!(state.get_images_shown());
+        assert_eq!(state.get_feature(), 4);
     }
 
     #[test]
-    fn a_scan_that_ends_with_the_overlay_already_open_switches_it_to_the_images() {
+    fn a_scan_that_ends_with_the_table_open_puts_the_pictures_over_it() {
         let (window, session, root) = session(650.0);
         let state = window.global::<State>();
         session.show_tab(Tab::Online);
         state.set_show_results(true);
         begin(&session);
         scan_ends(&session, &scan_folder(root.path(), true));
-        assert!(state.get_show_results());
-        assert!(state.get_images_shown());
+        assert_eq!(state.get_feature(), 4);
     }
 
     #[test]
-    fn a_scan_that_ends_in_two_columns_switches_the_right_panel_to_the_images() {
-        let (window, session, root) = session(1600.0);
-        let state = window.global::<State>();
-        session.show_tab(Tab::Lost);
-        begin(&session);
-        scan_ends(&session, &scan_folder(root.path(), true));
-        assert!(!state.get_show_results());
-        assert!(state.get_images_shown());
-    }
-
-    #[test]
-    fn a_scan_that_ends_without_pictures_still_opens_the_images_mode() {
+    fn a_scan_that_ends_without_pictures_still_opens_the_pictures() {
         let (window, session, root) = session(650.0);
         let state = window.global::<State>();
         session.show_tab(Tab::Lost);
         begin(&session);
         scan_ends(&session, &scan_folder(root.path(), false));
-        assert!(state.get_images_shown());
+        assert_eq!(state.get_feature(), 4);
         assert!(!state.get_has_images());
     }
 
     #[test]
-    fn a_scan_that_fails_leaves_the_mode_as_it_was() {
+    fn a_scan_that_fails_leaves_the_panel_as_it_was() {
         let (window, session, _root) = session(1600.0);
         let state = window.global::<State>();
         session.show_tab(Tab::Lost);
         begin(&session);
         session.handle(Message::Failed("the scan failed".into()));
-        assert!(!state.get_images_shown());
+        assert_eq!(state.get_feature(), 1);
     }
 
     #[test]
@@ -4311,8 +4209,7 @@ mod tests {
         window.window().set_size(LogicalSize::new(650.0, 740.0));
         let state = window.global::<State>();
         state.set_has_results(true);
-        state.set_show_results(true);
-        state.set_images_shown(true);
+        state.set_feature(4);
         let_the_panel_open();
         open_scan(&session, &scan_folder(root.path(), true));
         make_previews(&session);
@@ -4338,16 +4235,14 @@ mod tests {
     }
 
     #[test]
-    fn choosing_another_scan_keeps_the_tab_the_user_is_on() {
+    fn choosing_another_scan_keeps_the_panel_and_the_tab_the_user_is_on() {
         let (window, session, root) = session(1600.0);
         let state = window.global::<State>();
         let folder = scan_folder(root.path(), true);
-        session.show_images();
-        session.show_scan(0, Some(folder.clone()), &saved_scan());
-        assert!(state.get_images_shown());
+        state.set_feature(4);
         session.show_tab(Tab::Online);
         session.show_scan(0, Some(folder), &saved_scan());
-        assert!(!state.get_images_shown());
+        assert_eq!(state.get_feature(), 4);
         assert_eq!(state.get_tab(), Tab::Online.index() as i32);
     }
 
@@ -4397,13 +4292,12 @@ mod tests {
             window.window().set_size(LogicalSize::new(width, 800.0));
             let state = window.global::<State>();
             state.set_has_results(true);
-            state.set_show_results(true);
-            state.set_images_shown(true);
+            state.set_feature(4);
             nudge_the_width(&window, width);
             let room = session.preview_room.get();
             let panel = i_slint_backend_testing::ElementHandle::find_by_element_type_name(
                 &window,
-                "ResultsPanel",
+                "PicturesPanel",
             )
             .next()
             .unwrap();
@@ -4440,8 +4334,7 @@ mod tests {
         window.window().set_size(LogicalSize::new(650.0, 800.0));
         let state = window.global::<State>();
         state.set_has_results(true);
-        state.set_show_results(true);
-        state.set_images_shown(true);
+        state.set_feature(4);
         let_the_panel_open();
         open_scan(&session, &scan_folder(root.path(), true));
         make_previews(&session);
