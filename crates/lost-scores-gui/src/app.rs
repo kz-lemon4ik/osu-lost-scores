@@ -3807,11 +3807,13 @@ mod tests {
                     time: 1_500_000_000,
                     kept: 100.0,
                     all: 100.0,
+                    today: 0.0,
                 },
                 TimelinePoint {
                     time: 1_794_649_471,
                     kept: 1_200.0,
                     all: 1_200.0,
+                    today: 0.0,
                 },
             ],
             reworks: Vec::new(),

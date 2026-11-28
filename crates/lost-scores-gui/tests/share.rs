@@ -136,6 +136,7 @@ fn the_milestones_picture_shows_each_play_in_its_round_cover() {
         time,
         kept,
         all: kept,
+        today: 0.0,
     };
     let mut history = scan(Vec::new(), None);
     history.timeline = Some(SavedTimeline {

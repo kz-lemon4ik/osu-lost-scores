@@ -1224,6 +1224,7 @@ fn milestones_timeline() -> lost_scores_app::timeline::SavedTimeline {
                 time,
                 kept,
                 all: kept + 120.0,
+                today: 0.0,
             }
         })
         .collect();

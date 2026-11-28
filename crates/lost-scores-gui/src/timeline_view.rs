@@ -1034,31 +1034,37 @@ mod tests {
                     time: civil_to_unix(2017, 1, 1),
                     kept: 500.0,
                     all: 500.0,
+                    today: 0.0,
                 },
                 TimelinePoint {
                     time: civil_to_unix(2019, 2, 5) - 1,
                     kept: 5_000.0,
                     all: 5_100.0,
+                    today: 0.0,
                 },
                 TimelinePoint {
                     time: civil_to_unix(2019, 2, 5),
                     kept: 5_200.0,
                     all: 5_300.0,
+                    today: 0.0,
                 },
                 TimelinePoint {
                     time: civil_to_unix(2021, 11, 9) - 1,
                     kept: 7_100.0,
                     all: 7_150.0,
+                    today: 0.0,
                 },
                 TimelinePoint {
                     time: civil_to_unix(2021, 11, 9),
                     kept: 6_700.0,
                     all: 6_760.0,
+                    today: 0.0,
                 },
                 TimelinePoint {
                     time: civil_to_unix(2026, 11, 24),
                     kept: 8_400.0,
                     all: 8_460.0,
+                    today: 0.0,
                 },
             ],
             reworks: vec![

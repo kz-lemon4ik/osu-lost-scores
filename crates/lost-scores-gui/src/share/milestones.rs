@@ -515,21 +515,25 @@ mod tests {
                     time: JAN_2017,
                     kept: 100.0,
                     all: 120.0,
+                    today: 0.0,
                 },
                 TimelinePoint {
                     time: JAN_2018 - 1,
                     kept: 3_000.0,
                     all: 3_100.0,
+                    today: 0.0,
                 },
                 TimelinePoint {
                     time: JAN_2018,
                     kept: 2_600.0,
                     all: 2_700.0,
+                    today: 0.0,
                 },
                 TimelinePoint {
                     time: JAN_2019,
                     kept: 4_000.0,
                     all: 4_100.0,
+                    today: 0.0,
                 },
             ],
             reworks: vec![ReworkChange {

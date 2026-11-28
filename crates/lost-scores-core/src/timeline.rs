@@ -68,6 +68,8 @@ pub struct TimelinePoint {
     pub time: i64,
     pub kept: f64,
     pub all: f64,
+    #[serde(default)]
+    pub today: f64,
 }
 
 const MOVED_SHOWN: usize = 3;
@@ -461,6 +463,7 @@ pub fn build(plays: &[TimelinePlay], eras: &Eras, total: Total) -> Timeline {
                 time: *at,
                 kept,
                 all,
+                today: profile_sorted(&sorted, eras, *at, live, eras.now, total).0,
             }
         })
         .collect();
@@ -1416,6 +1419,24 @@ mod tests {
         let timeline = build(&plays, &ONE, &sum);
         assert!(timeline.stars_then.pass.is_empty());
         assert!(timeline.stars_now.pass.is_empty());
+    }
+
+    #[test]
+    fn every_point_also_counts_the_total_by_todays_formula() {
+        let plays = [
+            play(0, "a", 0, 100, 100, &[300.0, 200.0]),
+            play(1, "b", 0, 100, 2_000, &[0.0, 150.0]),
+        ];
+        let timeline = build(&plays, &TWO, &sum);
+        let today_at = |time: i64| {
+            timeline
+                .points
+                .iter()
+                .find(|point| point.time == time)
+                .map(|point| (point.kept, point.today))
+        };
+        assert_eq!(today_at(999), Some((300.0, 200.0)));
+        assert_eq!(today_at(10_000), Some((350.0, 350.0)));
     }
 
     #[test]

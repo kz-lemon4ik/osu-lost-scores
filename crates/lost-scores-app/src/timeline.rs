@@ -492,16 +492,19 @@ mod tests {
                     time: 1_530_000_000,
                     kept: 4_000.0,
                     all: 4_100.0,
+                    today: 0.0,
                 },
                 TimelinePoint {
                     time: 1_549_324_799,
                     kept: 5_078.1,
                     all: 5_200.0,
+                    today: 0.0,
                 },
                 TimelinePoint {
                     time: 1_549_324_800,
                     kept: 5_215.5,
                     all: 5_330.0,
+                    today: 0.0,
                 },
             ],
             reworks: vec![ReworkChange {

@@ -242,11 +242,13 @@ fn a_scan_with_a_history_gets_a_milestones_picture_a_row_taller_for_each_row_of_
                 time: 1_500_000_000,
                 kept: 100.0,
                 all: 110.0,
+                today: 0.0,
             },
             TimelinePoint {
                 time: MADE_AT,
                 kept: 5_000.0,
                 all: 5_050.0,
+                today: 0.0,
             },
         ],
         reworks: Vec::new(),
@@ -292,6 +294,7 @@ fn a_milestone_dot_sits_on_the_line_it_marks() {
         time,
         kept: 4_000.0,
         all: 4_000.0,
+        today: 0.0,
     };
     let mut scan = synthetic_scan();
     scan.timeline = Some(SavedTimeline {

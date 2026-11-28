@@ -151,6 +151,7 @@ fn fixture() -> SavedTimeline {
             time: *time,
             kept: *kept,
             all: *all,
+            today: 0.0,
         })
         .collect();
     let reworks = systems
