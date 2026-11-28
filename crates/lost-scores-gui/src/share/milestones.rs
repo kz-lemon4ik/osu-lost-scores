@@ -114,11 +114,18 @@ impl MilestonesCard {
 }
 
 pub fn cover_keys(timeline: &SavedTimeline) -> Vec<CoverKey> {
+    let stars = &timeline.stars;
     let mut keys: Vec<CoverKey> = timeline
         .firsts_then
         .iter()
         .chain(&timeline.regains)
         .chain(&timeline.firsts_now)
+        .chain([&stars.then, &stars.now].into_iter().flat_map(|side| {
+            side.pass
+                .iter()
+                .chain(&side.full_combo)
+                .chain(&side.perfect)
+        }))
         .filter(|first| first.beatmapset_id > 0)
         .map(|first| CoverKey::Set(first.beatmapset_id))
         .collect();
@@ -266,7 +273,39 @@ fn same_play(a: &SavedFirst, b: &SavedFirst) -> bool {
     a.beatmap_id == b.beatmap_id && a.title == b.title && a.version == b.version && a.now == b.now
 }
 
-fn card(play: &SavedFirst, ring: Ring, milestone: u32, zone: &TimeZone) -> MilestonePlay {
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Scale {
+    Pp,
+    Stars,
+}
+
+impl Scale {
+    pub fn show(self, value: f64) -> String {
+        match self {
+            Scale::Pp => thousands(value),
+            Scale::Stars => format!("{:.2}", cut_stars(value)),
+        }
+    }
+
+    fn below(self, value: f64, milestone: u32) -> bool {
+        match self {
+            Scale::Pp => value + 0.5 < f64::from(milestone),
+            Scale::Stars => cut_stars(value) < f64::from(milestone),
+        }
+    }
+}
+
+fn cut_stars(value: f64) -> f64 {
+    (value * 100.0 + 1e-9).floor() / 100.0
+}
+
+fn card(
+    play: &SavedFirst,
+    ring: Ring,
+    milestone: u32,
+    scale: Scale,
+    zone: &TimeZone,
+) -> MilestonePlay {
     MilestonePlay {
         ring,
         cover: (play.beatmapset_id > 0).then_some(CoverKey::Set(play.beatmapset_id)),
@@ -274,9 +313,9 @@ fn card(play: &SavedFirst, ring: Ring, milestone: u32, zone: &TimeZone) -> Miles
         version: play.version.clone(),
         day: stamp(play.time, zone, "%-d %b %Y"),
         time: stamp(play.time, zone, "%H:%M"),
-        then: thousands(play.then),
-        now: thousands(play.now),
-        below: play.now + 0.5 < f64::from(milestone),
+        then: scale.show(play.then),
+        now: scale.show(play.now),
+        below: scale.below(play.now, milestone),
         mods: mod_acronyms(&play.mods)
             .into_iter()
             .map(str::to_owned)
@@ -290,25 +329,40 @@ fn reached(list: &[SavedFirst], milestone: u32) -> impl Iterator<Item = &SavedFi
 }
 
 fn lanes(timeline: &SavedTimeline, zone: &TimeZone) -> Vec<Lane> {
-    let milestones: BTreeSet<u32> = timeline
-        .firsts_then
+    lanes_of(
+        &timeline.firsts_then,
+        &timeline.regains,
+        &timeline.firsts_now,
+        Scale::Pp,
+        zone,
+    )
+}
+
+pub fn lanes_of(
+    firsts_then: &[SavedFirst],
+    regains: &[SavedFirst],
+    firsts_now: &[SavedFirst],
+    scale: Scale,
+    zone: &TimeZone,
+) -> Vec<Lane> {
+    let milestones: BTreeSet<u32> = firsts_then
         .iter()
-        .chain(&timeline.regains)
-        .chain(&timeline.firsts_now)
+        .chain(regains)
+        .chain(firsts_now)
         .map(|first| first.milestone)
         .collect();
     milestones
         .into_iter()
         .rev()
         .map(|milestone| {
-            let mut again: Vec<&SavedFirst> = reached(&timeline.regains, milestone).collect();
+            let mut again: Vec<&SavedFirst> = reached(regains, milestone).collect();
             again.sort_by_key(|first| first.time);
-            let mut plays: Vec<(&SavedFirst, Ring)> = reached(&timeline.firsts_then, milestone)
+            let mut plays: Vec<(&SavedFirst, Ring)> = reached(firsts_then, milestone)
                 .take(1)
                 .map(|first| (first, Ring::First))
                 .chain(again.into_iter().map(|first| (first, Ring::Again)))
                 .collect();
-            let today = reached(&timeline.firsts_now, milestone).next();
+            let today = reached(firsts_now, milestone).next();
             if let Some(today) = today {
                 match plays.iter().rposition(|(play, _)| same_play(play, today)) {
                     Some(index) => plays[index].1 = Ring::Today,
@@ -317,7 +371,7 @@ fn lanes(timeline: &SavedTimeline, zone: &TimeZone) -> Vec<Lane> {
             }
             let mut cards: Vec<MilestonePlay> = plays
                 .into_iter()
-                .map(|(play, ring)| card(play, ring, milestone, zone))
+                .map(|(play, ring)| card(play, ring, milestone, scale, zone))
                 .collect();
             if today.is_none() {
                 cards.push(MilestonePlay::default());
@@ -869,6 +923,17 @@ mod tests {
         assert!(card.chart.today_path.is_empty());
         assert!(card.chart.plays_path.is_empty());
         assert!(card.chart.plays_label.is_empty());
+    }
+
+    #[test]
+    fn the_covers_of_star_milestones_are_fetched_with_the_rest() {
+        let mut timeline = timeline();
+        timeline.stars.then.full_combo = vec![play(77, 5, JAN_2017, 5.2, 5.4)];
+        timeline.stars.now.perfect = vec![play(88, 4, JAN_2017, 4.1, 4.3)];
+        let keys = super::cover_keys(&timeline);
+        assert!(keys.contains(&CoverKey::Set(770)), "{keys:?}");
+        assert!(keys.contains(&CoverKey::Set(880)), "{keys:?}");
+        assert!(keys.contains(&CoverKey::Set(10)), "{keys:?}");
     }
 
     #[test]

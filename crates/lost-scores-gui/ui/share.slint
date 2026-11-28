@@ -1451,3 +1451,148 @@ export component ShareAccount inherits Window {
         }
     }
 }
+
+export struct ShareStarSection {
+    title: string,
+    lanes: [ShareMilestoneLane],
+}
+
+export component ShareStars inherits Window {
+    default-font-family: "Fredoka";
+    default-font-size: 14px;
+    in property <image> backdrop;
+    in property <length> backdrop-height: 440px;
+    in property <image> avatar;
+    in property <ShareArt> art;
+    in property <string> nick;
+    in property <string> date;
+    in property <string> subtitle;
+    in property <[ShareStarSection]> sections;
+    in property <int> rows;
+    in property <string> best-pass;
+    in property <string> best-full-combo;
+    in property <string> best-perfect;
+    out property <length> image-height: 277px + root.rows * 90px + root.sections.length * 39px;
+    width: 980px;
+    height: root.image-height;
+    background: transparent;
+    ShareFrame {
+        backdrop: root.backdrop;
+        backdrop-height: root.backdrop-height;
+        VerticalLayout {
+            padding: 28px;
+            spacing: 22px;
+            ShareHeader {
+                title: "Milestones";
+                subtitle: root.subtitle;
+                nick: root.nick;
+                date: root.date;
+                avatar: root.avatar;
+            }
+            HorizontalLayout {
+                height: 50px;
+                spacing: 56px;
+                alignment: start;
+                if root.best-pass != "": MilestonesStat {
+                    value: root.best-pass;
+                    label: "best pass";
+                }
+                if root.best-full-combo != "": MilestonesStat {
+                    value: root.best-full-combo;
+                    label: "best full combo";
+                }
+                if root.best-perfect != "": MilestonesStat {
+                    value: root.best-perfect;
+                    label: "best perfect";
+                }
+            }
+            VerticalLayout {
+                spacing: 12px;
+                for section in root.sections: VerticalLayout {
+                    spacing: 10px;
+                    padding-bottom: 6px;
+                    Text {
+                        height: 22px;
+                        text: section.title;
+                        color: #ffffff;
+                        font-size: 17px;
+                        font-weight: 600;
+                        vertical-alignment: center;
+                    }
+                    for lane in section.lanes: HorizontalLayout {
+                        height: Math.ceil(lane.plays.length / 3) * 90px - 10px;
+                        spacing: 12px;
+                        alignment: start;
+                        Rectangle {
+                            width: 60px;
+                            border-radius: 10px;
+                            background: #141318;
+                            Text {
+                                text: lane.pp;
+                                color: #ffffff;
+                                font-size: 20px;
+                                font-weight: 600;
+                                vertical-alignment: center;
+                                horizontal-alignment: center;
+                            }
+                        }
+                        Rectangle {
+                            width: 3 * 286px - 10px;
+                            for play[index] in lane.plays: MilestonePlayView {
+                                x: Math.mod(index, 3) * 286px;
+                                y: Math.floor(index / 3) * 90px;
+                                play: play;
+                            }
+                        }
+                    }
+                }
+                HorizontalLayout {
+                    height: 20px;
+                    padding-left: 72px;
+                    spacing: 22px;
+                    alignment: start;
+                    LegendFrame {
+                        ring: 0;
+                        label: "first time";
+                    }
+                    LegendFrame {
+                        ring: 2;
+                        label: "today's formula";
+                    }
+                    HorizontalLayout {
+                        spacing: 5px;
+                        Text {
+                            text: "stars by the formula of";
+                            color: T.k;
+                            font-size: 12.5px;
+                            vertical-alignment: center;
+                        }
+                        Text {
+                            text: "that day";
+                            color: #ffffff;
+                            font-size: 12.5px;
+                            font-weight: 600;
+                            vertical-alignment: center;
+                        }
+                        Text {
+                            text: "\u{2192}";
+                            color: T.arrow;
+                            font-size: 11px;
+                            vertical-alignment: center;
+                        }
+                        Text {
+                            text: "today";
+                            color: #ffffff;
+                            font-size: 12.5px;
+                            font-weight: 600;
+                            vertical-alignment: center;
+                        }
+                    }
+                }
+            }
+            ShareFooter {
+                art: root.art;
+            }
+        }
+    }
+}

@@ -14,7 +14,7 @@ use lost_scores_gui::share::model::ShareOptions;
 use lost_scores_gui::share::rasters::Fetch;
 use lost_scores_gui::share::render::{
     ACCOUNT_FILE, BADGE_FILE, Caches, LOST_FILE, MILESTONES_FILE, POTENTIAL_FILE, Prepared,
-    Rendered, render_images, render_with, use_offscreen_platform,
+    Rendered, STARS_FILE, render_images, render_with, use_offscreen_platform,
 };
 
 const MADE_AT: i64 = 1_794_649_471;
@@ -263,6 +263,80 @@ fn the_account_picture_lists_every_thousand_under_the_chart() {
         .find(|path| path.ends_with(ACCOUNT_FILE))
         .unwrap();
     assert_eq!(size(account), (1960, 2 * (554 + 3 * 46)));
+}
+
+#[test]
+fn the_stars_picture_shows_a_section_for_each_kind_with_every_level() {
+    use lost_scores_app::timeline::{SavedFirst, SavedStars, SavedTimeline, StarMilestones};
+    use lost_scores_core::timeline::TimelinePoint;
+
+    use_offscreen_platform().unwrap();
+    let dir = tempfile::tempdir().unwrap();
+    let caches = Caches {
+        covers: None,
+        avatars: None,
+    };
+    let point = |time: i64, kept: f64| TimelinePoint {
+        time,
+        kept,
+        all: kept,
+        today: kept,
+    };
+    let star = |level: u32| SavedFirst {
+        milestone: level,
+        time: MADE_AT - 300 * 86_400 + i64::from(level) * 86_400,
+        then: f64::from(level) + 0.25,
+        now: f64::from(level) + 0.4,
+        deleted: false,
+        overweighted: false,
+        title: format!("Song {level}"),
+        version: "Insane".into(),
+        beatmap_id: level,
+        beatmapset_id: 0,
+        earlier: None,
+        from_profile: false,
+        mods: String::new(),
+    };
+    let side = || SavedStars {
+        pass: vec![star(1), star(2)],
+        full_combo: vec![star(1)],
+        perfect: Vec::new(),
+    };
+    let mut history = scan(Vec::new(), None);
+    history.timeline = Some(SavedTimeline {
+        made_at: MADE_AT,
+        first_play: Some(MADE_AT - 400 * 86_400),
+        systems: Vec::new(),
+        points: vec![point(MADE_AT - 400 * 86_400, 50.0), point(MADE_AT, 900.0)],
+        reworks: Vec::new(),
+        firsts_then: Vec::new(),
+        firsts_now: Vec::new(),
+        regains: Vec::new(),
+        totals_then: Vec::new(),
+        totals_now: Vec::new(),
+        stars: StarMilestones {
+            then: side(),
+            now: side(),
+            ..StarMilestones::default()
+        },
+        formulas: Vec::new(),
+        fair: None,
+        playcounts: Vec::new(),
+    });
+    let folder = save(&dir.path().join("scans"), &history).unwrap();
+    let options = ShareOptions {
+        count: 5,
+        include_all: false,
+        show_lost_in_top: true,
+    };
+    let written = render_with(&folder, &options, &caches, &mut Offline)
+        .unwrap()
+        .paths;
+    let stars = written
+        .iter()
+        .find(|path| path.ends_with(STARS_FILE))
+        .unwrap();
+    assert_eq!(size(stars), (1960, 2 * (277 + 3 * 90 + 2 * 39)));
 }
 
 #[test]

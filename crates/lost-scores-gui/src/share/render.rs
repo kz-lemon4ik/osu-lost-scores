@@ -31,11 +31,13 @@ use crate::share::model::{
     lost_rows, mods_width, potential_rows, stats, subtitle,
 };
 use crate::share::rasters::{self, CachedCovers, CoverKey, Fetch, HttpFetch};
+use crate::share::stars::stars_card;
 use crate::table::when_day;
 use crate::view::{color, status_chip};
 use crate::{
     ShareAccount, ShareAccountRow, ShareArt, ShareBadge, ShareItem, ShareLost, ShareMark,
     ShareMilestoneLane, ShareMilestonePlay, ShareMilestones, ShareMod, SharePotential,
+    ShareStarSection, ShareStars,
 };
 
 pub const FAILURE_PREFIX: &str = "cannot render the share images: ";
@@ -47,13 +49,15 @@ pub const POTENTIAL_FILE: &str = "potential_top.png";
 pub const BADGE_FILE: &str = "summary_badge.png";
 pub const MILESTONES_FILE: &str = "milestones.png";
 pub const ACCOUNT_FILE: &str = "milestones_account.png";
+pub const STARS_FILE: &str = "milestones_stars.png";
 
-const IMAGES: [(&str, &str, &str); 5] = [
+const IMAGES: [(&str, &str, &str); 6] = [
     (BADGE_FILE, "Badge", "badge"),
     (LOST_FILE, "Lost Scores", "lost"),
     (POTENTIAL_FILE, "Potential Top", "potential"),
     (MILESTONES_FILE, "Milestones", "milestones"),
     (ACCOUNT_FILE, "Account milestones", "account"),
+    (STARS_FILE, "Star milestones", "stars"),
 ];
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -353,7 +357,9 @@ pub fn render_images(
         picture.set_firsts(share_marks(&card.chart.firsts));
         picture.set_again(share_marks(&card.chart.again));
         picture.set_years(share_marks(&card.chart.years));
-        picture.set_lanes(milestone_lanes(&card.lanes, prepared, &art));
+        picture.set_lanes(milestone_lanes(&card.lanes, prepared, &art, &|milestone| {
+            milestone.to_string()
+        }));
         picture.set_rows(i32::try_from(card.rows()).unwrap_or(i32::MAX));
         picture.set_since(card.chart.since.as_str().into());
         picture.set_now_pp(card.chart.now.as_str().into());
@@ -418,10 +424,51 @@ pub fn render_images(
             ACCOUNT_FILE,
         )?);
     }
+
+    if let Some(card) = scan
+        .timeline
+        .as_ref()
+        .and_then(|timeline| stars_card(timeline, zone))
+    {
+        let picture = ShareStars::new()?;
+        picture.set_avatar(avatar(&prepared.header_avatar));
+        picture.set_art(share_art(&art));
+        picture.set_nick(SharedString::from(scan.player_name.as_str()));
+        picture.set_date(day.as_str().into());
+        picture.set_subtitle(card.subtitle.as_str().into());
+        picture.set_sections(ModelRc::new(VecModel::from(
+            card.sections
+                .iter()
+                .map(|section| ShareStarSection {
+                    title: section.title.into(),
+                    lanes: milestone_lanes(&section.lanes, prepared, &art, &|level| {
+                        format!("{level}\u{2605}")
+                    }),
+                })
+                .collect::<Vec<_>>(),
+        )));
+        picture.set_rows(i32::try_from(card.rows()).unwrap_or(i32::MAX));
+        picture.set_best_pass(card.best_pass.as_str().into());
+        picture.set_best_full_combo(card.best_full_combo.as_str().into());
+        picture.set_best_perfect(card.best_perfect.as_str().into());
+        picture.set_backdrop(wide_backdrop(picture.get_image_height()));
+        picture.set_backdrop_height(backdrop_height(picture.get_image_height()));
+        images.push(draw(
+            &picture,
+            980.0,
+            picture.get_image_height(),
+            STARS_FILE,
+        )?);
+    }
     Ok(images)
 }
 
-fn milestone_lanes(lanes: &[Lane], prepared: &Prepared, art: &Art) -> ModelRc<ShareMilestoneLane> {
+fn milestone_lanes(
+    lanes: &[Lane],
+    prepared: &Prepared,
+    art: &Art,
+    label: &dyn Fn(u32) -> String,
+) -> ModelRc<ShareMilestoneLane> {
     let blank = Image::from_rgba8(rasters::blank_tile());
     let cover = |key: &Option<CoverKey>| {
         key.as_ref()
@@ -432,7 +479,7 @@ fn milestone_lanes(lanes: &[Lane], prepared: &Prepared, art: &Art) -> ModelRc<Sh
         lanes
             .iter()
             .map(|lane| ShareMilestoneLane {
-                pp: lane.milestone.to_string().into(),
+                pp: label(lane.milestone).into(),
                 plays: ModelRc::new(VecModel::from(
                     lane.plays
                         .iter()
@@ -713,7 +760,7 @@ mod tests {
 
     use super::{
         ACCOUNT_FILE, BADGE_FILE, Choice, LOST_FILE, MILESTONES_FILE, POTENTIAL_FILE, Prepared,
-        RenderArgs, Rendered, guarded, images_in, png,
+        RenderArgs, Rendered, STARS_FILE, guarded, images_in, png,
     };
 
     fn parse(args: &[&str]) -> Result<RenderArgs, String> {
@@ -778,6 +825,7 @@ mod tests {
         std::fs::write(dir.path().join(POTENTIAL_FILE), b"x").unwrap();
         std::fs::write(dir.path().join(MILESTONES_FILE), b"x").unwrap();
         std::fs::write(dir.path().join(ACCOUNT_FILE), b"x").unwrap();
+        std::fs::write(dir.path().join(STARS_FILE), b"x").unwrap();
         let found = images_in(dir.path());
         let labels: Vec<_> = found.iter().map(|image| image.label).collect();
         assert_eq!(
@@ -787,11 +835,13 @@ mod tests {
                 "Lost Scores",
                 "Potential Top",
                 "Milestones",
-                "Account milestones"
+                "Account milestones",
+                "Star milestones"
             ]
         );
         assert_eq!(found[3].kind, "milestones");
         assert_eq!(found[4].kind, "account");
+        assert_eq!(found[5].kind, "stars");
     }
 
     #[test]

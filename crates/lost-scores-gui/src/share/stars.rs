@@ -1,0 +1,225 @@
+use jiff::tz::TimeZone;
+use lost_scores_app::timeline::{SavedFirst, SavedTimeline};
+
+use crate::share::milestones::{Lane, PER_ROW, Scale, lanes_of};
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct StarSection {
+    pub title: &'static str,
+    pub lanes: Vec<Lane>,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct StarsCard {
+    pub subtitle: String,
+    pub sections: Vec<StarSection>,
+    pub best_pass: String,
+    pub best_full_combo: String,
+    pub best_perfect: String,
+}
+
+impl StarsCard {
+    pub fn rows(&self) -> usize {
+        self.sections
+            .iter()
+            .flat_map(|section| &section.lanes)
+            .map(|lane| lane.plays.len().div_ceil(PER_ROW))
+            .sum()
+    }
+}
+
+pub fn stars_card(timeline: &SavedTimeline, zone: &TimeZone) -> Option<StarsCard> {
+    let stars = &timeline.stars;
+    let kinds = [
+        ("Pass", &stars.then.pass, &stars.now.pass),
+        ("Full combo", &stars.then.full_combo, &stars.now.full_combo),
+        ("Perfect", &stars.then.perfect, &stars.now.perfect),
+    ];
+    let sections: Vec<StarSection> = kinds
+        .iter()
+        .map(|(title, then, now)| StarSection {
+            title,
+            lanes: lanes_of(then, &[], now, Scale::Stars, zone),
+        })
+        .filter(|section| !section.lanes.is_empty())
+        .collect();
+    let levels = sections
+        .iter()
+        .flat_map(|section| &section.lanes)
+        .map(|lane| lane.milestone);
+    let (low, high) = (levels.clone().min()?, levels.max()?);
+    let best = |list: &[SavedFirst]| {
+        list.iter()
+            .map(|first| first.then)
+            .reduce(f64::max)
+            .map_or_else(String::new, |value| {
+                format!("{}\u{2605}", Scale::Stars.show(value))
+            })
+    };
+    Some(StarsCard {
+        subtitle: format!("stars, {low}\u{2605} to {high}\u{2605}"),
+        best_pass: best(&stars.then.pass),
+        best_full_combo: best(&stars.then.full_combo),
+        best_perfect: best(&stars.then.perfect),
+        sections,
+    })
+}
+
+#[cfg(test)]
+mod tests {
+    use jiff::tz::TimeZone;
+    use lost_scores_app::timeline::{SavedFirst, SavedStars, SavedTimeline, StarMilestones};
+    use lost_scores_core::timeline::TimelinePoint;
+
+    use super::stars_card;
+    use crate::share::milestones::{Lane, Ring};
+
+    const JAN_2017: i64 = 1_483_228_800;
+    const DAY: i64 = 86_400;
+
+    fn star(id: u32, milestone: u32, then: f64, now: f64) -> SavedFirst {
+        SavedFirst {
+            milestone,
+            time: JAN_2017 + i64::from(id) * DAY,
+            then,
+            now,
+            deleted: false,
+            overweighted: false,
+            title: format!("Song {id}"),
+            version: "Insane".to_owned(),
+            beatmap_id: id,
+            beatmapset_id: id * 10,
+            earlier: None,
+            from_profile: false,
+            mods: String::new(),
+        }
+    }
+
+    fn timeline(then: SavedStars, now: SavedStars) -> SavedTimeline {
+        let point = |time: i64, kept: f64| TimelinePoint {
+            time,
+            kept,
+            all: kept,
+            today: 0.0,
+        };
+        SavedTimeline {
+            made_at: JAN_2017 + 400 * DAY,
+            first_play: Some(JAN_2017),
+            systems: Vec::new(),
+            points: vec![point(JAN_2017, 100.0), point(JAN_2017 + 400 * DAY, 900.0)],
+            reworks: Vec::new(),
+            firsts_then: Vec::new(),
+            firsts_now: Vec::new(),
+            regains: Vec::new(),
+            totals_then: Vec::new(),
+            totals_now: Vec::new(),
+            stars: StarMilestones {
+                then,
+                now,
+                ..StarMilestones::default()
+            },
+            formulas: Vec::new(),
+            fair: None,
+            playcounts: Vec::new(),
+        }
+    }
+
+    fn rings(lane: &Lane) -> (u32, Vec<(Ring, &str, &str)>) {
+        (
+            lane.milestone,
+            lane.plays
+                .iter()
+                .map(|play| (play.ring, play.then.as_str(), play.now.as_str()))
+                .collect(),
+        )
+    }
+
+    #[test]
+    fn every_star_level_of_pass_full_combo_and_perfect_gets_a_lane_from_the_top() {
+        let passes: Vec<SavedFirst> = (1..=7)
+            .map(|level| star(level, level, f64::from(level) + 0.2, f64::from(level) + 0.3))
+            .collect();
+        let card = stars_card(
+            &timeline(
+                SavedStars {
+                    pass: passes.clone(),
+                    full_combo: vec![star(20, 2, 2.4, 2.5), star(21, 3, 3.1, 3.2)],
+                    perfect: vec![star(30, 1, 1.5, 1.6)],
+                },
+                SavedStars {
+                    pass: passes,
+                    full_combo: vec![star(20, 2, 2.4, 2.5), star(22, 3, 2.9, 3.4)],
+                    perfect: vec![star(30, 1, 1.5, 1.6)],
+                },
+            ),
+            &TimeZone::UTC,
+        )
+        .unwrap();
+        let titles: Vec<&str> = card.sections.iter().map(|section| section.title).collect();
+        assert_eq!(titles, ["Pass", "Full combo", "Perfect"]);
+        let levels: Vec<u32> = card.sections[0]
+            .lanes
+            .iter()
+            .map(|lane| lane.milestone)
+            .collect();
+        assert_eq!(levels, [7, 6, 5, 4, 3, 2, 1]);
+        assert_eq!(
+            rings(&card.sections[1].lanes[0]),
+            (
+                3,
+                vec![(Ring::First, "3.10", "3.20"), (Ring::Today, "2.90", "3.40")]
+            )
+        );
+        assert_eq!(
+            rings(&card.sections[1].lanes[1]),
+            (2, vec![(Ring::Today, "2.40", "2.50")])
+        );
+        assert_eq!(card.subtitle, "stars, 1\u{2605} to 7\u{2605}");
+        assert_eq!(
+            [
+                card.best_pass.as_str(),
+                card.best_full_combo.as_str(),
+                card.best_perfect.as_str()
+            ],
+            ["7.20\u{2605}", "3.10\u{2605}", "1.50\u{2605}"]
+        );
+        assert_eq!(card.rows(), 7 + 2 + 1);
+    }
+
+    #[test]
+    fn a_level_lost_by_todays_formula_gets_an_empty_card_and_stars_are_cut_to_two_decimals() {
+        let card = stars_card(
+            &timeline(
+                SavedStars {
+                    pass: vec![star(1, 10, 10.139, 9.996)],
+                    ..SavedStars::default()
+                },
+                SavedStars::default(),
+            ),
+            &TimeZone::UTC,
+        )
+        .unwrap();
+        let lane = &card.sections[0].lanes[0];
+        assert_eq!(
+            rings(lane),
+            (
+                10,
+                vec![(Ring::First, "10.13", "9.99"), (Ring::Missing, "", "")]
+            )
+        );
+        assert!(lane.plays[0].below);
+        assert_eq!(card.sections.len(), 1);
+        assert_eq!(card.best_full_combo, "");
+    }
+
+    #[test]
+    fn a_history_without_star_milestones_has_no_stars_picture() {
+        assert!(
+            stars_card(
+                &timeline(SavedStars::default(), SavedStars::default()),
+                &TimeZone::UTC
+            )
+            .is_none()
+        );
+    }
+}
