@@ -1,12 +1,148 @@
+use std::cell::RefCell;
+use std::collections::HashMap;
 use std::path::Path;
 
+use jiff::tz::TimeZone;
 use lost_scores_app::timeline::SavedTimeline;
 
-use slint::{Image, ModelRc, VecModel};
+use slint::{Image, ModelRc, SharedString, VecModel};
 
-use crate::share::rasters::CoverKey;
+use crate::share::account::{self, account_card};
+use crate::share::art::{MODS_SMALL, buffer};
+use crate::share::milestones::{Scale, lanes_of};
+use crate::share::rasters::{self, CoverKey};
+use crate::share::render::lane_items;
+use crate::share::stars::stars_card;
 use crate::timeline_view::{Bar, FirstRow, Medal, Tick, TimelineView};
-use crate::{BarItem, ChartMark, ChartMedal, ChartTick, FirstItem, KpiItem, State, TotalItem};
+use crate::{AccountItem, BarItem, ChartMark, ChartMedal, ChartTick, KpiItem, State};
+
+thread_local! {
+    static ICONS: RefCell<Option<HashMap<&'static str, Image>>> = const { RefCell::new(None) };
+}
+
+fn icon(acronym: &str) -> Option<Image> {
+    ICONS.with(|slot| {
+        slot.borrow_mut()
+            .get_or_insert_with(|| {
+                MODS_SMALL
+                    .iter()
+                    .map(|(name, png)| (*name, Image::from_rgba8(buffer(png))))
+                    .collect()
+            })
+            .get(acronym)
+            .cloned()
+    })
+}
+
+fn tile(
+    covers: Option<&Path>,
+    key: &CoverKey,
+    made: &RefCell<HashMap<CoverKey, Option<Image>>>,
+) -> Option<Image> {
+    made.borrow_mut()
+        .entry(key.clone())
+        .or_insert_with(|| {
+            let CoverKey::Set(set_id) = key else {
+                return None;
+            };
+            let bytes = std::fs::read(covers?.join(format!("{set_id}.jpg"))).ok()?;
+            rasters::cover_tile(&bytes).ok().map(Image::from_rgba8)
+        })
+        .clone()
+}
+
+pub fn milestones(
+    state: &State,
+    timeline: Option<&SavedTimeline>,
+    covers: Option<&Path>,
+    zone: &TimeZone,
+) {
+    let made = RefCell::new(HashMap::new());
+    let cover = |key: &CoverKey| tile(covers, key, &made);
+    let Some(timeline) = timeline else {
+        state.set_history_lanes(ModelRc::default());
+        state.set_history_account(ModelRc::default());
+        state.set_history_account_years(ModelRc::default());
+        state.set_history_star_kinds(ModelRc::default());
+        state.set_history_star_lanes(ModelRc::default());
+        state.set_history_star_best(ModelRc::default());
+        return;
+    };
+    let lanes = lanes_of(
+        &timeline.firsts_then,
+        &timeline.regains,
+        &timeline.firsts_now,
+        Scale::Pp,
+        zone,
+    );
+    state.set_history_lanes(lane_items(&lanes, &cover, &icon, &|milestone| {
+        milestone.to_string()
+    }));
+    let track = account::TRACK as f32;
+    let card = account_card(timeline, zone);
+    state.set_history_account(ModelRc::new(VecModel::from(
+        card.iter()
+            .flat_map(|card| &card.rows)
+            .map(|row| AccountItem {
+                label: row.label.as_str().into(),
+                then_at: row.then_x / track,
+                now_at: row.now_x.unwrap_or(row.then_x) / track,
+                has_now: row.now_x.is_some(),
+                then_text: row.then_text.as_str().into(),
+                now_text: row.now_text.as_str().into(),
+                gap: row.gap.as_str().into(),
+            })
+            .collect::<Vec<_>>(),
+    )));
+    state.set_history_account_years(ModelRc::new(VecModel::from(
+        card.iter()
+            .flat_map(|card| &card.years)
+            .map(|year| ChartTick {
+                at: year.x / track,
+                text: year.label.as_str().into(),
+            })
+            .collect::<Vec<_>>(),
+    )));
+    let stars = stars_card(timeline, zone);
+    let sections = stars
+        .as_ref()
+        .map(|card| card.sections.as_slice())
+        .unwrap_or_default();
+    let kind = usize::try_from(state.get_history_star_kind())
+        .unwrap_or_default()
+        .min(sections.len().saturating_sub(1));
+    state.set_history_star_kind(i32::try_from(kind).unwrap_or_default());
+    state.set_history_star_kinds(ModelRc::new(VecModel::from(
+        sections
+            .iter()
+            .map(|section| SharedString::from(section.title))
+            .collect::<Vec<_>>(),
+    )));
+    state.set_history_star_lanes(sections.get(kind).map_or_else(ModelRc::default, |section| {
+        lane_items(&section.lanes, &cover, &icon, &|level| {
+            format!("{level}\u{2605}")
+        })
+    }));
+    state.set_history_star_best(ModelRc::new(VecModel::from(
+        stars
+            .iter()
+            .flat_map(|card| {
+                [
+                    ("best pass", card.best_pass.clone()),
+                    ("best full combo", card.best_full_combo.clone()),
+                    ("best perfect", card.best_perfect.clone()),
+                ]
+            })
+            .filter(|(_, value)| !value.is_empty())
+            .map(|(label, value)| KpiItem {
+                label: label.into(),
+                value: value.into(),
+                note: SharedString::new(),
+                tone: 0,
+            })
+            .collect::<Vec<_>>(),
+    )));
+}
 
 pub fn cover_keys(timeline: &SavedTimeline) -> Vec<CoverKey> {
     let fair = timeline.fair.iter().flat_map(|fair| {
@@ -119,19 +255,11 @@ pub fn show(state: &State, view: Option<&TimelineView>, covers: Option<&Path>) {
     state.set_rework_bars(bars(&view.rework_bars));
     state.set_chart_hover_x(-1.0);
     state.set_medal_card_show(false);
-    firsts(state, view, state.get_firsts_now(), covers);
+    medals(state, view, covers);
 }
 
-pub fn firsts(state: &State, view: &TimelineView, now: bool, covers: Option<&Path>) {
-    let (rows, medals, totals) = if now {
-        (&view.firsts_now, &view.chart.medals_now, &view.totals_now)
-    } else {
-        (
-            &view.firsts_then,
-            &view.chart.medals_then,
-            &view.totals_then,
-        )
-    };
+pub fn medals(state: &State, view: &TimelineView, covers: Option<&Path>) {
+    let rows = &view.firsts_then;
     let medal = |medal: &Medal| {
         let row: Option<&FirstRow> = rows.get(medal.first);
         let (image, has_cover) = row.map_or((Image::default(), false), |row| {
@@ -154,39 +282,7 @@ pub fn firsts(state: &State, view: &TimelineView, now: bool, covers: Option<&Pat
     state.set_firsts_have_deleted(rows.iter().any(|row| row.deleted));
     state.set_firsts_have_overweighted(rows.iter().any(|row| row.overweighted));
     state.set_chart_medals(ModelRc::new(VecModel::from(
-        medals.iter().map(medal).collect::<Vec<_>>(),
-    )));
-    state.set_firsts(ModelRc::new(VecModel::from(
-        rows.iter()
-            .map(|row| {
-                let (image, has_cover) = cover(covers, row.beatmapset_id);
-                FirstItem {
-                    pp: row.pp.as_str().into(),
-                    map: row.map.as_str().into(),
-                    date: row.date.as_str().into(),
-                    values: row.values.as_str().into(),
-                    gap: row.gap.as_str().into(),
-                    deleted: row.deleted,
-                    overweighted: row.overweighted,
-                    earlier: row.earlier.as_str().into(),
-                    earlier_tip: row.earlier_tip.as_str().into(),
-                    from_profile: row.from_profile,
-                    beatmap_id: row.beatmap_id as i32,
-                    cover: image,
-                    has_cover,
-                }
-            })
-            .collect::<Vec<_>>(),
-    )));
-    state.set_totals(ModelRc::new(VecModel::from(
-        totals
-            .iter()
-            .map(|total| TotalItem {
-                label: total.label.as_str().into(),
-                date: total.date.as_str().into(),
-                gap: total.gap.as_str().into(),
-            })
-            .collect::<Vec<_>>(),
+        view.chart.medals_then.iter().map(medal).collect::<Vec<_>>(),
     )));
 }
 

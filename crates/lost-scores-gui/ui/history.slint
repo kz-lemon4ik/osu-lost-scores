@@ -2,79 +2,7 @@ import { T } from "theme.slint";
 import { State } from "state.slint";
 import { BackButton, ScanSelector, ScansMenu } from "results.slint";
 import { HintArea } from "widgets.slint";
-
-component Medal inherits Rectangle {
-    in property <string> pp;
-    in property <bool> lost;
-    in property <bool> overweighted;
-    width: 34px;
-    height: 34px;
-    border-radius: 17px;
-    background: root.overweighted ? #6e6978 : root.lost ? T.bg : #a28aea;
-    border-width: root.lost && !root.overweighted ? 2px : 0px;
-    border-color: #ff6b81;
-    Text {
-        text: root.pp;
-        color: root.overweighted || root.lost ? #e7e2f3 : #1d1c22;
-        font-size: 12px;
-        font-weight: 600;
-    }
-}
-
-component FirstsToggle inherits Rectangle {
-    width: 300px;
-    height: 32px;
-    border-radius: 8px;
-    background: T.card;
-    Rectangle {
-        x: State.firsts-now ? parent.width / 2 : 0px;
-        width: parent.width / 2;
-        height: parent.height;
-        border-radius: 8px;
-        background: #654ab5;
-        animate x {
-            duration: 160ms;
-            easing: ease-out;
-        }
-    }
-    HorizontalLayout {
-        Text {
-            accessible-role: none;
-            horizontal-stretch: 1;
-            text: "When you got it";
-            color: State.firsts-now ? T.k : #ffffff;
-            font-size: 13px;
-            font-weight: 600;
-            horizontal-alignment: center;
-            vertical-alignment: center;
-        }
-        Text {
-            accessible-role: none;
-            horizontal-stretch: 1;
-            text: "Today's formula";
-            color: State.firsts-now ? #ffffff : T.k;
-            font-size: 13px;
-            font-weight: 600;
-            horizontal-alignment: center;
-            vertical-alignment: center;
-        }
-    }
-    TouchArea {
-        accessible-role: switch;
-        accessible-label: "Today's formula";
-        accessible-checkable: true;
-        accessible-checked: State.firsts-now;
-        accessible-action-default => {
-            State.firsts-now = !State.firsts-now;
-            State.firsts-toggled(State.firsts-now);
-        }
-        mouse-cursor: pointer;
-        clicked => {
-            State.firsts-now = !State.firsts-now;
-            State.firsts-toggled(State.firsts-now);
-        }
-    }
-}
+import { MilestonePlayView, LegendFrame, MilestonesLegend, MilestonesStat, ShareMilestoneLane } from "share.slint";
 
 component MarkKey inherits HorizontalLayout {
     in property <bool> hollow;
@@ -164,7 +92,6 @@ component ChartKey inherits HorizontalLayout {
 
 component FirstsToggleRow inherits HorizontalLayout {
     spacing: 16px;
-    FirstsToggle { }
     if State.history-has-fair: FairToggle { }
     Rectangle { horizontal-stretch: 1; }
     if State.chart-plays != "": ChartKey {
@@ -182,137 +109,6 @@ component FirstsToggleRow inherits HorizontalLayout {
     if State.firsts-have-overweighted: MarkKey {
         hollow: false;
         text: "overweighted map";
-    }
-}
-
-component FirstsList inherits VerticalLayout {
-    spacing: 0px;
-    for f in State.firsts: HorizontalLayout {
-        height: 56px;
-        spacing: 12px;
-        VerticalLayout {
-            alignment: center;
-            Medal {
-                pp: f.pp;
-                lost: f.deleted;
-                overweighted: f.overweighted;
-            }
-        }
-        VerticalLayout {
-            alignment: center;
-            Rectangle {
-                width: 42px;
-                height: 42px;
-                border-radius: 6px;
-                clip: true;
-                background: #2c2932;
-                if f.has-cover: Image {
-                    width: 42px;
-                    height: 42px;
-                    source: f.cover;
-                    image-fit: cover;
-                }
-            }
-        }
-        VerticalLayout {
-            alignment: center;
-            spacing: 2px;
-            horizontal-stretch: 1;
-            min-width: 0px;
-            Rectangle {
-                height: 18px;
-                Text {
-                    width: parent.width;
-                    text: f.map;
-                    color: link.has-hover && f.beatmap-id > 0 ? #a28aea : #ffffff;
-                    font-size: 14px;
-                    overflow: elide;
-                }
-                link := TouchArea {
-                    accessible-role: button;
-                    accessible-label: "Open " + f.map + " on osu!";
-                    accessible-action-default => {
-                        if (f.beatmap-id > 0) {
-                            State.open-map(f.beatmap-id);
-                        }
-                    }
-                    mouse-cursor: f.beatmap-id > 0 ? MouseCursor.pointer : MouseCursor.default;
-                    clicked => {
-                        if (f.beatmap-id > 0) {
-                            State.open-map(f.beatmap-id);
-                        }
-                    }
-                }
-            }
-            HorizontalLayout {
-                spacing: 6px;
-                alignment: start;
-                Text {
-                    text: f.date + (f.gap != "" ? "  \u{b7}  " + f.gap : "") + "  \u{b7}  " + f.values;
-                    color: T.k;
-                    font-size: 12px;
-                    overflow: elide;
-                }
-                if f.deleted: Text {
-                    text: "\u{b7}  deleted by osu!";
-                    color: #ff6b81;
-                    font-size: 12px;
-                }
-                if f.overweighted: Text {
-                    text: "\u{b7}  overweighted map";
-                    color: #b9b4c6;
-                    font-size: 12px;
-                }
-                if f.from-profile: Text {
-                    text: "\u{b7}  from your osu! profile";
-                    color: #b9b4c6;
-                    font-size: 12px;
-                }
-                if f.earlier != "": Rectangle {
-                    width: earlier-mark.preferred-width;
-                    height: earlier-mark.preferred-height;
-                    earlier-mark := Text {
-                        text: "\u{b7}  " + f.earlier;
-                        color: #b9b4c6;
-                        font-size: 12px;
-                    }
-                    HintArea {
-                        tip: f.earlier-tip;
-                        anchor: parent.absolute-position;
-                        anchor-height: parent.height;
-                    }
-                }
-            }
-        }
-    }
-}
-
-component TotalsList inherits VerticalLayout {
-    spacing: 0px;
-    for t in State.totals: HorizontalLayout {
-        height: 26px;
-        spacing: 14px;
-        Text {
-            width: 40px;
-            text: t.label;
-            color: #ffffff;
-            font-size: 14px;
-            font-weight: 600;
-            vertical-alignment: center;
-        }
-        Text {
-            width: 104px;
-            text: t.date;
-            color: T.lbl;
-            font-size: 13px;
-            vertical-alignment: center;
-        }
-        Text {
-            text: t.gap;
-            color: T.k;
-            font-size: 12px;
-            vertical-alignment: center;
-        }
     }
 }
 
@@ -827,6 +623,237 @@ export component ReworkBars inherits VerticalLayout {
     }
 }
 
+component Segments inherits HorizontalLayout {
+    in property <[string]> options;
+    in property <int> current;
+    in property <string> group;
+    callback picked(int);
+    spacing: 0px;
+    alignment: start;
+    Rectangle {
+        border-radius: 10px;
+        background: T.card;
+        HorizontalLayout {
+            padding: 3px;
+            spacing: 2px;
+            for option[index] in root.options: Rectangle {
+                border-radius: 8px;
+                border-width: 2px;
+                border-color: index == root.current ? #a28aea : transparent;
+                background: index == root.current ? #3a3445 : transparent;
+                min-width: label.preferred-width + 24px;
+                height: 28px;
+                label := Text {
+                    text: option;
+                    color: index == root.current ? #ffffff : T.k;
+                    font-size: 13px;
+                    font-weight: 600;
+                    horizontal-alignment: center;
+                    vertical-alignment: center;
+                }
+                TouchArea {
+                    accessible-role: button;
+                    accessible-label: root.group + ": " + option;
+                    accessible-action-default => {
+                        root.picked(index);
+                    }
+                    mouse-cursor: pointer;
+                    clicked => {
+                        root.picked(index);
+                    }
+                }
+            }
+        }
+    }
+}
+
+component WindowLanes inherits VerticalLayout {
+    in property <[ShareMilestoneLane]> lanes;
+    property <int> per-row: max(1, Math.floor((root.width - 72px) / 286px));
+    spacing: 10px;
+    for lane in root.lanes: HorizontalLayout {
+        height: Math.ceil(lane.plays.length / root.per-row) * 90px - 10px;
+        spacing: 12px;
+        alignment: start;
+        Rectangle {
+            width: 60px;
+            border-radius: 10px;
+            background: #141318;
+            Text {
+                text: lane.pp;
+                color: #ffffff;
+                font-size: 20px;
+                font-weight: 600;
+                vertical-alignment: center;
+                horizontal-alignment: center;
+            }
+        }
+        Rectangle {
+            horizontal-stretch: 1;
+            min-width: 0px;
+            preferred-width: 0px;
+            for play[index] in lane.plays: Rectangle {
+                x: Math.mod(index, root.per-row) * 286px;
+                y: Math.floor(index / root.per-row) * 90px;
+                width: 276px;
+                height: 80px;
+                MilestonePlayView {
+                    play: play;
+                }
+                if play.beatmap-id > 0: HintArea {
+                    tip: play.note;
+                    anchor: parent.absolute-position;
+                    anchor-height: parent.height;
+                    accessible-role: button;
+                    accessible-label: "Open " + play.title + " [" + play.version + "] on osu!";
+                    accessible-description: play.note;
+                    accessible-action-default => {
+                        State.open-map(play.beatmap-id);
+                    }
+                    mouse-cursor: pointer;
+                    clicked => {
+                        State.open-map(play.beatmap-id);
+                    }
+                }
+                if play.beatmap-id == 0 && play.note != "": HintArea {
+                    tip: play.note;
+                    anchor: parent.absolute-position;
+                    anchor-height: parent.height;
+                }
+            }
+        }
+    }
+}
+
+component AccountRows inherits Rectangle {
+    property <length> dates: 300px;
+    property <length> track: root.width - 92px - root.dates - 36px;
+    height: State.history-account.length * 46px + 36px;
+    border-radius: 14px;
+    background: T.card;
+    for row[index] in State.history-account: Rectangle {
+        y: 10px + index * 46px;
+        height: 46px;
+        Rectangle {
+            x: 12px;
+            y: 4px;
+            width: 60px;
+            height: 38px;
+            border-radius: 10px;
+            background: #141318;
+            Text {
+                text: row.label;
+                color: #ffffff;
+                font-size: 17px;
+                font-weight: 600;
+                vertical-alignment: center;
+                horizontal-alignment: center;
+            }
+        }
+        Rectangle {
+            x: 92px;
+            y: parent.height / 2;
+            width: root.track;
+            height: 1px;
+            background: #ffffff0f;
+        }
+        if row.has-now: Rectangle {
+            x: 92px + min(row.then-at, row.now-at) * root.track;
+            y: parent.height / 2 - 1px;
+            width: abs(row.now-at - row.then-at) * root.track;
+            height: 2px;
+            background: T.meta;
+        }
+        Rectangle {
+            x: 92px + row.then-at * root.track - 6px;
+            y: parent.height / 2 - 6px;
+            width: 12px;
+            height: 12px;
+            border-radius: 6px;
+            background: #a28aea;
+        }
+        if row.has-now: Rectangle {
+            x: 92px + row.now-at * root.track - 6px;
+            y: parent.height / 2 - 6px;
+            width: 12px;
+            height: 12px;
+            border-radius: 6px;
+            border-width: 2.5px;
+            border-color: #ffffff;
+            background: T.card;
+        }
+        Rectangle {
+            x: 92px + root.track + 22px;
+            width: parent.width - self.x - 14px;
+            Rectangle {
+                x: 0;
+                y: 7px;
+                width: 10px;
+                height: 10px;
+                border-radius: 5px;
+                background: #a28aea;
+            }
+            Text {
+                x: 18px;
+                y: 3px;
+                text: row.then-text;
+                color: #ffffff;
+                font-size: 12.5px;
+                font-weight: 600;
+            }
+            if row.has-now: Rectangle {
+                x: 0;
+                y: 26px;
+                width: 10px;
+                height: 10px;
+                border-radius: 5px;
+                border-width: 2px;
+                border-color: #ffffff;
+            }
+            Text {
+                x: 18px;
+                y: 22px;
+                text: row.has-now ? row.now-text + "  \u{b7}  " + row.gap : row.gap;
+                color: T.k;
+                font-size: 12px;
+            }
+        }
+    }
+    for year in State.history-account-years: Text {
+        x: 92px + year.at * root.track - 24px;
+        y: parent.height - 24px;
+        width: 48px;
+        text: year.text;
+        color: T.meta;
+        font-size: 11.5px;
+        horizontal-alignment: center;
+    }
+}
+
+component AccountKey inherits HorizontalLayout {
+    in property <bool> ring;
+    in property <string> label;
+    spacing: 7px;
+    Rectangle {
+        width: 12px;
+        Rectangle {
+            y: (parent.height - 12px) / 2;
+            width: 12px;
+            height: 12px;
+            border-radius: 6px;
+            background: root.ring ? transparent : #a28aea;
+            border-width: root.ring ? 2.5px : 0px;
+            border-color: #ffffff;
+        }
+    }
+    Text {
+        text: root.label;
+        color: T.k;
+        font-size: 12.5px;
+        vertical-alignment: center;
+    }
+}
+
 export component HistoryPanel inherits Rectangle {
     in property <bool> show-back: false;
     property <bool> hovering: State.chart-hover-x >= 0;
@@ -877,6 +904,14 @@ export component HistoryPanel inherits Rectangle {
                         font-weight: 600;
                         vertical-alignment: center;
                     }
+                    Segments {
+                        options: ["Plays", "Account", "Stars"];
+                        current: State.history-view;
+                        group: "Milestones";
+                        picked(index) => {
+                            State.history-view = index;
+                        }
+                    }
                     Rectangle { horizontal-stretch: 1; }
                     HorizontalLayout {
                         horizontal-stretch: 0;
@@ -918,37 +953,103 @@ export component HistoryPanel inherits Rectangle {
                     }
                 }
                 Rectangle { height: 8px; }
-                KpiRow { }
-                Rectangle { height: 16px; }
-                FirstsToggleRow { }
-                Rectangle { height: 4px; }
-                HistoryChart { }
-                if State.chart-dense: Text {
+                if State.history-view != 2: KpiRow { }
+                if State.history-view != 2: Rectangle { height: 16px; }
+                if State.history-view != 2: FirstsToggleRow { }
+                if State.history-view != 2: Rectangle { height: 4px; }
+                if State.history-view != 2: HistoryChart { }
+                if State.history-view != 2 && State.chart-dense: Text {
                     text: "Only round milestones are on the chart; every first is in the list below";
                     color: T.meta;
                     font-size: 11px;
                 }
-                if State.firsts.length > 0: VerticalLayout {
+                if State.history-view == 0 && State.history-lanes.length > 0: VerticalLayout {
                     spacing: 0px;
                     Rectangle { height: 18px; }
-                    Headline {
-                        title: State.firsts-now ? "Your first 100, 200\u{2026} pp plays by today's formula" : "Your first 100, 200\u{2026} pp plays, as osu! rated them then";
+                    WindowLanes {
+                        lanes: State.history-lanes;
                     }
-                    Rectangle { height: 4px; }
-                    FirstsList { }
+                    Rectangle { height: 12px; }
+                    MilestonesLegend { }
                 }
-                if State.totals.length > 0: VerticalLayout {
+                if State.history-view == 1 && State.history-account.length > 0: VerticalLayout {
                     spacing: 0px;
                     Rectangle { height: 18px; }
-                    Headline {
-                        title: State.firsts-now ? "Total pp milestones by today's formula" : "Total pp milestones, as your profile showed them";
+                    AccountRows { }
+                    Rectangle { height: 12px; }
+                    HorizontalLayout {
+                        height: 20px;
+                        padding-left: 92px;
+                        spacing: 22px;
+                        alignment: start;
+                        AccountKey {
+                            ring: false;
+                            label: "reached by the formula of that day";
+                        }
+                        AccountKey {
+                            ring: true;
+                            label: "by today's formula";
+                        }
                     }
-                    Rectangle { height: 6px; }
-                    TotalsList { }
                 }
-                if State.rework-bars.length > 0: VerticalLayout {
+                if State.history-view == 2 && State.history-star-kinds.length == 0: Text {
+                    height: 80px;
+                    text: "Scan again to see your star milestones";
+                    color: T.k;
+                    font-size: 14px;
+                    font-italic: true;
+                    vertical-alignment: center;
+                }
+                if State.history-view == 2 && State.history-star-kinds.length > 0: VerticalLayout {
                     spacing: 0px;
+                    Rectangle { height: 10px; }
+                    HorizontalLayout {
+                        height: 50px;
+                        spacing: 56px;
+                        alignment: start;
+                        for best in State.history-star-best: MilestonesStat {
+                            value: best.value;
+                            label: best.label;
+                        }
+                    }
+                    if State.history-star-kinds.length > 1: Rectangle { height: 16px; }
+                    if State.history-star-kinds.length > 1: Segments {
+                        options: State.history-star-kinds;
+                        current: State.history-star-kind;
+                        group: "Stars";
+                        picked(index) => {
+                            State.history-star-kind-picked(index);
+                        }
+                    }
                     Rectangle { height: 18px; }
+                    WindowLanes {
+                        lanes: State.history-star-lanes;
+                    }
+                    Rectangle { height: 12px; }
+                    HorizontalLayout {
+                        height: 20px;
+                        padding-left: 72px;
+                        spacing: 22px;
+                        alignment: start;
+                        LegendFrame {
+                            ring: 0;
+                            label: "first time";
+                        }
+                        LegendFrame {
+                            ring: 2;
+                            label: "today's formula";
+                        }
+                        Text {
+                            text: "stars by the formula of that day \u{2192} today";
+                            color: T.k;
+                            font-size: 12.5px;
+                            vertical-alignment: center;
+                        }
+                    }
+                }
+                if State.history-view != 2 && State.rework-bars.length > 0: VerticalLayout {
+                    spacing: 0px;
+                    Rectangle { height: 22px; }
                     Headline {
                         title: State.rework-title;
                         note: State.rework-note;

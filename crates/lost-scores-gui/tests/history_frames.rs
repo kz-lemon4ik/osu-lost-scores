@@ -363,6 +363,7 @@ fn render_history_frames() {
     state.set_progress(1.0);
     state.set_tile_lost("238".into());
     history_panel::show(&state, Some(&view), None);
+    history_panel::milestones(&state, Some(&fixture()), None, &TimeZone::UTC);
     draw(&surface, (650.0, 800.0), &dir.join("hub-after-scan.png"));
     draw(&surface, (650.0, 790.0), &dir.join("hub-lowest-full.png"));
     draw(&surface, (650.0, 680.0), &dir.join("hub-compact.png"));
@@ -381,13 +382,24 @@ fn render_history_frames() {
         &dir.join("history-wide-hover.png"),
     );
     state.set_chart_hover_x(-1.0);
-    state.set_firsts_now(true);
-    history_panel::firsts(&state, &view, true, None);
     draw(
         &surface,
-        (650.0, 1900.0),
-        &dir.join("history-narrow-now.png"),
+        (1400.0, 1800.0),
+        &dir.join("history-wide-plays.png"),
     );
+    state.set_history_view(1);
+    draw(
+        &surface,
+        (1400.0, 1500.0),
+        &dir.join("history-wide-account.png"),
+    );
+    state.set_history_view(2);
+    draw(
+        &surface,
+        (1400.0, 1500.0),
+        &dir.join("history-wide-stars.png"),
+    );
+    state.set_history_view(0);
     state.set_feature(0);
     state.set_log_open(true);
     draw(&surface, (650.0, 800.0), &dir.join("hub-log.png"));

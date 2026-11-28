@@ -590,15 +590,9 @@ impl Session {
             session.redraw_history();
         });
         let session = self.clone();
-        state.on_firsts_toggled(move |now| {
-            if let Some(view) = session.history.borrow().as_ref() {
-                crate::history_panel::firsts(
-                    &session.window.global::<State>(),
-                    view,
-                    now,
-                    cache::covers_dir().as_deref(),
-                );
-            }
+        state.on_history_star_kind_picked(move |kind| {
+            session.window.global::<State>().set_history_star_kind(kind);
+            session.redraw_history();
         });
         let session = self.clone();
         state.on_open_map(move |id| {
@@ -1633,15 +1627,18 @@ impl Session {
     }
 
     fn refresh_history_covers(&self) {
+        let state = self.window.global::<State>();
+        let covers = cache::covers_dir();
         if let Some(view) = self.history.borrow().as_ref() {
-            let state = self.window.global::<State>();
-            crate::history_panel::firsts(
-                &state,
-                view,
-                state.get_firsts_now(),
-                cache::covers_dir().as_deref(),
-            );
+            crate::history_panel::medals(&state, view, covers.as_deref());
         }
+        let shown = self.shown_timeline();
+        crate::history_panel::milestones(
+            &state,
+            shown.as_ref(),
+            covers.as_deref(),
+            &TimeZone::system(),
+        );
     }
 
     fn pick_unranked_potential(&self, on: bool) {
@@ -2502,21 +2499,27 @@ impl Session {
         state.set_history_busy(false);
     }
 
-    fn redraw_history(&self) {
-        let zone = TimeZone::system();
+    fn shown_timeline(&self) -> Option<lost_scores_app::timeline::SavedTimeline> {
         let state = self.window.global::<State>();
-        let timeline = self.timeline.borrow();
-        let shown = timeline.as_ref().map(|timeline| {
+        self.timeline.borrow().as_ref().map(|timeline| {
             state
                 .get_history_fair()
                 .then(|| timeline.without_overweighted())
                 .flatten()
                 .unwrap_or_else(|| timeline.clone())
-        });
+        })
+    }
+
+    fn redraw_history(&self) {
+        let zone = TimeZone::system();
+        let state = self.window.global::<State>();
+        let shown = self.shown_timeline();
         let history = shown
             .as_ref()
             .and_then(|timeline| crate::timeline_view::view(timeline, &zone));
-        crate::history_panel::show(&state, history.as_ref(), cache::covers_dir().as_deref());
+        let covers = cache::covers_dir();
+        crate::history_panel::show(&state, history.as_ref(), covers.as_deref());
+        crate::history_panel::milestones(&state, shown.as_ref(), covers.as_deref(), &zone);
         *self.history.borrow_mut() = history;
     }
 
@@ -2681,7 +2684,7 @@ mod tests {
     use lost_scores_app::history::{self, Sent};
     use lost_scores_app::setup;
     use osu_api::{ApiError, Credentials, Submission, SubmissionInfo, UserKey};
-    use slint::{ComponentHandle, LogicalSize, Model};
+    use slint::{ComponentHandle, LogicalSize, Model, SharedString};
     use tempfile::TempDir;
 
     use lost_scores_app::login::LoginError;
@@ -3845,63 +3848,52 @@ mod tests {
         }
     }
 
-    fn two_ways_timeline() -> lost_scores_app::timeline::SavedTimeline {
-        let mut timeline = small_timeline();
-        timeline.firsts_now = vec![lost_scores_app::timeline::SavedFirst {
-            milestone: 100,
-            time: 1_600_000_000,
-            then: 120.0,
-            now: 100.0,
-            deleted: false,
-            overweighted: false,
-            title: "Other".into(),
-            version: "Hard".into(),
-            beatmap_id: 6,
-            beatmapset_id: 4343,
-            earlier: None,
-            from_profile: false,
-            mods: String::new(),
-        }];
-        timeline
-    }
-
     #[test]
-    fn todays_formula_swaps_both_the_list_and_the_medals() {
+    fn the_milestones_tab_shows_play_lanes_account_rows_and_star_lanes() {
+        use lost_scores_app::timeline::SavedFirst;
+        use lost_scores_core::timeline::TotalMark;
+
         let (window, session, _root) = session(650.0);
         let state = window.global::<State>();
         session.bind_extras(&state);
         let mut scan = saved_scan();
-        scan.timeline = Some(two_ways_timeline());
-        session.show_scan(0, None, &scan);
-        let shown = |state: &State<'_>| {
-            let row = state.get_firsts().row_data(0).unwrap();
-            let medal = state.get_chart_medals().row_data(0).unwrap();
-            (
-                row.map.to_string(),
-                medal.map.to_string(),
-                medal.beatmap_id,
-                medal.x,
-            )
+        let mut timeline = small_timeline();
+        let base = timeline.firsts_then[0].clone();
+        let star = |milestone: u32, value: f64| SavedFirst {
+            milestone,
+            time: 1_600_000_000,
+            then: value,
+            now: value,
+            ..base.clone()
         };
-        let then = shown(&state);
-        assert_eq!(
-            (then.0.as_str(), then.1.as_str(), then.2),
-            ("Song [Insane]", "Song [Insane]", 5)
-        );
-        state.invoke_firsts_toggled(true);
-        let now = shown(&state);
-        assert_eq!(
-            (now.0.as_str(), now.1.as_str(), now.2),
-            ("Other [Hard]", "Other [Hard]", 6)
-        );
-        assert!(
-            now.3 > then.3,
-            "the medal moves to {} from {}",
-            now.3,
-            then.3
-        );
-        state.invoke_firsts_toggled(false);
-        assert_eq!(shown(&state), then);
+        timeline.totals_then = vec![TotalMark {
+            milestone: 1_000,
+            time: 1_700_000_000,
+        }];
+        timeline.totals_now = vec![TotalMark {
+            milestone: 1_000,
+            time: 1_690_000_000,
+        }];
+        timeline.stars.then.pass = vec![star(1, 1.5), star(2, 2.3)];
+        timeline.stars.now.pass = timeline.stars.then.pass.clone();
+        timeline.stars.then.full_combo = vec![star(1, 1.2)];
+        timeline.stars.now.full_combo = timeline.stars.then.full_combo.clone();
+        scan.timeline = Some(timeline);
+        session.show_scan(0, None, &scan);
+        let lanes = state.get_history_lanes();
+        assert_eq!(lanes.row_count(), 1);
+        assert_eq!(lanes.row_data(0).unwrap().plays.row_count(), 2);
+        let account = state.get_history_account();
+        assert_eq!(account.row_count(), 1);
+        assert_eq!(account.row_data(0).unwrap().gap, "115 days sooner");
+        let kinds: Vec<SharedString> = state.get_history_star_kinds().iter().collect();
+        assert_eq!(kinds, ["Pass", "Full combo"]);
+        assert_eq!(state.get_history_star_lanes().row_count(), 2);
+        state.invoke_history_star_kind_picked(1);
+        assert_eq!(state.get_history_star_kind(), 1);
+        let picked = state.get_history_star_lanes();
+        assert_eq!(picked.row_count(), 1);
+        assert_eq!(picked.row_data(0).unwrap().pp, "1\u{2605}");
     }
 
     #[test]
@@ -3927,70 +3919,12 @@ mod tests {
         scan.timeline = Some(timeline);
         session.show_scan(0, None, &scan);
         assert!(state.get_history_has_fair());
-        assert_eq!(state.get_firsts().row_count(), 1);
+        assert_eq!(state.get_history_lanes().row_count(), 1);
         state.invoke_fair_toggled(true);
         assert!(state.get_history_fair());
-        assert_eq!(state.get_firsts().row_count(), 0);
+        assert_eq!(state.get_history_lanes().row_count(), 0);
         state.invoke_fair_toggled(false);
-        assert_eq!(state.get_firsts().row_count(), 1);
-    }
-
-    #[test]
-    fn todays_formula_swaps_the_total_milestones_and_their_gaps() {
-        use lost_scores_core::timeline::TotalMark;
-
-        let (window, session, _root) = session(650.0);
-        let state = window.global::<State>();
-        session.bind_extras(&state);
-        let noon = 1_500_033_600;
-        let day = 86_400;
-        let then_marks = vec![
-            TotalMark {
-                milestone: 1_000,
-                time: noon,
-            },
-            TotalMark {
-                milestone: 2_000,
-                time: noon + 61 * day,
-            },
-        ];
-        let now_marks = vec![
-            TotalMark {
-                milestone: 1_000,
-                time: noon + 92 * day,
-            },
-            TotalMark {
-                milestone: 2_000,
-                time: noon + 365 * day,
-            },
-        ];
-        let mut timeline = small_timeline();
-        timeline.totals_then = then_marks.clone();
-        timeline.totals_now = now_marks.clone();
-        let mut scan = saved_scan();
-        scan.timeline = Some(timeline);
-        session.show_scan(0, None, &scan);
-        let shown = |state: &State<'_>| {
-            let totals = state.get_totals();
-            (0..totals.row_count())
-                .filter_map(|index| totals.row_data(index))
-                .map(|row| format!("{} {} {}", row.label, row.date, row.gap))
-                .collect::<Vec<_>>()
-        };
-        let expected = |marks: &[TotalMark]| {
-            crate::timeline_view::total_rows(marks, &|_| false, &jiff::tz::TimeZone::system())
-                .into_iter()
-                .map(|row| format!("{} {} {}", row.label, row.date, row.gap))
-                .collect::<Vec<_>>()
-        };
-        assert_eq!(shown(&state), expected(&then_marks));
-        state.invoke_firsts_toggled(true);
-        let now = shown(&state);
-        assert_eq!(now, expected(&now_marks));
-        assert_ne!(now, expected(&then_marks));
-        assert!(now[1].ends_with(" mo") || now[1].ends_with(" y"), "{now:?}");
-        state.invoke_firsts_toggled(false);
-        assert_eq!(shown(&state), expected(&then_marks));
+        assert_eq!(state.get_history_lanes().row_count(), 1);
     }
 
     #[test]
@@ -4074,6 +4008,15 @@ mod tests {
         assert!(!still_counting_after(Message::Failed("lost".into())));
     }
 
+    fn card_centre(state: &State) -> [u8; 3] {
+        let lane = state.get_history_lanes().row_data(0).unwrap();
+        let card = lane.plays.row_data(0).unwrap();
+        let pixels = card.cover.to_rgba8().unwrap();
+        let centre =
+            pixels.as_slice()[(pixels.width() * pixels.height() / 2 + pixels.width() / 2) as usize];
+        [centre.r, centre.g, centre.b]
+    }
+
     #[test]
     fn history_picks_up_milestone_covers_once_they_are_ready() {
         let (window, session, _root) = session(650.0);
@@ -4081,7 +4024,7 @@ mod tests {
         let mut scan = saved_scan();
         scan.timeline = Some(small_timeline());
         session.show_scan(0, None, &scan);
-        assert!(!state.get_firsts().row_data(0).unwrap().has_cover);
+        assert_eq!(card_centre(&state), [91, 72, 147]);
         let dir = lost_scores_app::cache::covers_dir().unwrap();
         std::fs::create_dir_all(&dir).unwrap();
         image::RgbImage::from_pixel(64, 18, image::Rgb([120, 90, 200]))
@@ -4092,7 +4035,7 @@ mod tests {
             done: 0,
             total: 1,
         }));
-        assert!(state.get_firsts().row_data(0).unwrap().has_cover);
+        assert_ne!(card_centre(&state), [91, 72, 147]);
         assert!(state.get_chart_medals().row_data(0).unwrap().has_cover);
     }
 

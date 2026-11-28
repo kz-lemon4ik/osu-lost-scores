@@ -725,6 +725,8 @@ export struct ShareMilestonePlay {
     below: bool,
     ring: int,
     mods: [ShareMod],
+    beatmap-id: int,
+    note: string,
 }
 
 export struct ShareMilestoneLane {
@@ -769,7 +771,7 @@ component ChartKey inherits HorizontalLayout {
     }
 }
 
-component MilestonePlayView inherits Rectangle {
+export component MilestonePlayView inherits Rectangle {
     in property <ShareMilestonePlay> play;
     width: 276px;
     height: 80px;
@@ -995,7 +997,7 @@ component MilestonesChart inherits Rectangle {
     }
 }
 
-component LegendFrame inherits HorizontalLayout {
+export component LegendFrame inherits HorizontalLayout {
     in property <int> ring;
     in property <string> label;
     spacing: 7px;
@@ -1016,7 +1018,7 @@ component LegendFrame inherits HorizontalLayout {
     }
 }
 
-component MilestonesLegend inherits HorizontalLayout {
+export component MilestonesLegend inherits HorizontalLayout {
     height: 20px;
     padding-left: 72px;
     spacing: 22px;
@@ -1064,7 +1066,7 @@ component MilestonesLegend inherits HorizontalLayout {
     }
 }
 
-component MilestonesStat inherits VerticalLayout {
+export component MilestonesStat inherits VerticalLayout {
     in property <string> value;
     in property <string> label;
     in property <color> tone: #ffffff;

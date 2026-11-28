@@ -1,3 +1,5 @@
+import { ShareMilestoneLane } from "share.slint";
+
 export struct LogEntry {
     time: string,
     text: string,
@@ -79,6 +81,16 @@ export struct ChartMedal {
     beatmap-id: int,
 }
 
+export struct AccountItem {
+    label: string,
+    then-at: float,
+    now-at: float,
+    has-now: bool,
+    then-text: string,
+    now-text: string,
+    gap: string,
+}
+
 export struct KpiItem {
     label: string,
     value: string,
@@ -95,28 +107,6 @@ export struct BarItem {
     tip: string,
     pp: string,
     best: bool,
-}
-
-export struct FirstItem {
-    pp: string,
-    map: string,
-    date: string,
-    values: string,
-    gap: string,
-    deleted: bool,
-    overweighted: bool,
-    earlier: string,
-    earlier-tip: string,
-    from-profile: bool,
-    beatmap-id: int,
-    cover: image,
-    has-cover: bool,
-}
-
-export struct TotalItem {
-    label: string,
-    date: string,
-    gap: string,
 }
 
 export global State {
@@ -157,11 +147,16 @@ export global State {
     in-out property <string> rework-title;
     in-out property <string> rework-note;
     in-out property <[BarItem]> rework-bars;
-    in-out property <bool> firsts-now;
     in-out property <bool> history-fair;
+    in-out property <int> history-view;
+    in-out property <[ShareMilestoneLane]> history-lanes;
+    in-out property <[AccountItem]> history-account;
+    in-out property <[ChartTick]> history-account-years;
+    in-out property <[string]> history-star-kinds;
+    in-out property <int> history-star-kind;
+    in-out property <[ShareMilestoneLane]> history-star-lanes;
+    in-out property <[KpiItem]> history-star-best;
     in-out property <bool> history-has-fair;
-    in-out property <[FirstItem]> firsts;
-    in-out property <[TotalItem]> totals;
     in-out property <bool> firsts-have-deleted;
     in-out property <bool> firsts-have-overweighted;
     in-out property <string> tile-lost;
@@ -173,8 +168,8 @@ export global State {
     callback pick-unranked-potential(bool);
     callback see-history();
     callback chart-hover(float);
-    callback firsts-toggled(bool);
     callback fair-toggled(bool);
+    callback history-star-kind-picked(int);
     callback open-map(int);
     in-out property <int> replays-in-top;
     in-out property <bool> offer-with-replays;

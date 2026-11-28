@@ -45,8 +45,8 @@ mod tests {
     use slint::{ComponentHandle, LogicalPosition, LogicalSize, ModelRc, SharedString, VecModel};
 
     use super::{
-        BarItem, ChartMedal, FirstItem, FootItem, LogEntry, MainWindow, Preview, State, TotalItem,
-        choose_folder,
+        BarItem, ChartMedal, FootItem, LogEntry, MainWindow, Preview, ShareMilestoneLane,
+        ShareMilestonePlay, State, choose_folder,
     };
 
     fn click_start_scan(window: &MainWindow) {
@@ -1415,14 +1415,24 @@ mod tests {
             beatmap_id: 5,
             ..Default::default()
         }])));
-        state.set_firsts(ModelRc::new(VecModel::from(vec![FirstItem {
-            pp: "100".into(),
-            map: "Song [Insane]".into(),
-            date: "18 Jun 2017".into(),
-            values: "100 then \u{b7} 93 now".into(),
+        state.set_history_lanes(lanes_of_cards(vec![ShareMilestonePlay {
+            title: "Song".into(),
+            version: "Insane".into(),
             beatmap_id: 5,
             ..Default::default()
-        }])));
+        }]));
+    }
+
+    fn lanes_of_cards(cards: Vec<ShareMilestonePlay>) -> ModelRc<ShareMilestoneLane> {
+        ModelRc::new(VecModel::from(
+            cards
+                .into_iter()
+                .map(|card| ShareMilestoneLane {
+                    pp: "100".into(),
+                    plays: ModelRc::new(VecModel::from(vec![card])),
+                })
+                .collect::<Vec<_>>(),
+        ))
     }
 
     #[test]
@@ -1435,22 +1445,12 @@ mod tests {
                 .borrow_mut()
                 .push(if id == 5 { "map" } else { "other map" })
         });
-        let toggled = calls.clone();
-        state.on_firsts_toggled(move |now| {
-            toggled.borrow_mut().push(if now {
-                "today's formula"
-            } else {
-                "when you got it"
-            })
-        });
         history_with_one_first(&state);
         state.set_feature(2);
         settle();
-        activate_as(&window, "Today's formula", AccessibleRole::Switch);
-        assert!(state.get_firsts_now());
         activate(&window, "Open Song [Insane] on osu!");
         activate(&window, "100 pp: Song [Insane]");
-        assert_eq!(*calls.borrow(), ["today's formula", "map", "map"]);
+        assert_eq!(*calls.borrow(), ["map", "map"]);
     }
 
     fn reveal_the_chart(window: &MainWindow) {
@@ -1503,33 +1503,6 @@ mod tests {
     }
 
     #[test]
-    fn todays_formula_retitles_both_milestone_lists() {
-        let (window, _calls) = keyboard_window();
-        let state = window.global::<State>();
-        history_with_one_first(&state);
-        state.set_totals(ModelRc::new(VecModel::from(vec![TotalItem {
-            label: "1K".into(),
-            date: "30 Apr 2017".into(),
-            ..Default::default()
-        }])));
-        state.set_feature(2);
-        settle();
-        let shown = |label: &str| ElementHandle::find_by_accessible_label(&window, label).count();
-        assert_eq!(shown("Total pp milestones, as your profile showed them"), 1);
-        assert_eq!(
-            shown("Your first 100, 200\u{2026} pp plays, as osu! rated them then"),
-            1
-        );
-        activate_as(&window, "Today's formula", AccessibleRole::Switch);
-        assert_eq!(shown("Total pp milestones by today's formula"), 1);
-        assert_eq!(
-            shown("Your first 100, 200\u{2026} pp plays by today's formula"),
-            1
-        );
-        assert_eq!(shown("Total pp milestones, as your profile showed them"), 0);
-    }
-
-    #[test]
     fn marked_firsts_are_named_in_words() {
         let (window, _calls) = keyboard_window();
         let state = window.global::<State>();
@@ -1537,53 +1510,25 @@ mod tests {
         state.set_feature(2);
         settle();
         let shown = |label: &str| ElementHandle::find_by_accessible_label(&window, label).count();
-        assert_eq!(
-            shown("deleted by osu!")
-                + shown("overweighted map")
-                + shown("\u{b7}  earlier: 18 Aug 2024")
-                + shown("\u{b7}  from your osu! profile"),
-            0
-        );
-        state.set_firsts(ModelRc::new(VecModel::from(vec![
-            FirstItem {
-                pp: "100".into(),
-                map: "Song [Insane]".into(),
-                deleted: true,
-                beatmap_id: 5,
-                ..Default::default()
-            },
-            FirstItem {
-                pp: "500".into(),
-                map: "Hidamari no Uta [Expert]".into(),
-                overweighted: true,
-                beatmap_id: 1_945_175,
-                ..Default::default()
-            },
-            FirstItem {
-                pp: "600".into(),
-                map: "Song [Extra]".into(),
-                earlier: "earlier: 18 Aug 2024".into(),
-                earlier_tip: "600 pp on Qualified Song [Extra] on 18 Aug 2024.".into(),
-                beatmap_id: 7,
-                ..Default::default()
-            },
-            FirstItem {
-                pp: "700".into(),
-                map: "Profile Song [Extra]".into(),
-                from_profile: true,
-                beatmap_id: 8,
-                ..Default::default()
-            },
-        ])));
+        assert_eq!(shown("deleted by osu!") + shown("overweighted map"), 0);
+        let note = "deleted by osu! \u{b7} from your osu! profile \u{b7} earlier: 18 Aug 2024";
+        state.set_history_lanes(lanes_of_cards(vec![ShareMilestonePlay {
+            title: "Song".into(),
+            version: "Insane".into(),
+            beatmap_id: 5,
+            note: note.into(),
+            ..Default::default()
+        }]));
         state.set_firsts_have_deleted(true);
         state.set_firsts_have_overweighted(true);
         settle();
         assert_eq!(shown("deleted by osu!"), 1);
         assert_eq!(shown("overweighted map"), 1);
-        assert_eq!(shown("\u{b7}  deleted by osu!"), 1);
-        assert_eq!(shown("\u{b7}  overweighted map"), 1);
-        assert_eq!(shown("\u{b7}  earlier: 18 Aug 2024"), 1);
-        assert_eq!(shown("\u{b7}  from your osu! profile"), 1);
+        let card: Vec<_> =
+            ElementHandle::find_by_accessible_label(&window, "Open Song [Insane] on osu!")
+                .collect();
+        assert_eq!(card.len(), 1);
+        assert_eq!(card[0].accessible_description().as_deref(), Some(note));
     }
 
     #[test]

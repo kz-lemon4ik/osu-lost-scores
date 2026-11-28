@@ -69,6 +69,8 @@ pub struct MilestonePlay {
     pub now: String,
     pub below: bool,
     pub mods: Vec<String>,
+    pub beatmap_id: u32,
+    pub note: String,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -317,7 +319,27 @@ fn card(
             .into_iter()
             .map(str::to_owned)
             .collect(),
+        beatmap_id: play.beatmap_id,
+        note: note(play, zone),
     }
+}
+
+fn note(play: &SavedFirst, zone: &TimeZone) -> String {
+    let earlier = play
+        .earlier
+        .as_ref()
+        .map(|earlier| format!("earlier: {}", stamp(earlier.time, zone, "%-d %b %Y")));
+    [
+        play.deleted.then(|| "deleted by osu!".to_owned()),
+        play.overweighted.then(|| "overweighted map".to_owned()),
+        play.from_profile
+            .then(|| "from your osu! profile".to_owned()),
+        earlier,
+    ]
+    .into_iter()
+    .flatten()
+    .collect::<Vec<_>>()
+    .join(" \u{b7} ")
 }
 
 fn reached(list: &[SavedFirst], milestone: u32) -> impl Iterator<Item = &SavedFirst> {

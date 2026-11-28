@@ -465,12 +465,26 @@ fn milestone_lanes(
     art: &Art,
     label: &dyn Fn(u32) -> String,
 ) -> ModelRc<ShareMilestoneLane> {
+    lane_items(
+        lanes,
+        &|key| {
+            prepared
+                .tiles
+                .get(key)
+                .map(|pixels| Image::from_rgba8(pixels.clone()))
+        },
+        &|acronym| art.small_module(acronym),
+        label,
+    )
+}
+
+pub fn lane_items(
+    lanes: &[Lane],
+    cover: &dyn Fn(&CoverKey) -> Option<Image>,
+    icon: &dyn Fn(&str) -> Option<Image>,
+    label: &dyn Fn(u32) -> String,
+) -> ModelRc<ShareMilestoneLane> {
     let blank = Image::from_rgba8(rasters::blank_tile());
-    let cover = |key: &Option<CoverKey>| {
-        key.as_ref()
-            .and_then(|key| prepared.tiles.get(key))
-            .map_or_else(|| blank.clone(), |pixels| Image::from_rgba8(pixels.clone()))
-    };
     ModelRc::new(VecModel::from(
         lanes
             .iter()
@@ -483,7 +497,10 @@ fn milestone_lanes(
                             cover: if play.ring == Ring::Missing {
                                 Image::default()
                             } else {
-                                cover(&play.cover)
+                                play.cover
+                                    .as_ref()
+                                    .and_then(cover)
+                                    .unwrap_or_else(|| blank.clone())
                             },
                             title: play.title.as_str().into(),
                             version: play.version.as_str().into(),
@@ -493,14 +510,16 @@ fn milestone_lanes(
                             now: play.now.as_str().into(),
                             below: play.below,
                             ring: play.ring as i32,
+                            beatmap_id: i32::try_from(play.beatmap_id).unwrap_or_default(),
+                            note: play.note.as_str().into(),
                             mods: ModelRc::new(VecModel::from(
                                 play.mods
                                     .iter()
                                     .map(|acronym| {
-                                        let icon = art.small_module(acronym);
+                                        let found = icon(acronym);
                                         ShareMod {
-                                            has_icon: icon.is_some(),
-                                            icon: icon.unwrap_or_default(),
+                                            has_icon: found.is_some(),
+                                            icon: found.unwrap_or_default(),
                                             text: acronym.as_str().into(),
                                         }
                                     })
