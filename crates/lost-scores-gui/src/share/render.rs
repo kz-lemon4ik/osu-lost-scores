@@ -399,12 +399,7 @@ pub fn render_images(
         picture.set_art(share_art(&art));
         picture.set_nick(SharedString::from(scan.player_name.as_str()));
         picture.set_date(day.as_str().into());
-        picture.set_subtitle(card.chart.subtitle.as_str().into());
-        picture.set_path(card.chart.path.as_str().into());
-        picture.set_plays_path(card.chart.plays_path.as_str().into());
-        picture.set_ticks(share_marks(&card.chart.ticks));
-        picture.set_firsts(share_marks(&card.chart.firsts));
-        picture.set_years(share_marks(&card.chart.years));
+        picture.set_subtitle(card.subtitle.as_str().into());
         picture.set_track_years(share_marks(&card.years));
         picture.set_track(account::TRACK as f32);
         picture.set_rows(ModelRc::new(VecModel::from(
@@ -421,11 +416,11 @@ pub fn render_images(
                 })
                 .collect::<Vec<_>>(),
         )));
-        picture.set_since(card.chart.since.as_str().into());
-        picture.set_now_pp(card.chart.now.as_str().into());
-        picture.set_peak(card.chart.peak.as_str().into());
-        picture.set_reworks(card.chart.reworks.as_str().into());
-        picture.set_reworks_tone(card.chart.reworks_tone as i32);
+        picture.set_since(card.stats.since.as_str().into());
+        picture.set_now_pp(card.stats.now.as_str().into());
+        picture.set_peak(card.stats.peak.as_str().into());
+        picture.set_reworks(card.stats.reworks.as_str().into());
+        picture.set_reworks_tone(card.stats.reworks_tone as i32);
         picture.set_backdrop(wide_backdrop(picture.get_image_height()));
         picture.set_backdrop_height(backdrop_height(picture.get_image_height()));
         images.push(draw(

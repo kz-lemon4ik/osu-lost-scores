@@ -1363,6 +1363,23 @@ fn milestones_timeline() -> lost_scores_app::timeline::SavedTimeline {
         formulas: vec![7_400.0, 8_600.0, 8_450.0],
         playcounts,
     };
+    let reached = |series: &dyn Fn(&TimelinePoint) -> f64| {
+        (1..=8)
+            .filter_map(|step: u32| {
+                let milestone = step * 1_000;
+                timeline
+                    .points
+                    .iter()
+                    .find(|point| series(point) >= f64::from(milestone))
+                    .map(|point| lost_scores_core::timeline::TotalMark {
+                        milestone,
+                        time: point.time + 3 * 86_400 + 13 * 3_600,
+                    })
+            })
+            .collect::<Vec<_>>()
+    };
+    timeline.totals_then = reached(&|point| point.kept);
+    timeline.totals_now = reached(&|point| point.today);
     for first in timeline
         .firsts_then
         .iter_mut()
@@ -1400,12 +1417,11 @@ fn render_milestones_snapshot() {
         show_lost_in_top: false,
     };
     let images = render_images(&scan, &options, &Prepared::default(), &TimeZone::UTC).unwrap();
-    let image = images
-        .iter()
-        .find(|image| image.file == MILESTONES_FILE)
-        .unwrap();
-    RgbaImage::from_raw(image.width, image.height, image.rgba.clone())
-        .unwrap()
-        .save(dir.join("share-milestones.png"))
-        .unwrap();
+    assert!(images.iter().any(|image| image.file == MILESTONES_FILE));
+    for image in &images {
+        RgbaImage::from_raw(image.width, image.height, image.rgba.clone())
+            .unwrap()
+            .save(dir.join(format!("share-{}", image.file)))
+            .unwrap();
+    }
 }

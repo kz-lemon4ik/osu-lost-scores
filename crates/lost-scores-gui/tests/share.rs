@@ -205,7 +205,7 @@ fn the_milestones_picture_shows_each_play_in_its_cover_inside_a_thin_frame() {
 }
 
 #[test]
-fn the_account_picture_lists_every_thousand_under_the_chart() {
+fn the_account_picture_lists_every_thousand_without_a_chart() {
     use lost_scores_app::timeline::SavedTimeline;
     use lost_scores_core::timeline::{TimelinePoint, TotalMark};
 
@@ -260,7 +260,7 @@ fn the_account_picture_lists_every_thousand_under_the_chart() {
         .iter()
         .find(|path| path.ends_with(ACCOUNT_FILE))
         .unwrap();
-    assert_eq!(size(account), (1960, 2 * (554 + 3 * 46)));
+    assert_eq!(size(account), (1960, 2 * (332 + 3 * 46)));
 }
 
 #[test]

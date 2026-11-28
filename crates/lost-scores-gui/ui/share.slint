@@ -1241,11 +1241,6 @@ export component ShareAccount inherits Window {
     in property <string> nick;
     in property <string> date;
     in property <string> subtitle;
-    in property <string> path;
-    in property <string> plays-path;
-    in property <[ShareMark]> ticks;
-    in property <[ShareMark]> firsts;
-    in property <[ShareMark]> years;
     in property <[ShareMark]> track-years;
     in property <length> track: 470px;
     in property <[ShareAccountRow]> rows;
@@ -1254,7 +1249,7 @@ export component ShareAccount inherits Window {
     in property <string> peak;
     in property <string> reworks;
     in property <int> reworks-tone;
-    out property <length> image-height: 554px + root.rows.length * 46px;
+    out property <length> image-height: 332px + root.rows.length * 46px;
     width: 980px;
     height: root.image-height;
     background: transparent;
@@ -1270,14 +1265,6 @@ export component ShareAccount inherits Window {
                 nick: root.nick;
                 date: root.date;
                 avatar: root.avatar;
-            }
-            MilestonesChart {
-                path: root.path;
-                plays-path: root.plays-path;
-                ticks: root.ticks;
-                firsts: root.firsts;
-                again: [];
-                years: root.years;
             }
             HorizontalLayout {
                 height: 50px;

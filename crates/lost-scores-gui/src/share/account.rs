@@ -3,7 +3,7 @@ use jiff::civil::date;
 use jiff::tz::TimeZone;
 use lost_scores_app::timeline::SavedTimeline;
 
-use crate::share::milestones::{Chart, Mark, Side, chart};
+use crate::share::milestones::{Mark, Side, Stats, stats};
 
 pub const TRACK: f64 = 470.0;
 const DAY: i64 = 86_400;
@@ -23,7 +23,8 @@ pub struct AccountRow {
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct AccountCard {
-    pub chart: Chart,
+    pub subtitle: String,
+    pub stats: Stats,
     pub rows: Vec<AccountRow>,
     pub years: Vec<Mark>,
 }
@@ -32,14 +33,12 @@ pub fn account_card(timeline: &SavedTimeline, zone: &TimeZone) -> Option<Account
     if timeline.totals_then.is_empty() {
         return None;
     }
-    let reached: Vec<(i64, u32)> = timeline
-        .totals_then
-        .iter()
-        .map(|mark| (mark.time, mark.milestone))
-        .collect();
-    let mut chart = chart(timeline, &reached, &kilo, &[])?;
-    let (start, end) = (chart.start, chart.end);
-    chart.subtitle = format!(
+    let (start, end) = (timeline.points.first()?.time, timeline.points.last()?.time);
+    if timeline.points.len() < 2 {
+        return None;
+    }
+    let stats = stats(timeline)?;
+    let subtitle = format!(
         "total pp milestones, {} to {}",
         year(start, &TimeZone::UTC),
         year(end, &TimeZone::UTC)
@@ -88,7 +87,12 @@ pub fn account_card(timeline: &SavedTimeline, zone: &TimeZone) -> Option<Account
             })
         })
         .collect();
-    Some(AccountCard { chart, rows, years })
+    Some(AccountCard {
+        subtitle,
+        stats,
+        rows,
+        years,
+    })
 }
 
 pub fn kilo(milestone: u32) -> String {
@@ -222,15 +226,7 @@ mod tests {
                 ),
             ]
         );
-        assert_eq!(card.chart.subtitle, "total pp milestones, 2017 to 2019");
-        let names: Vec<&str> = card
-            .chart
-            .firsts
-            .iter()
-            .map(|mark| mark.label.as_str())
-            .collect();
-        assert_eq!(names, ["1k", "2k"]);
-        assert!(card.chart.again.is_empty());
+        assert_eq!(card.subtitle, "total pp milestones, 2017 to 2019");
     }
 
     #[test]
