@@ -112,6 +112,51 @@ fn counts_every_skipped_replay() {
 }
 
 #[test]
+fn a_play_whose_life_ran_out_and_that_never_reached_osu_is_left_out_as_failed() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+    write(root, BEATMAP_X_PATH, BEATMAP_X);
+    let life = "0|1,2000|0.55,4000|0,6000|0.6,";
+    let play = |mods: u32, ticks: i64| Replay {
+        mode: 0,
+        player: "Lemon",
+        beatmap_md5: BEATMAP_X_MD5,
+        counts: [300, 20, 1, 60],
+        max_combo: 120,
+        mods,
+        ticks,
+    };
+    write(
+        root,
+        "Data/r/failed.osr",
+        &play(0, TICKS).bytes_with(life, Some(0)),
+    );
+    write(
+        root,
+        "Data/r/no-fail.osr",
+        &play(1, TICKS + 1).bytes_with(life, Some(0)),
+    );
+    write(
+        root,
+        "Data/r/sent.osr",
+        &play(0, TICKS + 2).bytes_with(life, Some(4_242)),
+    );
+    write(
+        root,
+        "Data/r/close.osr",
+        &play(0, TICKS + 3).bytes_with("0|1,2000|0.01,", Some(0)),
+    );
+    let report = scan(root, &root.join("Songs"), &["Lemon".into()]).unwrap();
+    let kept: Vec<_> = report
+        .replays
+        .iter()
+        .map(|replay| replay.file_name.as_str())
+        .collect();
+    assert_eq!(kept, ["no-fail.osr", "sent.osr", "close.osr"]);
+    assert_eq!(report.failed, 1);
+}
+
+#[test]
 fn found_beatmap_carries_its_metadata() {
     let dir = osu_folder();
     let report = scan(dir.path(), &dir.path().join("Songs"), &["Lemon".into()]).unwrap();

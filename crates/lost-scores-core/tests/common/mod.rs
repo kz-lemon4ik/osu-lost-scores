@@ -16,6 +16,10 @@ pub struct Replay<'a> {
 
 impl Replay<'_> {
     pub fn bytes(&self) -> Vec<u8> {
+        self.bytes_with("", None)
+    }
+
+    pub fn bytes_with(&self, life: &str, online_id: Option<i64>) -> Vec<u8> {
         let mut out = vec![self.mode];
         out.extend(20190906i32.to_le_bytes());
         for text in [
@@ -34,8 +38,17 @@ impl Replay<'_> {
         out.extend(self.max_combo.to_le_bytes());
         out.push(0);
         out.extend(self.mods.to_le_bytes());
-        out.push(0x00);
+        if life.is_empty() {
+            out.push(0x00);
+        } else {
+            out.extend([0x0b, u8::try_from(life.len()).unwrap()]);
+            out.extend(life.as_bytes());
+        }
         out.extend(self.ticks.to_le_bytes());
+        if let Some(id) = online_id {
+            out.extend(0i32.to_le_bytes());
+            out.extend(id.to_le_bytes());
+        }
         out
     }
 }

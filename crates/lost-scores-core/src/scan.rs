@@ -5,7 +5,7 @@ use std::io;
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
-use osu_formats::{ReplayError, ReplayHeader};
+use osu_formats::{Outcome, ReplayError, ReplayHeader};
 use rayon::prelude::*;
 use thiserror::Error;
 
@@ -22,6 +22,7 @@ pub struct Scan {
     pub other_mode: usize,
     pub other_player: usize,
     pub unranked_mods: usize,
+    pub failed: usize,
     pub beatmap_files: usize,
     pub unreadable_beatmaps: usize,
     pub replays: Vec<ScannedReplay>,
@@ -115,6 +116,7 @@ pub fn scan_with(
         other_mode: 0,
         other_player: 0,
         unranked_mods: 0,
+        failed: 0,
         beatmap_files: songs.files,
         unreadable_beatmaps: songs.unreadable,
         replays: Vec::new(),
@@ -126,12 +128,13 @@ pub fn scan_with(
             Err(error) => report
                 .unreadable_replays
                 .push(UnreadableReplay { file_name, error }),
-            Ok(header) if header.mode != STANDARD_MODE => report.other_mode += 1,
-            Ok(header) if !wanted.contains(&header.player_name.trim().to_lowercase()) => {
+            Ok((header, _)) if header.mode != STANDARD_MODE => report.other_mode += 1,
+            Ok((header, _)) if !wanted.contains(&header.player_name.trim().to_lowercase()) => {
                 report.other_player += 1
             }
-            Ok(header) if !header.mods.is_ranked_in_standard() => report.unranked_mods += 1,
-            Ok(header) => {
+            Ok((header, _)) if !header.mods.is_ranked_in_standard() => report.unranked_mods += 1,
+            Ok((header, outcome)) if failed(&header, outcome) => report.failed += 1,
+            Ok((header, _)) => {
                 let beatmap = songs.beatmaps.get(&header.beatmap_md5).cloned();
                 report.replays.push(ScannedReplay {
                     file_name,
@@ -171,6 +174,12 @@ fn list_replays(dir: &Path) -> Result<Vec<PathBuf>, ScanError> {
     Ok(paths)
 }
 
-fn read_header(path: &Path) -> Result<ReplayHeader, ReplayReadError> {
-    Ok(ReplayHeader::parse(&fs::read(path)?)?)
+fn read_header(path: &Path) -> Result<(ReplayHeader, Outcome), ReplayReadError> {
+    Ok(ReplayHeader::parse_with_outcome(&fs::read(path)?)?)
+}
+
+const NO_FAIL: u32 = 1;
+
+fn failed(header: &ReplayHeader, outcome: Outcome) -> bool {
+    outcome.life_ran_out && outcome.online_id == 0 && header.mods.bits() & NO_FAIL == 0
 }

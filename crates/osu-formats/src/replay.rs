@@ -67,9 +67,28 @@ impl From<ReadError> for ReplayError {
     }
 }
 
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Outcome {
+    pub life_ran_out: bool,
+    pub online_id: i64,
+}
+
 impl ReplayHeader {
     pub fn parse(data: &[u8]) -> Result<Self, ReplayError> {
         Self::read(&mut Reader::new(data, false))
+    }
+
+    pub fn parse_with_outcome(data: &[u8]) -> Result<(Self, Outcome), ReplayError> {
+        let mut r = Reader::new(data, false);
+        let (header, life) = Self::read_with_life(&mut r)?;
+        let online_id = online_id(&mut r, header.version).unwrap_or(0);
+        Ok((
+            header,
+            Outcome {
+                life_ran_out: life_ran_out(&life),
+                online_id,
+            },
+        ))
     }
 
     pub fn check(data: &[u8]) -> Result<Self, ReplayError> {
@@ -275,6 +294,26 @@ fn cursor_frames(text: &[u8]) -> bool {
     frames > 0
 }
 
+fn online_id(r: &mut Reader, version: i32) -> Option<i64> {
+    let frames = usize::try_from(r.i32().ok()?).ok()?;
+    r.take(frames).ok()?;
+    if version >= LONG_ID_VERSION {
+        r.i64().ok()
+    } else if version >= INT_ID_VERSION {
+        r.i32().ok().map(i64::from)
+    } else {
+        None
+    }
+}
+
+fn life_ran_out(life: &str) -> bool {
+    life.split(',')
+        .filter_map(|pair| pair.split_once('|'))
+        .any(|(_, value)| {
+            value.starts_with(['0', '-']) && value.parse::<f64>().is_ok_and(|life| life <= 0.0)
+        })
+}
+
 fn life_pairs(text: &[u8]) -> bool {
     let mut scan = Scan { text, at: 0 };
     while !scan.done() {
@@ -287,7 +326,7 @@ fn life_pairs(text: &[u8]) -> bool {
 
 #[cfg(test)]
 mod tests {
-    use super::{ReplayError, ReplayHeader};
+    use super::{Outcome, ReplayError, ReplayHeader};
     use crate::Mods;
 
     const TICKS_2024_10_28_11_17_00: i64 = 638_657_110_200_000_000;
@@ -540,6 +579,60 @@ mod tests {
             out.extend(&self.tail);
             out
         }
+    }
+
+    #[test]
+    fn the_outcome_tells_whether_life_ran_out_and_the_score_id_on_osu() {
+        let failed = Whole {
+            life: "0|1,2000|0.55,4000|0,6000|0.6,".into(),
+            online: 0i64.to_le_bytes().to_vec(),
+            ..Whole::default()
+        };
+        assert_eq!(
+            ReplayHeader::parse_with_outcome(&failed.bytes()).unwrap().1,
+            Outcome {
+                life_ran_out: true,
+                online_id: 0
+            }
+        );
+        let close = Whole {
+            life: "0|1,2000|0.01,4000|0.36,".into(),
+            ..Whole::default()
+        };
+        assert_eq!(
+            ReplayHeader::parse_with_outcome(&close.bytes()).unwrap().1,
+            Outcome {
+                life_ran_out: false,
+                online_id: 3_456_789_012
+            }
+        );
+        let old = Whole {
+            version: 20_130_101,
+            online: 77i32.to_le_bytes().to_vec(),
+            ..Whole::default()
+        };
+        assert_eq!(
+            ReplayHeader::parse_with_outcome(&old.bytes())
+                .unwrap()
+                .1
+                .online_id,
+            77
+        );
+    }
+
+    #[test]
+    fn a_replay_cut_after_its_date_has_no_score_id_and_still_reads() {
+        let whole = Whole::default().bytes();
+        let header_end = whole.len() - FRAMES.len() - 4 - 8;
+        let (header, outcome) = ReplayHeader::parse_with_outcome(&whole[..header_end]).unwrap();
+        assert_eq!(header.score, 447406);
+        assert_eq!(
+            outcome,
+            Outcome {
+                life_ran_out: false,
+                online_id: 0
+            }
+        );
     }
 
     #[test]

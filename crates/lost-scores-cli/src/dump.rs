@@ -18,6 +18,7 @@ pub struct Stats {
     other_mode: usize,
     other_player: usize,
     unranked_mods: usize,
+    failed: usize,
     selected: usize,
     beatmap_files: usize,
     unreadable_beatmaps: usize,
@@ -69,6 +70,7 @@ impl<'a> Dump<'a> {
                 other_mode: scan.other_mode,
                 other_player: scan.other_player,
                 unranked_mods: scan.unranked_mods,
+                failed: scan.failed,
                 selected: scan.replays.len(),
                 beatmap_files: scan.beatmap_files,
                 unreadable_beatmaps: scan.unreadable_beatmaps,
@@ -147,12 +149,13 @@ impl fmt::Display for Stats {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         writeln!(
             f,
-            "replay files: {} ({} selected, {} other players, {} other modes, {} unranked mods, {} unreadable)",
+            "replay files: {} ({} selected, {} other players, {} other modes, {} unranked mods, {} failed, {} unreadable)",
             self.replay_files,
             self.selected,
             self.other_player,
             self.other_mode,
             self.unranked_mods,
+            self.failed,
             self.unreadable_replays
         )?;
         write!(
@@ -219,6 +222,7 @@ mod tests {
             other_mode: 1,
             other_player: 4,
             unranked_mods: 2,
+            failed: 3,
             beatmap_files: 7,
             unreadable_beatmaps: 1,
             timings: Default::default(),
@@ -251,6 +255,7 @@ mod tests {
                 "other_mode": 1,
                 "other_player": 4,
                 "unranked_mods": 2,
+                "failed": 3,
                 "selected": 2,
                 "beatmap_files": 7,
                 "unreadable_beatmaps": 1,

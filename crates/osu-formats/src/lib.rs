@@ -7,7 +7,7 @@ mod replay;
 pub use beatmap::BeatmapMetadata;
 pub use mods::Mods;
 pub use osu_db::{DbBeatmap, DbError, OsuDb};
-pub use replay::{ReplayError, ReplayHeader};
+pub use replay::{Outcome, ReplayError, ReplayHeader};
 
 fn utf8_ignoring_invalid(bytes: &[u8]) -> String {
     bytes.utf8_chunks().map(|chunk| chunk.valid()).collect()
