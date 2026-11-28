@@ -393,14 +393,14 @@ mod tests {
     }
 
     #[test]
-    fn the_table_has_the_three_tabs_and_the_pictures_panel_has_none() {
+    fn the_table_has_lost_plays_and_potential_top_and_the_pictures_panel_has_no_tabs() {
         let window = images_window(650.0, &["Lost Scores"]);
         let mut tabs: Vec<_> = ElementHandle::find_by_element_type_name(&window, "Tab")
             .map(|tab| (tab.absolute_position().x, tab.accessible_label().unwrap()))
             .collect();
         tabs.sort_by(|a, b| a.0.total_cmp(&b.0));
         let labels: Vec<_> = tabs.iter().map(|(_, label)| label.as_str()).collect();
-        assert_eq!(labels, ["Lost Scores", "Online Top", "Potential Top"]);
+        assert_eq!(labels, ["Lost plays", "Potential Top"]);
         show_pictures(&window.global::<State>(), true);
         i_slint_backend_testing::mock_elapsed_time(std::time::Duration::from_millis(250));
         assert_eq!(count(&window, "Tab"), 0);
@@ -414,13 +414,13 @@ mod tests {
         window
             .global::<State>()
             .on_set_tab(move |index| tables.borrow_mut().push(index));
-        for label in ["Lost Scores", "Online Top", "Potential Top"] {
+        for label in ["Lost plays", "Potential Top"] {
             ElementHandle::find_by_element_type_name(&window, "Tab")
                 .find(|tab| tab.accessible_label().as_deref() == Some(label))
                 .unwrap()
                 .mock_single_click(PointerEventButton::Left);
         }
-        assert_eq!(*calls.borrow(), [0, 1, 2]);
+        assert_eq!(*calls.borrow(), [0, 1]);
     }
 
     fn arrows(window: &MainWindow) -> usize {
@@ -493,7 +493,7 @@ mod tests {
             i_slint_backend_testing::mock_elapsed_time(std::time::Duration::from_millis(250));
             assert_eq!(count(&window, "FootPair"), 1, "{width} tables");
             assert_eq!(count(&window, "SearchToggle"), 1, "{width} tables");
-            assert_eq!(count(&window, "Tab"), 3, "{width} tables");
+            assert_eq!(count(&window, "Tab"), 2, "{width} tables");
             assert_eq!(count(&window, "SearchField"), 1, "{width} tables");
             assert!(count(&window, "HeaderCell") > 0, "{width} tables");
             show_pictures(&state, true);
@@ -1192,7 +1192,7 @@ mod tests {
         show_pictures(&state, false);
         settle();
         activate(&window, "Back");
-        for label in ["Online Top", "Potential Top", "Lost Scores"] {
+        for label in ["Potential Top", "Lost plays"] {
             activate_as(&window, label, AccessibleRole::Tab);
         }
         activate(&window, "Sort by Mods");
@@ -1214,7 +1214,6 @@ mod tests {
             [
                 "back",
                 "tab-1",
-                "tab-2",
                 "tab-0",
                 "sort-mods",
                 "select-scan-1",

@@ -8,7 +8,7 @@ use i_slint_backend_testing::ElementHandle;
 use image::{Rgba, RgbaImage};
 use jiff::tz::TimeZone;
 use lost_scores_app::history::{SavedScan, VERSION};
-use lost_scores_app::pipeline::{PotentialResult, UnrankedTop};
+use lost_scores_app::pipeline::PotentialResult;
 use lost_scores_app::rows::{Hits, LostRow, OnlineRow, PotentialRow};
 use lost_scores_core::grade::Grade;
 use lost_scores_core::maps::MapStatus;
@@ -590,53 +590,11 @@ fn render_potential_snapshots() {
         });
     let state = window.global::<State>();
     state.set_show_results(true);
-    let mut scan = fake_scan(false);
-    let top = scan.potential.as_mut().unwrap();
-    let base = top.rows[0].clone();
-    let lost_on = |pp: f64, title: &str, version: &str, status: MapStatus| PotentialRow {
-        pp,
-        lost: true,
-        title: title.into(),
-        version: version.into(),
-        status,
-        kept_pp: None,
-        ..base.clone()
-    };
-    let mut with_unranked = top.rows.clone();
-    with_unranked.push(lost_on(
-        395.6,
-        "Paper Lanterns",
-        "Night Market",
-        MapStatus::Loved,
-    ));
-    with_unranked.push(lost_on(
-        377.9,
-        "Tidal Clockwork",
-        "Undertow",
-        MapStatus::Graveyard,
-    ));
-    with_unranked.sort_by(|a, b| b.pp.total_cmp(&a.pp));
-    for (index, row) in with_unranked.iter_mut().enumerate() {
-        row.place = index + 1;
-        row.weight = 0.95_f64.powi(index as i32);
-        row.weighted = row.pp * row.weight;
-    }
-    top.unranked = Some(UnrankedTop {
-        pp: top.potential_pp + 14.2,
-        accuracy: top.potential_accuracy - 0.02,
-        lost_in_top: top.lost_in_top + 2,
-        rows: with_unranked,
-    });
-    state.set_has_unranked_potential(true);
+    let scan = fake_scan(false);
     let results = Results::new(&scan);
-    results.present(&state, &scan, Tab::Potential);
+    results.present(&state, &scan, Tab::Top);
     draw(&surface, &dir.join("potential-ranked-narrow.png"));
     draw_sized(&surface, WIDE, &dir.join("potential-ranked-wide.png"));
-    results.table.borrow_mut().set_unranked_potential(true);
-    state.set_unranked_potential(true);
-    results.present(&state, &scan, Tab::Potential);
-    draw(&surface, &dir.join("potential-unranked-narrow.png"));
-    draw_sized(&surface, WIDE, &dir.join("potential-unranked-wide.png"));
 }
 
 #[test]
@@ -664,10 +622,7 @@ fn render_results_snapshots() {
     draw(&surface, &dir.join("9-results-lost-narrow.png"));
     draw_sized(&surface, WIDE, &dir.join("10-results-lost-wide.png"));
 
-    results.present(&state, &scan, Tab::Online);
-    draw(&surface, &dir.join("11-results-online.png"));
-
-    results.present(&state, &scan, Tab::Potential);
+    results.present(&state, &scan, Tab::Top);
     draw(&surface, &dir.join("12-results-potential.png"));
 
     results.present(&state, &scan, Tab::Lost);
@@ -1119,7 +1074,7 @@ fn render_switch_snapshots() {
 
     state.set_feature(1);
     state.set_show_results(true);
-    results.present(&state, &scan, Tab::Potential);
+    results.present(&state, &scan, Tab::Top);
     draw_sized(&surface, LOGICAL, &dir.join("potential-foot-650.png"));
     results.present(&state, &scan, Tab::Lost);
 

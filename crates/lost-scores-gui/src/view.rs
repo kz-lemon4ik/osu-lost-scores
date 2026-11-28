@@ -284,7 +284,7 @@ mod tests {
             unranked: None,
         });
         let table = Table::in_zone(&scan, &TimeZone::UTC);
-        foot(&table, Tab::Potential).iter().collect()
+        foot(&table, Tab::Top).iter().collect()
     }
 
     #[test]
