@@ -3803,12 +3803,8 @@ mod tests {
         assert!((f64::from(state.get_chart_hover_x()) - x).abs() < 0.01);
         assert!((f64::from(state.get_chart_hover_y()) - y).abs() < 0.01);
         state.invoke_history_view_picked(1);
-        let labels: Vec<SharedString> = state
-            .get_chart_firsts()
-            .iter()
-            .map(|mark| mark.label)
-            .collect();
-        assert_eq!(labels, ["1k"]);
+        assert!(state.get_chart_path().is_empty());
+        assert_eq!(state.get_chart_firsts().row_count(), 0);
         assert_eq!(state.get_chart_medals().row_count(), 0);
         assert_eq!(state.get_chart_hover_x(), -1.0);
         state.invoke_history_view_picked(2);
@@ -3861,6 +3857,31 @@ mod tests {
         let picked = state.get_history_star_lanes();
         assert_eq!(picked.row_count(), 1);
         assert_eq!(picked.row_data(0).unwrap().pp, "1\u{2605}");
+    }
+
+    #[test]
+    fn only_the_plays_view_of_milestones_has_the_chart() {
+        let (window, session, _root) = session(1400.0);
+        let state = window.global::<State>();
+        session.bind_extras(&state);
+        let mut scan = saved_scan();
+        scan.timeline = Some(small_timeline());
+        session.show_scan(0, None, &scan);
+        state.set_feature(2);
+        state.set_history_ready(true);
+        let charts = || {
+            i_slint_backend_testing::ElementHandle::find_by_element_type_name(
+                &window,
+                "HistoryChart",
+            )
+            .count()
+        };
+        let mut shown = Vec::new();
+        for view in 0..3 {
+            state.invoke_history_view_picked(view);
+            shown.push(charts());
+        }
+        assert_eq!(shown, [1, 0, 0]);
     }
 
     #[test]

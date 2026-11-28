@@ -9,6 +9,7 @@ use lost_scores_app::timeline::{MonthPlays, SavedFirst, SavedTimeline};
 
 use crate::share::rasters::CoverKey;
 use crate::table::mod_acronyms;
+use crate::timeline_view::{about, approximate_at};
 
 pub const CHART_WIDTH: f32 = 924.0;
 pub const CHART_HEIGHT: f32 = 176.0;
@@ -288,6 +289,53 @@ fn signed(value: f64) -> (String, Tone) {
     } else {
         (format!("+{}", thousands(value)), Tone::Up)
     }
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct Stats {
+    pub since: String,
+    pub now: String,
+    pub peak: String,
+    pub reworks: String,
+    pub reworks_tone: Tone,
+}
+
+pub fn stats(timeline: &SavedTimeline) -> Option<Stats> {
+    let points = &timeline.points;
+    let (first, last) = (points.first()?, points.last()?);
+    let peak = points.iter().fold(
+        first,
+        |best, point| if point.kept > best.kept { point } else { best },
+    );
+    let estimated = timeline.reworks.iter().any(|rework| {
+        (rework.after - rework.before).abs() >= 0.5
+            && rework
+                .system
+                .checked_sub(1)
+                .and_then(|before| timeline.systems.get(before))
+                .is_some_and(|system| system.approximate)
+    });
+    let (reworks, reworks_tone) = signed(
+        timeline
+            .reworks
+            .iter()
+            .map(|rework| rework.after - rework.before)
+            .sum(),
+    );
+    Some(Stats {
+        since: year_of(timeline.first_play.unwrap_or(first.time)).to_string(),
+        now: thousands(last.kept),
+        peak: format!(
+            "{}{}",
+            about(approximate_at(&timeline.systems, peak.time)),
+            thousands(peak.kept)
+        ),
+        reworks: format!(
+            "{}{reworks}",
+            about(estimated && reworks_tone != Tone::Plain)
+        ),
+        reworks_tone,
+    })
 }
 
 fn same_play(a: &SavedFirst, b: &SavedFirst) -> bool {
@@ -634,13 +682,7 @@ pub fn chart_in(
             })
         })
         .collect();
-    let (reworks, reworks_tone) = signed(
-        timeline
-            .reworks
-            .iter()
-            .map(|rework| rework.after - rework.before)
-            .sum(),
-    );
+    let shown = stats(timeline)?;
     Some(Chart {
         subtitle: format!("total pp, {} to {}", year_of(start), year_of(end)),
         path: curve.path(),
@@ -649,11 +691,11 @@ pub fn chart_in(
         firsts,
         again,
         years,
-        since: year_of(timeline.first_play.unwrap_or(start)).to_string(),
-        now: thousands(last.kept),
-        peak: thousands(peak),
-        reworks,
-        reworks_tone,
+        since: shown.since,
+        now: shown.now,
+        peak: shown.peak,
+        reworks: shown.reworks,
+        reworks_tone: shown.reworks_tone,
         start,
         end,
         width,

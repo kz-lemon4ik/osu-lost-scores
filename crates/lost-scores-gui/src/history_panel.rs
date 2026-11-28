@@ -239,25 +239,17 @@ pub fn chart(
     width: f32,
 ) -> Option<Chart> {
     let size = chart_size(width);
-    let plays = state.get_history_view() == 0;
-    let shown = timeline.and_then(|timeline| match state.get_history_view() {
-        0 => chart_in(
-            timeline,
-            &moments(&timeline.firsts_then),
-            &|milestone| milestone.to_string(),
-            &moments(&timeline.regains),
-            size,
-        ),
-        1 => {
-            let reached: Vec<(i64, u32)> = timeline
-                .totals_then
-                .iter()
-                .map(|total| (total.time, total.milestone))
-                .collect();
-            chart_in(timeline, &reached, &account::kilo, &[], size)
-        }
-        _ => None,
-    });
+    let shown = timeline
+        .filter(|_| state.get_history_view() == 0)
+        .and_then(|timeline| {
+            chart_in(
+                timeline,
+                &moments(&timeline.firsts_then),
+                &|milestone| milestone.to_string(),
+                &moments(&timeline.regains),
+                size,
+            )
+        });
     state.set_chart_hover_x(-1.0);
     state.set_medal_card_show(false);
     let empty = || share_marks(&[]);
@@ -279,7 +271,7 @@ pub fn chart(
     state.set_chart_years(share_marks(&shown.years));
     state.set_chart_plot_height(shown.height as f32);
     let medals: Vec<ChartMedal> = match (timeline, view) {
-        (Some(timeline), Some(view)) if plays => shown
+        (Some(timeline), Some(view)) => shown
             .firsts
             .iter()
             .filter_map(|mark| medal(mark, timeline, view, covers))

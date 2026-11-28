@@ -130,7 +130,7 @@ fn path(points: &[(f64, f64)]) -> String {
         .join(" ")
 }
 
-fn approximate_at(systems: &[SavedSystem], at: i64) -> bool {
+pub(crate) fn approximate_at(systems: &[SavedSystem], at: i64) -> bool {
     let index = systems
         .iter()
         .rposition(|system| at >= system.start)
@@ -138,7 +138,7 @@ fn approximate_at(systems: &[SavedSystem], at: i64) -> bool {
     systems.get(index).is_some_and(|system| system.approximate)
 }
 
-fn about(approximate: bool) -> &'static str {
+pub(crate) fn about(approximate: bool) -> &'static str {
     if approximate { "\u{2248}" } else { "" }
 }
 
@@ -245,13 +245,6 @@ pub fn view(timeline: &SavedTimeline, zone: &TimeZone) -> Option<TimelineView> {
     let first = timeline.points.first()?;
     let last = timeline.points.last()?;
     let from = first.time;
-    let lost: Vec<(i64, f64)> = timeline
-        .points
-        .iter()
-        .map(|point| (point.time, (point.all - point.kept).max(0.0)))
-        .collect();
-    let has_lost = lost.iter().any(|(_, value)| *value > 0.5);
-    let lost_now = lost.last().map_or(0.0, |(_, value)| *value);
     let changes: Vec<(f64, bool, String, bool)> = timeline
         .reworks
         .iter()
@@ -295,50 +288,37 @@ pub fn view(timeline: &SavedTimeline, zone: &TimeZone) -> Option<TimelineView> {
             }
         })
         .collect();
-    let peak = timeline
-        .points
-        .iter()
-        .map(|point| point.kept)
-        .fold(0.0, f64::max);
-    let peak_at = timeline
-        .points
-        .iter()
-        .find(|point| point.kept >= peak - 0.5)
-        .map_or(last.time, |point| point.time);
-    let net: f64 = changes.iter().map(|change| change.0).sum();
-    let net_mark = about(changes.iter().any(|change| change.3));
-    let mut kpis = vec![
+    let shown = crate::share::milestones::stats(timeline)?;
+    let kpis = vec![
         Kpi {
-            label: "Now".to_owned(),
-            value: thousands(last.kept),
-            note: "pp".to_owned(),
+            label: "playing since".to_owned(),
+            value: shown.since,
+            note: String::new(),
             tone: 0,
         },
         Kpi {
-            label: "Peak".to_owned(),
-            value: format!(
-                "{}{}",
-                about(approximate_at(&timeline.systems, peak_at)),
-                thousands(peak)
-            ),
-            note: month_year(peak_at, &TimeZone::UTC),
+            label: "pp now".to_owned(),
+            value: shown.now,
+            note: String::new(),
             tone: 0,
         },
         Kpi {
-            label: "Reworks".to_owned(),
-            value: format!("{net_mark}{}", signed(net)),
-            note: "pp".to_owned(),
-            tone: if net > 0.0 { 1 } else { 3 },
+            label: "peak pp".to_owned(),
+            value: shown.peak,
+            note: String::new(),
+            tone: 1,
+        },
+        Kpi {
+            label: "pp from reworks".to_owned(),
+            value: shown.reworks,
+            note: String::new(),
+            tone: match shown.reworks_tone {
+                crate::share::milestones::Tone::Plain => 0,
+                crate::share::milestones::Tone::Up => 1,
+                crate::share::milestones::Tone::Down => 3,
+            },
         },
     ];
-    if has_lost {
-        kpis.push(Kpi {
-            label: "Lost".to_owned(),
-            value: thousands(lost_now),
-            note: "pp".to_owned(),
-            tone: 2,
-        });
-    }
     let formulas = (timeline.formulas.len() == timeline.systems.len()
         && !timeline.formulas.is_empty())
     .then_some(timeline.formulas.as_slice());
@@ -459,6 +439,8 @@ pub fn view(timeline: &SavedTimeline, zone: &TimeZone) -> Option<TimelineView> {
         })
         .collect();
     let helped = changes.iter().filter(|change| change.1).count();
+    let net: f64 = changes.iter().map(|change| change.0).sum();
+    let net_mark = about(changes.iter().any(|change| change.3));
     let worst = changes.iter().min_by(|a, b| a.0.total_cmp(&b.0));
     let rework_title = if net < 0.0 {
         format!("Reworks took {net_mark}{} pp from you", thousands(-net))
@@ -501,7 +483,11 @@ pub fn view(timeline: &SavedTimeline, zone: &TimeZone) -> Option<TimelineView> {
             rework_note.push_str(" Formulas marked \u{2248} are estimates and left out.");
         }
     }
-    let spark_top = peak.max(1.0);
+    let spark_top = timeline
+        .points
+        .iter()
+        .map(|point| point.kept)
+        .fold(1.0, f64::max);
     let spark_points: Vec<(f64, f64)> = timeline
         .points
         .iter()
@@ -733,8 +719,11 @@ mod tests {
     fn a_saved_timeline_becomes_a_history_view() {
         let shown = view(&timeline(), &TimeZone::UTC).unwrap();
         let labels: Vec<&str> = shown.kpis.iter().map(|kpi| kpi.label.as_str()).collect();
-        assert_eq!(labels, ["Now", "Peak", "Reworks", "Lost"]);
-        assert_eq!(shown.kpis[2].value, "\u{2212}200");
+        assert_eq!(
+            labels,
+            ["playing since", "pp now", "peak pp", "pp from reworks"]
+        );
+        assert_eq!(shown.kpis[3].value, "\u{2212}200");
         assert_eq!(shown.rework_title, "Reworks took 200 pp from you");
         assert_eq!(
             shown.rework_bars.len(),
@@ -835,6 +824,39 @@ mod tests {
             shown.hover[0].when.starts_with("31 Dec 2016"),
             "{}",
             shown.hover[0].when
+        );
+    }
+
+    #[test]
+    fn the_window_and_the_pictures_show_the_same_four_numbers() {
+        let mut shown_timeline = timeline();
+        shown_timeline.reworks[0].after = 4_100.0;
+        shown_timeline.points[0].kept = 9_000.0;
+        let shown = view(&shown_timeline, &TimeZone::UTC).unwrap();
+        let kpis: Vec<(&str, &str, i32)> = shown
+            .kpis
+            .iter()
+            .map(|kpi| (kpi.label.as_str(), kpi.value.as_str(), kpi.tone))
+            .collect();
+        assert_eq!(
+            kpis,
+            [
+                ("playing since", "2017", 0),
+                ("pp now", "8,400", 0),
+                ("peak pp", "\u{2248}9,000", 1),
+                ("pp from reworks", "\u{2248}\u{2212}100", 3),
+            ]
+        );
+        let drawn = crate::share::milestones::chart(
+            &shown_timeline,
+            &[],
+            &|milestone| milestone.to_string(),
+            &[],
+        )
+        .unwrap();
+        assert_eq!(
+            [drawn.since, drawn.now, drawn.peak, drawn.reworks],
+            ["2017", "8,400", "\u{2248}9,000", "\u{2248}\u{2212}100"]
         );
     }
 

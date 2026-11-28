@@ -677,8 +677,8 @@ export component HistoryPanel inherits Rectangle {
                     Rectangle { horizontal-stretch: 1; }
                 }
                 Rectangle { height: 12px; }
-                if State.history-view != 2: HistoryChart { }
-                if State.history-view != 2: Rectangle { height: 14px; }
+                if State.history-view == 0: HistoryChart { }
+                if State.history-view == 0: Rectangle { height: 14px; }
                 if State.history-view != 2: KpiRow { }
                 if State.history-view == 0 && State.history-lanes.length > 0: VerticalLayout {
                     spacing: 0px;
