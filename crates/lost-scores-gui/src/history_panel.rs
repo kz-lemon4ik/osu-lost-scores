@@ -217,8 +217,6 @@ pub fn show(state: &State, view: Option<&TimelineView>) {
     state.set_history_ready(true);
     state.set_tile_spark(view.spark.as_str().into());
     state.set_tile_spark_caption(view.since.as_str().into());
-    state.set_history_pp(view.summary_pp.as_str().into());
-    state.set_history_lost(view.summary_lost.as_str().into());
     state.set_history_kpis(ModelRc::new(VecModel::from(
         view.kpis
             .iter()
@@ -336,9 +334,8 @@ pub fn hover(state: &State, view: &TimelineView, chart: &Chart, x: f32) {
     let (at, on) = chart.on_line(point.time);
     state.set_chart_hover_x(at as f32);
     state.set_chart_hover_y(on as f32);
-    state.set_history_hover_pp(point.head.as_str().into());
-    state.set_history_hover_lost(point.lost.as_str().into());
-    state.set_history_hover_all(point.all.as_str().into());
+    state.set_chart_hover_when(point.when.as_str().into());
+    state.set_chart_hover_pp(point.pp.as_str().into());
 }
 
 #[cfg(test)]

@@ -105,8 +105,6 @@ export global State {
     in-out property <int> feature: 1;
     in-out property <bool> history-ready;
     in-out property <bool> history-busy;
-    in-out property <string> history-pp;
-    in-out property <string> history-lost;
     in-out property <string> chart-path;
     in-out property <string> chart-plays;
     in-out property <[ShareMark]> chart-ticks;
@@ -117,9 +115,8 @@ export global State {
     in-out property <[ChartMedal]> chart-medals;
     in-out property <float> chart-hover-x: -1;
     in-out property <float> chart-hover-y;
-    in-out property <string> history-hover-pp;
-    in-out property <string> history-hover-lost;
-    in-out property <string> history-hover-all;
+    in-out property <string> chart-hover-when;
+    in-out property <string> chart-hover-pp;
     in-out property <bool> medal-card-show;
     in-out property <float> medal-card-x;
     in-out property <float> medal-card-y;

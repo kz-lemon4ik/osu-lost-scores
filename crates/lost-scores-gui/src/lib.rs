@@ -1450,6 +1450,37 @@ mod tests {
     }
 
     #[test]
+    fn hovering_the_chart_moves_nothing_and_shows_the_day_next_to_the_pointer() {
+        i_slint_backend_testing::init_no_event_loop();
+        let window = MainWindow::new().unwrap();
+        window.show().unwrap();
+        window.window().set_size(LogicalSize::new(1500.0, 900.0));
+        let state = window.global::<State>();
+        state.set_has_results(true);
+        state.set_history_ready(true);
+        state.set_feature(2);
+        state.set_chart_path("M 50 100 L 800 50".into());
+        settle();
+        let plays = || {
+            ElementHandle::find_by_accessible_label(&window, "Plays")
+                .next()
+                .unwrap()
+                .absolute_position()
+        };
+        let before = plays();
+        state.set_chart_hover_when("30 Sep 2022 \u{b7} Speed accuracy scaling".into());
+        state.set_chart_hover_pp("6,656 pp".into());
+        state.set_chart_hover_x(400.0);
+        state.set_chart_hover_y(80.0);
+        settle();
+        assert_eq!(plays(), before);
+        assert_eq!(
+            ElementHandle::find_by_accessible_label(&window, "6,656 pp").count(),
+            1
+        );
+    }
+
+    #[test]
     fn history_forgets_an_old_hover_when_it_opens() {
         let (window, _calls) = keyboard_window();
         let state = window.global::<State>();

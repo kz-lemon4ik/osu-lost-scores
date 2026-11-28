@@ -158,6 +158,34 @@ component HistoryChart inherits Rectangle {
                 border-width: 2px;
                 border-color: T.row;
             }
+            if State.chart-hover-x >= 0: Rectangle {
+                property <length> px: State.chart-hover-x * 1px;
+                property <length> py: State.chart-hover-y * 1px;
+                x: self.px + 14px + self.width <= parent.width ? self.px + 14px : self.px - 14px - self.width;
+                y: max(0px, self.py - self.height - 12px);
+                width: tip.preferred-width + 20px;
+                height: tip.preferred-height + 14px;
+                border-radius: 8px;
+                background: #2c2932;
+                border-width: 1px;
+                border-color: #4a4556;
+                tip := VerticalLayout {
+                    x: 10px;
+                    y: 7px;
+                    spacing: 1px;
+                    Text {
+                        text: State.chart-hover-when;
+                        color: T.k;
+                        font-size: 12px;
+                    }
+                    Text {
+                        text: State.chart-hover-pp;
+                        color: #ffffff;
+                        font-size: 14px;
+                        font-weight: 600;
+                    }
+                }
+            }
             for md in State.chart-medals: Rectangle {
                 x: md.x * 1px - 9px;
                 y: md.y * 1px - 9px;
@@ -640,8 +668,6 @@ component AccountKey inherits HorizontalLayout {
 
 export component HistoryPanel inherits Rectangle {
     in property <bool> show-back: false;
-    property <bool> hovering: State.chart-hover-x >= 0;
-    property <string> lost-text: root.hovering ? State.history-hover-lost : State.history-lost;
     background: T.bg;
     init => {
         State.chart-hover-x = -1;
@@ -697,44 +723,6 @@ export component HistoryPanel inherits Rectangle {
                         }
                     }
                     Rectangle { horizontal-stretch: 1; }
-                    HorizontalLayout {
-                        horizontal-stretch: 0;
-                        spacing: 7px;
-                        Text {
-                            text: root.hovering ? State.history-hover-pp : State.history-pp;
-                            color: T.lbl;
-                            font-size: 13px;
-                            font-weight: 600;
-                            vertical-alignment: center;
-                        }
-                        if root.lost-text != "": Text {
-                            text: "\u{b7}";
-                            color: T.meta;
-                            font-size: 13px;
-                            vertical-alignment: center;
-                        }
-                        if root.lost-text != "": VerticalLayout {
-                            alignment: center;
-                            Rectangle {
-                                width: 7px;
-                                height: 7px;
-                                border-radius: 3.5px;
-                                background: #ff6b81;
-                            }
-                        }
-                        if root.lost-text != "": Text {
-                            text: root.lost-text;
-                            color: T.lbl;
-                            font-size: 13px;
-                            vertical-alignment: center;
-                        }
-                        if root.hovering && State.history-hover-all != "": Text {
-                            text: "\u{b7}  " + State.history-hover-all;
-                            color: T.k;
-                            font-size: 13px;
-                            vertical-alignment: center;
-                        }
-                    }
                 }
                 Rectangle { height: 12px; }
                 if State.history-view != 2 && State.history-has-fair: FirstsToggleRow { }

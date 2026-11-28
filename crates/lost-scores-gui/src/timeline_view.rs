@@ -14,9 +14,8 @@ const APPROXIMATE: &str =
 #[derive(Clone, Debug, PartialEq)]
 pub struct HoverPoint {
     pub time: i64,
-    pub head: String,
-    pub lost: String,
-    pub all: String,
+    pub when: String,
+    pub pp: String,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -67,8 +66,6 @@ pub struct TimelineView {
     pub hover: Vec<HoverPoint>,
     pub spark: String,
     pub since: String,
-    pub summary_pp: String,
-    pub summary_lost: String,
     pub kpis: Vec<Kpi>,
     pub rework_title: String,
     pub rework_note: String,
@@ -285,26 +282,16 @@ pub fn view(timeline: &SavedTimeline, zone: &TimeZone) -> Option<TimelineView> {
     let hover = timeline
         .points
         .iter()
-        .zip(&lost)
-        .map(|(point, (_, lost_value))| {
-            let mut head = when_short(point.time, &TimeZone::UTC);
+        .map(|point| {
+            let mut when = when_short(point.time, zone);
             if let Some((_, name)) = names.iter().find(|(start, _)| *start == point.time) {
-                head = format!("{head} \u{b7} {name}");
+                when = format!("{when} \u{b7} {name}");
             }
             let mark = about(approximate_at(&timeline.systems, point.time));
             HoverPoint {
                 time: point.time,
-                head: format!("{head} \u{b7} {mark}{} pp", thousands(point.kept)),
-                lost: if has_lost {
-                    format!("{mark}{} lost", thousands(*lost_value))
-                } else {
-                    String::new()
-                },
-                all: if has_lost {
-                    format!("without deletions {mark}{}", thousands(point.all))
-                } else {
-                    String::new()
-                },
+                when,
+                pp: format!("{mark}{} pp", thousands(point.kept)),
             }
         })
         .collect();
@@ -523,12 +510,6 @@ pub fn view(timeline: &SavedTimeline, zone: &TimeZone) -> Option<TimelineView> {
             year_of(first_replay.map_or(from, |replay| replay.min(from)))
         ),
         hover,
-        summary_pp: format!("{} pp", thousands(last.kept)),
-        summary_lost: if has_lost {
-            format!("{} lost", thousands(lost_now))
-        } else {
-            String::new()
-        },
         kpis,
         rework_title,
         rework_note,
@@ -752,8 +733,6 @@ mod tests {
             4,
             "every pp system gets its row, from before the first play too"
         );
-        assert_eq!(shown.summary_pp, "8,400 pp");
-        assert_eq!(shown.summary_lost, "60 lost");
     }
 
     #[test]
@@ -841,6 +820,17 @@ mod tests {
     }
 
     #[test]
+    fn the_hover_tells_the_day_in_the_players_zone() {
+        let zone = TimeZone::fixed(jiff::tz::offset(-5));
+        let shown = view(&timeline(), &zone).unwrap();
+        assert!(
+            shown.hover[0].when.starts_with("31 Dec 2016"),
+            "{}",
+            shown.hover[0].when
+        );
+    }
+
+    #[test]
     fn numbers_from_reconstructed_eras_carry_an_approximate_mark() {
         let mut shown_timeline = timeline();
         shown_timeline.reworks[0].after = 4_100.0;
@@ -865,8 +855,8 @@ mod tests {
         assert_eq!(shown.totals_then[0].date, "\u{2248}1 Mar 2017");
         assert_eq!(shown.totals_then[1].date, "1 Jun 2018");
         assert_eq!(shown.totals_now[0].date, "1 Mar 2017");
-        assert!(shown.hover[0].head.ends_with("\u{2248}500 pp"));
-        assert!(!shown.hover[1].head.contains('\u{2248}'));
+        assert_eq!(shown.hover[0].pp, "\u{2248}500 pp");
+        assert!(!shown.hover[1].pp.contains('\u{2248}'));
         assert_eq!(shown.rework_bars[2].text, "\u{2248}+100");
         assert_eq!(shown.rework_bars[1].text, "+200");
         assert_eq!(shown.rework_title, "Reworks took \u{2248}100 pp from you");
@@ -944,6 +934,6 @@ mod tests {
             .iter()
             .position(|point| point.time == boundary)
             .unwrap();
-        assert!(shown.hover[point].head.starts_with("4 Feb 2019"));
+        assert!(shown.hover[point].when.starts_with("4 Feb 2019"));
     }
 }
