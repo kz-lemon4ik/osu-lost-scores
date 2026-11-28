@@ -399,7 +399,7 @@ fn milestone_lanes(lanes: &[Lane], prepared: &Prepared, art: &Art) -> ModelRc<Sh
                                 play.mods
                                     .iter()
                                     .map(|acronym| {
-                                        let icon = art.module(acronym);
+                                        let icon = art.small_module(acronym);
                                         ShareMod {
                                             has_icon: icon.is_some(),
                                             icon: icon.unwrap_or_default(),

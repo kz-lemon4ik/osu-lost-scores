@@ -36,6 +36,21 @@ pub const MODS: [(&str, &[u8]); 12] = [
     ("PF", picture!("mods/PF.png")),
 ];
 
+pub const MODS_SMALL: [(&str, &[u8]); 12] = [
+    ("NF", picture!("mods-small/NF.png")),
+    ("EZ", picture!("mods-small/EZ.png")),
+    ("TD", picture!("mods-small/TD.png")),
+    ("HD", picture!("mods-small/HD.png")),
+    ("HR", picture!("mods-small/HR.png")),
+    ("SD", picture!("mods-small/SD.png")),
+    ("DT", picture!("mods-small/DT.png")),
+    ("NC", picture!("mods-small/NC.png")),
+    ("HT", picture!("mods-small/HT.png")),
+    ("FL", picture!("mods-small/FL.png")),
+    ("SO", picture!("mods-small/SO.png")),
+    ("PF", picture!("mods-small/PF.png")),
+];
+
 pub const LEMON_SMALL: &[u8] = picture!("lemon-36.png");
 pub const LEMON_LARGE: &[u8] = picture!("lemon-48.png");
 pub const CLOCK: &[u8] = picture!("clock.png");
@@ -86,6 +101,7 @@ pub fn backdrop_wide(height: u32) -> SharedPixelBuffer<Rgba8Pixel> {
 pub struct Art {
     pub grades: Vec<(Grade, Image)>,
     pub mods: Vec<(&'static str, Image)>,
+    pub small_mods: Vec<(&'static str, Image)>,
     pub lemon_small: Image,
     pub lemon_large: Image,
     pub clock: Image,
@@ -102,6 +118,10 @@ impl Art {
                 .map(|(grade, png)| (*grade, image(png)))
                 .collect(),
             mods: MODS
+                .iter()
+                .map(|(acronym, png)| (*acronym, image(png)))
+                .collect(),
+            small_mods: MODS_SMALL
                 .iter()
                 .map(|(acronym, png)| (*acronym, image(png)))
                 .collect(),
@@ -126,5 +146,27 @@ impl Art {
             .iter()
             .find(|(known, _)| *known == acronym)
             .map(|(_, image)| image.clone())
+    }
+
+    pub fn small_module(&self, acronym: &str) -> Option<Image> {
+        self.small_mods
+            .iter()
+            .find(|(known, _)| *known == acronym)
+            .map(|(_, image)| image.clone())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{MODS, MODS_SMALL, buffer};
+
+    #[test]
+    fn every_small_mod_icon_has_its_own_pixels_at_four_fifths_of_the_big_one() {
+        assert_eq!(MODS_SMALL.len(), MODS.len());
+        for ((big, _), (small, png)) in MODS.iter().zip(MODS_SMALL.iter()) {
+            assert_eq!(big, small);
+            let pixels = buffer(png);
+            assert_eq!((pixels.width(), pixels.height()), (48, 34), "{small}");
+        }
     }
 }

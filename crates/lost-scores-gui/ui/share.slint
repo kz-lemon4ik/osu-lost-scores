@@ -762,11 +762,13 @@ component MilestonePlayView inherits Rectangle {
     }
     if root.play.ring == 3: Text {
         x: 76px;
-        y: 10px;
+        y: 0;
+        height: parent.height;
         text: "not held today";
         color: T.k;
         font-size: 12.5px;
         font-weight: 600;
+        vertical-alignment: center;
     }
     if root.play.ring != 3: VerticalLayout {
         x: 76px;
@@ -822,26 +824,31 @@ component MilestonePlayView inherits Rectangle {
                 font-size: 14px;
                 font-weight: 600;
             }
-            Rectangle {
-                horizontal-stretch: 1;
+        }
+    }
+    if root.play.ring != 3: HorizontalLayout {
+        x: 0;
+        y: parent.height - 25px;
+        width: parent.width - 10px;
+        height: 17px;
+        spacing: 2px;
+        alignment: end;
+        for m in root.play.mods: Rectangle {
+            width: 24px;
+            height: 17px;
+            if m.has-icon: Image {
+                source: m.icon;
+                width: 24px;
+                height: 17px;
             }
-            for m in root.play.mods: Rectangle {
-                width: 30px;
-                height: 21px;
-                if m.has-icon: Image {
-                    source: m.icon;
-                    width: 30px;
-                    height: 21px;
-                }
-                if !m.has-icon: Rectangle {
-                    border-radius: 5px;
-                    background: #9aa0aa;
-                    Text {
-                        text: m.text;
-                        color: T.ink;
-                        font-size: 10px;
-                        font-weight: 600;
-                    }
+            if !m.has-icon: Rectangle {
+                border-radius: 4px;
+                background: #9aa0aa;
+                Text {
+                    text: m.text;
+                    color: T.ink;
+                    font-size: 9px;
+                    font-weight: 600;
                 }
             }
         }
@@ -956,7 +963,7 @@ component LegendRing inherits HorizontalLayout {
 
 component MilestonesLegend inherits HorizontalLayout {
     height: 20px;
-    padding-left: 64px;
+    padding-left: 72px;
     spacing: 22px;
     alignment: start;
     LegendRing {
@@ -1096,14 +1103,18 @@ export component ShareMilestones inherits Window {
                         height: Math.ceil(lane.plays.length / 3) * 90px - 10px;
                         spacing: 12px;
                         alignment: start;
-                        Text {
-                            width: 52px;
-                            text: lane.pp;
-                            color: #ffffff;
-                            font-size: 20px;
-                            font-weight: 600;
-                            vertical-alignment: top;
-                            horizontal-alignment: right;
+                        Rectangle {
+                            width: 60px;
+                            border-radius: 10px;
+                            background: #141318;
+                            Text {
+                                text: lane.pp;
+                                color: #ffffff;
+                                font-size: 20px;
+                                font-weight: 600;
+                                vertical-alignment: center;
+                                horizontal-alignment: center;
+                            }
                         }
                         Rectangle {
                             width: 3 * 286px - 10px;

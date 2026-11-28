@@ -182,7 +182,7 @@ fn the_milestones_picture_shows_each_play_in_its_round_cover() {
         .unwrap();
     assert_eq!(size(milestones), (1960, 2 * (498 + 90)));
     let drawn = image::open(milestones).unwrap().to_rgba8();
-    let middle = drawn.get_pixel(260, 896).0;
+    let middle = drawn.get_pixel(276, 896).0;
     let near = |value: u8, wanted: u8| value.abs_diff(wanted) <= 4;
     assert!(
         near(middle[0], 170) && near(middle[1], 85) && near(middle[2], 43),
