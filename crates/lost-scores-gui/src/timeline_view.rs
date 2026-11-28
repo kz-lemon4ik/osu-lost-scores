@@ -1,13 +1,15 @@
 use jiff::Timestamp;
 use jiff::tz::TimeZone;
 use lost_scores_app::rows::thousands;
-use lost_scores_app::timeline::{SavedFirst, SavedSystem, SavedTimeline};
+use lost_scores_app::timeline::{MonthPlays, SavedFirst, SavedSystem, SavedTimeline};
 use lost_scores_core::lost::SCORE_V1_END;
 use lost_scores_core::timeline::{Moved, TotalMark};
 
 use crate::table::{month_year, when_short};
 
 pub const VIEW_WIDTH: f64 = 1000.0;
+const MONTH: i64 = 31 * 86_400;
+const MONTH_MIDDLE: i64 = 15 * 86_400;
 pub const CHART_HEIGHT: f64 = 350.0;
 pub const LOST_HEIGHT: f64 = 90.0;
 const PLOT_PX: f64 = 680.0;
@@ -91,8 +93,7 @@ pub struct TotalRow {
 #[derive(Clone, Debug, PartialEq)]
 pub struct ChartView {
     pub kept: String,
-    pub area: String,
-    pub all: String,
+    pub plays: String,
     pub lost_line: String,
     pub lost_area: String,
     pub has_lost: bool,
@@ -452,12 +453,22 @@ pub fn view(timeline: &SavedTimeline, zone: &TimeZone) -> Option<TimelineView> {
     let last = timeline.points.last()?;
     let from = first.time;
     let to = timeline.made_at.max(last.time + 1);
-    let peak_all = timeline
+    let peak_kept = timeline
         .points
         .iter()
-        .map(|point| point.all.max(point.kept))
+        .map(|point| point.kept)
         .fold(0.0, f64::max);
-    let (floor, top, y_ticks) = y_axis(peak_all * 1.03, first.kept);
+    let months: Vec<&MonthPlays> = timeline
+        .playcounts
+        .iter()
+        .filter(|month| month.time + MONTH > from && month.time <= to)
+        .collect();
+    let busiest = months
+        .iter()
+        .map(|month| f64::from(month.count))
+        .fold(0.0, f64::max);
+    let base = if busiest > 0.0 { 0.0 } else { first.kept };
+    let (floor, top, y_ticks) = y_axis(peak_kept.max(busiest) * 1.03, base);
     let fx = |unix: i64| (unix - from) as f64 / (to - from) as f64 * VIEW_WIDTH;
     let fy = |value: f64| CHART_HEIGHT - (value - floor) / (top - floor) * CHART_HEIGHT;
     let kept: Vec<(f64, f64)> = timeline
@@ -465,10 +476,14 @@ pub fn view(timeline: &SavedTimeline, zone: &TimeZone) -> Option<TimelineView> {
         .iter()
         .map(|point| (fx(point.time), fy(point.kept)))
         .collect();
-    let all: Vec<(f64, f64)> = timeline
-        .points
+    let plays: Vec<(f64, f64)> = months
         .iter()
-        .map(|point| (fx(point.time), fy(point.all)))
+        .map(|month| {
+            (
+                fx((month.time + MONTH_MIDDLE).clamp(from, to)),
+                fy(f64::from(month.count)),
+            )
+        })
         .collect();
     let lost: Vec<(i64, f64)> = timeline
         .points
@@ -720,8 +735,11 @@ pub fn view(timeline: &SavedTimeline, zone: &TimeZone) -> Option<TimelineView> {
         ),
         chart: ChartView {
             kept: path(&kept),
-            area: closed(&kept, CHART_HEIGHT),
-            all: if has_lost { path(&all) } else { String::new() },
+            plays: if busiest > 0.0 {
+                closed(&plays, CHART_HEIGHT)
+            } else {
+                String::new()
+            },
             lost_line: if has_lost {
                 path(&lost_points)
             } else {
@@ -891,6 +909,45 @@ mod tests {
 
     fn texts(ticks: &[super::Tick]) -> Vec<&str> {
         ticks.iter().map(|tick| tick.text.as_str()).collect()
+    }
+
+    #[test]
+    fn plays_a_month_fill_the_chart_on_its_pp_scale_from_zero() {
+        let mut shown_timeline = timeline();
+        shown_timeline.playcounts = vec![
+            lost_scores_app::timeline::MonthPlays {
+                time: civil_to_unix(2018, 3, 1),
+                count: 5_000,
+            },
+            lost_scores_app::timeline::MonthPlays {
+                time: civil_to_unix(2018, 4, 1),
+                count: 900,
+            },
+        ];
+        let shown = view(&shown_timeline, &TimeZone::UTC).unwrap();
+        let four = shown
+            .chart
+            .y_ticks
+            .iter()
+            .find(|tick| tick.text == "5K")
+            .expect("a 5K tick")
+            .at;
+        let numbers: Vec<f64> = shown
+            .chart
+            .plays
+            .split(|c: char| c == ' ' || c.is_ascii_alphabetic())
+            .filter_map(|number| number.parse().ok())
+            .collect();
+        let ys: Vec<f64> = numbers.chunks(2).map(|pair| pair[1]).collect();
+        let top = ys.iter().copied().fold(f64::MAX, f64::min);
+        assert!(
+            (top / super::CHART_HEIGHT - f64::from(four)).abs() < 0.002,
+            "{top} {four}"
+        );
+        let bottom = ys.iter().copied().fold(0.0, f64::max);
+        assert!((bottom - super::CHART_HEIGHT).abs() < 0.5, "{bottom}");
+        let old = view(&timeline(), &TimeZone::UTC).unwrap();
+        assert!(old.chart.plays.is_empty());
     }
 
     #[test]

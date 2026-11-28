@@ -78,8 +78,7 @@ pub fn show(state: &State, view: Option<&TimelineView>, covers: Option<&Path>) {
     state.set_history_pp(view.summary_pp.as_str().into());
     state.set_history_lost(view.summary_lost.as_str().into());
     state.set_chart_kept(chart.kept.as_str().into());
-    state.set_chart_area(chart.area.as_str().into());
-    state.set_chart_all(chart.all.as_str().into());
+    state.set_chart_plays(chart.plays.as_str().into());
     state.set_chart_lost_line(chart.lost_line.as_str().into());
     state.set_chart_lost_area(chart.lost_area.as_str().into());
     state.set_chart_has_lost(chart.has_lost);

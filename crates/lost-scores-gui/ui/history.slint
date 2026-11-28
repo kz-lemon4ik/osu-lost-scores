@@ -141,11 +141,40 @@ component FairToggle inherits Rectangle {
     }
 }
 
+component ChartKey inherits HorizontalLayout {
+    in property <bool> fill;
+    in property <string> text;
+    spacing: 6px;
+    VerticalLayout {
+        alignment: center;
+        Rectangle {
+            width: 16px;
+            height: root.fill ? 10px : 3px;
+            border-radius: root.fill ? 2px : 1.5px;
+            background: root.fill ? #a28aea52 : #a28aea;
+        }
+    }
+    Text {
+        text: root.text;
+        color: T.k;
+        font-size: 12px;
+        vertical-alignment: center;
+    }
+}
+
 component FirstsToggleRow inherits HorizontalLayout {
     spacing: 16px;
     FirstsToggle { }
     if State.history-has-fair: FairToggle { }
     Rectangle { horizontal-stretch: 1; }
+    if State.chart-plays != "": ChartKey {
+        fill: false;
+        text: "pp of that day";
+    }
+    if State.chart-plays != "": ChartKey {
+        fill: true;
+        text: "plays a month";
+    }
     if State.firsts-have-deleted: MarkKey {
         hollow: true;
         text: "deleted by osu!";
@@ -362,8 +391,8 @@ component HistoryChart inherits Rectangle {
             height: root.plot-height;
             viewbox-width: 1000;
             viewbox-height: 350;
-            commands: State.chart-area;
-            fill: #967edd24;
+            commands: State.chart-plays;
+            fill: #a28aea29;
             stroke-width: 0px;
         }
         Path {
@@ -378,26 +407,6 @@ component HistoryChart inherits Rectangle {
             stroke-width: 2.5px;
             stroke-line-join: round;
             stroke-line-cap: round;
-            fill: transparent;
-        }
-    }
-    if State.chart-all != "": Rectangle {
-        x: root.left;
-        y: root.top;
-        width: root.plot-width * root.reveal;
-        height: root.plot-height;
-        clip: true;
-        Path {
-            x: 0px;
-            y: 0px;
-            width: root.plot-width;
-            height: root.plot-height;
-            viewbox-width: 1000;
-            viewbox-height: 350;
-            commands: State.chart-all;
-            stroke: #ff6b81bb;
-            stroke-width: 1.5px;
-            stroke-line-join: round;
             fill: transparent;
         }
     }
