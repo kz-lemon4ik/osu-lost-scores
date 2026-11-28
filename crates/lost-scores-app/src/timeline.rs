@@ -39,6 +39,8 @@ pub struct SavedFirst {
     pub earlier: Option<SavedEarlier>,
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub from_profile: bool,
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub mods: String,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -357,6 +359,7 @@ pub fn history<F: Formulas>(
                 }
             }),
             from_profile: first.online,
+            mods: replay.header.mods.acronyms(),
         }
     };
     let titled = |reworks: Vec<ReworkChange>| -> Vec<ReworkChange> {
@@ -521,6 +524,7 @@ mod tests {
                 beatmapset_id: 889_855,
                 earlier: None,
                 from_profile: false,
+                mods: String::new(),
             }],
             firsts_now: Vec::new(),
             regains: Vec::new(),
@@ -766,6 +770,25 @@ mod tests {
         );
         assert!(saved.stars.then_strict.pass.is_empty());
         assert!(saved.stars.now_strict.pass.is_empty());
+    }
+
+    #[test]
+    fn a_milestone_keeps_the_mods_its_play_was_set_with() {
+        let mut fast = played("a", 300_000, 5_000, "Hidamari no Uta");
+        fast.header.mods = osu_formats::Mods::from_bits(8 | 64);
+        let saved = history(
+            Path::new("/osu"),
+            &[fast],
+            Profile::default(),
+            &ranked("a", 11, 21),
+            &TwoEras,
+            20_000,
+            &mut RatedPlays::default(),
+        )
+        .unwrap();
+        assert_eq!(saved.firsts_then[0].mods, "HDDT");
+        assert_eq!(saved.firsts_now[0].mods, "HDDT");
+        assert_eq!(saved.stars.then.pass[0].mods, "HDDT");
     }
 
     #[test]
