@@ -15,13 +15,16 @@ component PlaysPicker inherits HorizontalLayout {
         font-weight: 500;
         vertical-alignment: center;
     }
-    ScoresBox {
-        value: State.scores-to-show;
-        outside: State.outside-clicks;
-        pending <=> State.scores-pending;
-        enabled: !State.busy && !State.drawing-images;
-        commit(text) => {
-            State.commit-scores(text);
+    VerticalLayout {
+        alignment: center;
+        ScoresBox {
+            value: State.scores-to-show;
+            outside: State.outside-clicks;
+            pending <=> State.scores-pending;
+            enabled: !State.busy && !State.drawing-images;
+            commit(text) => {
+                State.commit-scores(text);
+            }
         }
     }
 }
@@ -43,7 +46,7 @@ component PicturesButton inherits VerticalLayout {
             alignment: center;
             Text {
                 accessible-role: none;
-                text: State.pictures-label != "" ? State.pictures-label : "Copy link";
+                text: State.pictures-label != "" ? State.pictures-label : "Copy link to all";
                 color: State.pictures-busy ? T.k : #ffffff;
                 font-size: 14px;
                 font-weight: 600;
@@ -52,8 +55,8 @@ component PicturesButton inherits VerticalLayout {
         }
         ta := TipArea {
             accessible-role: AccessibleRole.button;
-            accessible-label: State.pictures-label != "" ? State.pictures-label : "Copy link";
-            tip: State.pictures-error != "" ? State.pictures-error : "Put all pictures on the Lost Scores site and copy the link to them";
+            accessible-label: State.pictures-label != "" ? State.pictures-label : "Copy link to all";
+            tip: State.pictures-error != "" ? State.pictures-error : "Puts every picture on your page on the Lost Scores site and copies the link to that page";
             anchor: button.absolute-position;
             anchor-height: button.height;
             mouse-cursor: State.pictures-busy ? MouseCursor.default : MouseCursor.pointer;
@@ -249,12 +252,6 @@ export component PicturesPanel inherits Rectangle {
         if State.has-results && root.narrow: HorizontalLayout {
             alignment: start;
             PlaysPicker { }
-        }
-        Text {
-            text: "Pictures";
-            color: #ffffff;
-            font-size: 20px;
-            font-weight: 600;
         }
         Rectangle {
             vertical-stretch: 1;

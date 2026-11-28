@@ -514,9 +514,9 @@ mod tests {
         i_slint_backend_testing::mock_elapsed_time(std::time::Duration::from_millis(400));
         let labelled =
             |label: &str| ElementHandle::find_by_accessible_label(&window, label).count();
-        assert_eq!(labelled("Copy link"), 1);
+        assert_eq!(labelled("Copy link to all"), 1);
         assert_eq!(labelled("Open"), 0);
-        let share = ElementHandle::find_by_accessible_label(&window, "Copy link")
+        let share = ElementHandle::find_by_accessible_label(&window, "Copy link to all")
             .next()
             .unwrap();
         let selector = ElementHandle::find_by_element_type_name(&window, "ScanSelector")
@@ -528,7 +528,7 @@ mod tests {
         assert!(share.absolute_position().x > selector.absolute_position().x);
         show_pictures(&state, false);
         i_slint_backend_testing::mock_elapsed_time(std::time::Duration::from_millis(400));
-        assert_eq!(labelled("Copy link"), 0);
+        assert_eq!(labelled("Copy link to all"), 0);
     }
 
     #[test]
@@ -540,7 +540,7 @@ mod tests {
         let seen = uploads.clone();
         state.on_upload_all(move || seen.set(seen.get() + 1));
         i_slint_backend_testing::mock_elapsed_time(std::time::Duration::from_millis(400));
-        ElementHandle::find_by_accessible_label(&window, "Copy link")
+        ElementHandle::find_by_accessible_label(&window, "Copy link to all")
             .next()
             .unwrap()
             .mock_single_click(PointerEventButton::Left);
@@ -570,9 +570,9 @@ mod tests {
         button("Uploading 2 of 3").mock_single_click(PointerEventButton::Left);
         assert_eq!(uploads.get(), 0);
         state.set_pictures_busy(false);
-        state.set_pictures_label("Copy link".into());
+        state.set_pictures_label("Copy link to all".into());
         i_slint_backend_testing::mock_elapsed_time(std::time::Duration::from_millis(50));
-        button("Copy link").mock_single_click(PointerEventButton::Left);
+        button("Copy link to all").mock_single_click(PointerEventButton::Left);
         assert_eq!(uploads.get(), 1);
     }
 
@@ -657,7 +657,7 @@ mod tests {
         assert_eq!(labelled("Lost Scores"), 0);
         assert_eq!(labelled("Badge"), 0);
         assert_eq!(labelled("Open"), 0);
-        assert_eq!(labelled("Copy link"), 1);
+        assert_eq!(labelled("Copy link to all"), 1);
     }
 
     #[test]
@@ -675,7 +675,7 @@ mod tests {
             0
         );
         assert_eq!(
-            ElementHandle::find_by_accessible_label(&window, "Copy link").count(),
+            ElementHandle::find_by_accessible_label(&window, "Copy link to all").count(),
             0
         );
     }
@@ -706,6 +706,27 @@ mod tests {
                 assert_eq!((state.get_feature(), asked.get()), (1, 1), "{width}");
             }
         }
+    }
+
+    #[test]
+    fn the_pictures_panel_has_no_title_and_its_plays_box_sits_level_with_the_button() {
+        let window = images_window(1800.0, &["Badge"]);
+        let state = window.global::<State>();
+        show_pictures(&state, true);
+        i_slint_backend_testing::mock_elapsed_time(std::time::Duration::from_millis(250));
+        assert_eq!(
+            ElementHandle::find_by_accessible_label(&window, "Pictures").count(),
+            1
+        );
+        let middle =
+            |element: ElementHandle| element.absolute_position().y + element.size().height / 2.0;
+        let plays = ElementHandle::find_by_element_type_name(&window, "ScoresBox")
+            .next()
+            .unwrap();
+        let share = ElementHandle::find_by_element_type_name(&window, "PicturesButton")
+            .next()
+            .unwrap();
+        assert!((middle(plays) - middle(share)).abs() < 1.0);
     }
 
     #[test]
@@ -1244,7 +1265,7 @@ mod tests {
         state.set_sent_public(true);
         settle();
         assert!(
-            ElementHandle::find_by_accessible_label(&window, "Copy link")
+            ElementHandle::find_by_accessible_label(&window, "Copy link to all")
                 .next()
                 .is_none()
         );
