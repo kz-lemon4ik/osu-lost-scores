@@ -476,10 +476,16 @@ pub fn view(timeline: &SavedTimeline, zone: &TimeZone) -> Option<TimelineView> {
     }
     if let (Some(best), Some(totals), Some(today)) = (best, formulas, today_total) {
         let more = totals[best] - today;
+        let top = totals[best].max(today);
+        let estimates_higher = timeline
+            .systems
+            .iter()
+            .zip(totals)
+            .any(|(system, total)| system.approximate && *total - top >= 0.5);
         if more >= 0.5 {
             let system = &timeline.systems[best];
             rework_note.push_str(&format!(
-                "\nYour plays would score most by the {} formula ({}): {} pp, {} more than by today's",
+                "\nYour plays score most by the {} formula ({}): {} pp, {} more than by today's.",
                 system.name,
                 month_year(system.start, &TimeZone::UTC),
                 thousands(totals[best]),
@@ -487,9 +493,12 @@ pub fn view(timeline: &SavedTimeline, zone: &TimeZone) -> Option<TimelineView> {
             ));
         } else {
             rework_note.push_str(&format!(
-                "\nToday's formula gives your plays the most: {} pp",
+                "\nToday's formula gives your plays the most: {} pp.",
                 thousands(today)
             ));
+        }
+        if estimates_higher {
+            rework_note.push_str(" Formulas marked \u{2248} are estimates and left out.");
         }
     }
     let spark_top = peak.max(1.0);
@@ -771,7 +780,7 @@ mod tests {
         );
         assert!(
             shown.rework_note.ends_with(
-                "\nYour plays would score most by the Angles and streams formula (Feb 2019): 9,050 pp, 590 more than by today's"
+                "\nYour plays score most by the Angles and streams formula (Feb 2019): 9,050 pp, 590 more than by today's. Formulas marked \u{2248} are estimates and left out."
             ),
             "{}",
             shown.rework_note
