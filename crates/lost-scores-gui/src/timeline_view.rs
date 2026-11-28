@@ -15,6 +15,9 @@ pub const CHART_HEIGHT: f64 = 350.0;
 pub const LOST_HEIGHT: f64 = 90.0;
 const PLOT_PX: f64 = 680.0;
 const PLOT_RATIO: f64 = 0.35;
+const BEFORE_PLAYS: &str = "Before your first play";
+const APPROXIMATE: &str =
+    "\u{2248} This formula is rebuilt from what is known about it; no open code of it exists";
 const YEAR: f64 = 365.25 * 86_400.0;
 
 #[derive(Clone, Debug, PartialEq)]
@@ -679,34 +682,60 @@ pub fn view(timeline: &SavedTimeline, zone: &TimeZone) -> Option<TimelineView> {
         .map(|change| change.1.abs())
         .fold(0.0, f64::max)
         .max(1.0);
-    let rows: Vec<&ReworkChange> = {
-        let mut rows: Vec<&ReworkChange> = timeline.reworks.iter().collect();
-        rows.sort_by_key(|change| std::cmp::Reverse(change.time));
-        rows
-    };
+    let mut rows: Vec<(usize, Option<&ReworkChange>)> = (0..timeline.systems.len())
+        .map(|system| {
+            (
+                system,
+                timeline
+                    .reworks
+                    .iter()
+                    .find(|change| change.system == system),
+            )
+        })
+        .collect();
+    rows.sort_by_key(|(system, _)| std::cmp::Reverse(timeline.systems[*system].start));
     let formulas = (timeline.formulas.len() == timeline.systems.len()
         && !timeline.formulas.is_empty())
     .then_some(timeline.formulas.as_slice());
     let today_total = formulas.and_then(|totals| totals.last().copied());
     let best = formulas.and_then(|totals| {
         rows.iter()
-            .map(|change| change.system)
-            .filter(|system| {
-                timeline
-                    .systems
-                    .get(*system)
-                    .is_some_and(|known| !known.approximate)
-            })
+            .map(|(system, _)| *system)
+            .filter(|system| !timeline.systems[*system].approximate)
             .max_by(|a, b| totals[*a].total_cmp(&totals[*b]))
     });
     let rework_bars = rows
         .iter()
-        .map(|change| {
+        .map(|(system, change)| {
+            let known = &timeline.systems[*system];
+            let pp = formulas.map_or_else(String::new, |totals| {
+                format!(
+                    "{}{} pp",
+                    about(known.approximate),
+                    thousands(totals[*system])
+                )
+            });
+            let best = Some(*system) == best
+                && today_total
+                    .zip(formulas)
+                    .is_some_and(|(today, totals)| totals[*system] - today >= 0.5);
+            let Some(change) = change else {
+                return Bar {
+                    label: rework_label(known.start, &known.name),
+                    value: 0.0,
+                    up: false,
+                    text: String::new(),
+                    tone: 0,
+                    tip: if known.approximate {
+                        format!("{BEFORE_PLAYS}\n{APPROXIMATE}")
+                    } else {
+                        BEFORE_PLAYS.to_owned()
+                    },
+                    pp,
+                    best,
+                };
+            };
             let delta = change.after - change.before;
-            let name = timeline
-                .systems
-                .get(change.system)
-                .map_or_else(String::new, |system| system.name.clone());
             let approximate = change
                 .system
                 .checked_sub(1)
@@ -714,7 +743,7 @@ pub fn view(timeline: &SavedTimeline, zone: &TimeZone) -> Option<TimelineView> {
                 .is_some_and(|system| system.approximate);
             let zero = delta.abs() < 0.5;
             Bar {
-                label: rework_label(change.time, &name),
+                label: rework_label(change.time, &known.name),
                 value: if zero {
                     0.0
                 } else {
@@ -734,13 +763,8 @@ pub fn view(timeline: &SavedTimeline, zone: &TimeZone) -> Option<TimelineView> {
                     3
                 },
                 tip: moved_tip(&change.moved),
-                pp: formulas.map_or_else(String::new, |totals| {
-                    format!("{} pp", thousands(totals[change.system]))
-                }),
-                best: Some(change.system) == best
-                    && today_total
-                        .zip(formulas)
-                        .is_some_and(|(today, totals)| totals[change.system] - today >= 0.5),
+                pp,
+                best,
             }
         })
         .collect();
@@ -1178,8 +1202,8 @@ mod tests {
         assert_eq!(shown.rework_title, "Reworks took 200 pp from you");
         assert_eq!(
             shown.rework_bars.len(),
-            3,
-            "a rework that changed nothing still gets its row"
+            4,
+            "every pp system gets its row, from before the first play too"
         );
         assert_eq!(shown.summary_pp, "8,400 pp");
         assert_eq!(shown.summary_lost, "60 lost");
@@ -1216,6 +1240,7 @@ mod tests {
                     true
                 ),
                 ("May 2018 \u{b7} Hidden rework", "0", "8,800 pp", false),
+                ("Jan 2014 \u{b7} ppv2 launch", "", "\u{2248}9,800 pp", false),
             ]
         );
         assert!(
