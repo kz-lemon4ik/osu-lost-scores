@@ -1049,7 +1049,7 @@ fn render_switch_snapshots() {
         LOGICAL,
         &dir.join("switch3-images-650-widest.png"),
     );
-    state.set_pictures_label("Copy link to all".into());
+    state.set_pictures_label("Copy link".into());
     state.set_pictures_busy(false);
     state.set_sent_state("".into());
     state.set_sent_public(false);

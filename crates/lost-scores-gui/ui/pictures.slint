@@ -46,7 +46,7 @@ component PicturesButton inherits VerticalLayout {
             alignment: center;
             Text {
                 accessible-role: none;
-                text: State.pictures-label != "" ? State.pictures-label : "Copy link to all";
+                text: State.pictures-label != "" ? State.pictures-label : "Copy link";
                 color: State.pictures-busy ? T.k : #ffffff;
                 font-size: 14px;
                 font-weight: 600;
@@ -55,8 +55,8 @@ component PicturesButton inherits VerticalLayout {
         }
         ta := TipArea {
             accessible-role: AccessibleRole.button;
-            accessible-label: State.pictures-label != "" ? State.pictures-label : "Copy link to all";
-            tip: State.pictures-error != "" ? State.pictures-error : "Puts every picture on your page on the Lost Scores site and copies the link to that page";
+            accessible-label: State.pictures-label != "" ? State.pictures-label : "Copy link";
+            tip: State.pictures-error != "" ? State.pictures-error : "Copies the link to your pictures on the Lost Scores site; the pictures of every new scan go up by themselves";
             anchor: button.absolute-position;
             anchor-height: button.height;
             mouse-cursor: State.pictures-busy ? MouseCursor.default : MouseCursor.pointer;

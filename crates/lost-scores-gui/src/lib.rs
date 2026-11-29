@@ -491,9 +491,9 @@ mod tests {
         i_slint_backend_testing::mock_elapsed_time(std::time::Duration::from_millis(400));
         let labelled =
             |label: &str| ElementHandle::find_by_accessible_label(&window, label).count();
-        assert_eq!(labelled("Copy link to all"), 1);
+        assert_eq!(labelled("Copy link"), 1);
         assert_eq!(labelled("Open"), 0);
-        let share = ElementHandle::find_by_accessible_label(&window, "Copy link to all")
+        let share = ElementHandle::find_by_accessible_label(&window, "Copy link")
             .next()
             .unwrap();
         let selector = ElementHandle::find_by_element_type_name(&window, "ScanSelector")
@@ -505,7 +505,7 @@ mod tests {
         assert!(share.absolute_position().x > selector.absolute_position().x);
         show_pictures(&state, false);
         i_slint_backend_testing::mock_elapsed_time(std::time::Duration::from_millis(400));
-        assert_eq!(labelled("Copy link to all"), 0);
+        assert_eq!(labelled("Copy link"), 0);
     }
 
     #[test]
@@ -517,7 +517,7 @@ mod tests {
         let seen = uploads.clone();
         state.on_upload_all(move || seen.set(seen.get() + 1));
         i_slint_backend_testing::mock_elapsed_time(std::time::Duration::from_millis(400));
-        ElementHandle::find_by_accessible_label(&window, "Copy link to all")
+        ElementHandle::find_by_accessible_label(&window, "Copy link")
             .next()
             .unwrap()
             .mock_single_click(PointerEventButton::Left);
@@ -547,9 +547,9 @@ mod tests {
         button("Uploading 2 of 3").mock_single_click(PointerEventButton::Left);
         assert_eq!(uploads.get(), 0);
         state.set_pictures_busy(false);
-        state.set_pictures_label("Copy link to all".into());
+        state.set_pictures_label("Copy link".into());
         i_slint_backend_testing::mock_elapsed_time(std::time::Duration::from_millis(50));
-        button("Copy link to all").mock_single_click(PointerEventButton::Left);
+        button("Copy link").mock_single_click(PointerEventButton::Left);
         assert_eq!(uploads.get(), 1);
     }
 
@@ -634,7 +634,7 @@ mod tests {
         assert_eq!(labelled("Lost Scores"), 0);
         assert_eq!(labelled("Badge"), 0);
         assert_eq!(labelled("Open"), 0);
-        assert_eq!(labelled("Copy link to all"), 1);
+        assert_eq!(labelled("Copy link"), 1);
     }
 
     #[test]
@@ -655,7 +655,7 @@ mod tests {
             0
         );
         assert_eq!(
-            ElementHandle::find_by_accessible_label(&window, "Copy link to all").count(),
+            ElementHandle::find_by_accessible_label(&window, "Copy link").count(),
             0
         );
     }

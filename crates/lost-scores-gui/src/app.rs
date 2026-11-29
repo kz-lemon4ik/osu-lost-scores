@@ -94,6 +94,7 @@ struct Session {
     uploading: Cell<bool>,
     pending_delete: RefCell<Option<Removal>>,
     opens_milestones: Cell<bool>,
+    pictures_page: RefCell<Option<(PathBuf, String)>>,
     opener: RefCell<Opener>,
     revoker: RefCell<Revoker>,
     courier: RefCell<Courier>,
@@ -176,6 +177,7 @@ impl Session {
             uploading: Cell::new(false),
             pending_delete: RefCell::new(None),
             opens_milestones: Cell::new(false),
+            pictures_page: RefCell::new(None),
             opener: RefCell::new(Arc::new(|target| open::that(target))),
             revoker: RefCell::new(Arc::new(|login: Login| {
                 thread::spawn(move || {
@@ -558,7 +560,7 @@ impl Session {
         let session = self.clone();
         state.on_copy_image(move |index| session.copy_image(index as usize));
         let session = self.clone();
-        state.on_upload_all(move || session.ask_upload_all());
+        state.on_upload_all(move || session.copy_pictures_link());
         let session = self.clone();
         state.on_agree_terms(move || session.agree_terms());
     }
@@ -1438,9 +1440,9 @@ impl Session {
         self.toast(&format!("Could not open {what}: see the log"));
     }
 
-    fn ask_upload_all(self: &Rc<Self>) {
+    fn copy_pictures_link(self: &Rc<Self>) {
         if self.uploading.get() {
-            self.toast("An upload is already running");
+            self.toast("The pictures are still uploading");
             return;
         }
         let Some(login) = self.sending_login() else {
@@ -1458,6 +1460,23 @@ impl Session {
             self.toast("Only pictures of your own scans can be shared");
             return;
         }
+        let shown = self.folder.borrow().clone();
+        let page = self
+            .pictures_page
+            .borrow()
+            .clone()
+            .filter(|(folder, _)| Some(folder) == shown.as_ref())
+            .map(|(_, page)| page);
+        if let Some(page) = page {
+            self.put_on_clipboard(page, |app, copied| match copied {
+                Ok(()) => {
+                    app.finish_pictures("Link copied", 1, "");
+                    app.toast("Link to your pictures copied");
+                }
+                Err(error) => app.toast(&format!("Could not copy the link: {error}")),
+            });
+            return;
+        }
         let images = self.choices.borrow().all().to_vec();
         if !images.is_empty() {
             self.upload_all(images, false);
@@ -1468,6 +1487,7 @@ impl Session {
         let Some(login) = self.sending_login() else {
             return;
         };
+        let folder = self.folder.borrow().clone().unwrap_or_default();
         self.uploading.set(true);
         let total = images.len();
         let count = match total {
@@ -1488,12 +1508,17 @@ impl Session {
             }
             on_ui(&weak, move |app| {
                 app.uploading.set(false);
-                app.uploaded_all(&results, quiet);
+                app.uploaded_all(&results, quiet, &folder);
             });
         });
     }
 
-    fn uploaded_all(&self, results: &[(&'static str, Result<Picture, String>)], quiet: bool) {
+    fn uploaded_all(
+        &self,
+        results: &[(&'static str, Result<Picture, String>)],
+        quiet: bool,
+        folder: &Path,
+    ) {
         for (label, result) in results {
             match result {
                 Ok(picture) => self.log(&format!("{label}: {}", picture.url)),
@@ -1515,8 +1540,11 @@ impl Session {
             return;
         }
         self.log(&format!("Your pictures: {link}"));
+        if tone > 0 {
+            *self.pictures_page.borrow_mut() = Some((folder.to_path_buf(), link.clone()));
+        }
         if quiet {
-            self.finish_pictures(&label, tone, &first_error);
+            self.finish_pictures("Pictures uploaded", tone, &first_error);
             return;
         }
         let shown = link.clone();
@@ -3403,18 +3431,67 @@ mod tests {
                 .save(&path)
                 .unwrap();
         }
-        session.ask_upload_all();
+        session.copy_pictures_link();
         assert_eq!(
             state.get_copied_text(),
             "Log in with osu! to share pictures"
         );
         *session.login.borrow_mut() = Some(login());
         session.shown_player.set(Some(login().osu_id));
-        session.ask_upload_all();
+        session.copy_pictures_link();
         assert_eq!(
             calls(&received, 2),
             ["tok picture lost true", "tok picture lost true"]
         );
+    }
+
+    #[test]
+    fn copy_link_copies_the_page_of_uploaded_pictures_and_uploads_only_when_missing() {
+        struct Board(std::sync::mpsc::Sender<String>);
+        impl crate::clipboard::Pasteboard for Board {
+            fn put_image(&mut self, _path: &Path) -> Result<(), String> {
+                Ok(())
+            }
+            fn put_text(&mut self, text: &str) -> Result<(), String> {
+                self.0.send(text.to_owned()).unwrap();
+                Ok(())
+            }
+        }
+        let (_window, session, root) = keyless(650.0);
+        let received = record_calls(&session);
+        let (pasted, board) = std::sync::mpsc::channel();
+        *session.clipboard.borrow_mut() =
+            crate::clipboard::Clipboard::spawn(move || Some(Board(pasted.clone())));
+        let folder = shown_replay_scan(&session, root.path(), None);
+        session.shown_player.set(Some(login().osu_id));
+        for path in shared(&session, root.path()) {
+            image::RgbaImage::from_pixel(2, 2, image::Rgba([1, 2, 3, 255]))
+                .save(&path)
+                .unwrap();
+        }
+        session.copy_pictures_link();
+        assert_eq!(
+            calls(&received, 2),
+            ["tok picture lost true", "tok picture lost true"]
+        );
+        let page = "https://lost.test/pictures/9";
+        session.uploading.set(false);
+        session.uploaded_all(
+            &[(
+                "Lost Scores",
+                Ok(osu_api::Picture {
+                    url: "https://lost.test/p/1.webp".into(),
+                    page: page.into(),
+                }),
+            )],
+            false,
+            &folder,
+        );
+        let timeout = std::time::Duration::from_secs(5);
+        assert_eq!(board.recv_timeout(timeout).unwrap(), page);
+        session.copy_pictures_link();
+        assert_eq!(board.recv_timeout(timeout).unwrap(), page);
+        assert_eq!(calls(&received, 0), Vec::<String>::new());
     }
 
     #[test]
@@ -3429,7 +3506,7 @@ mod tests {
         }
         *session.login.borrow_mut() = Some(login());
         session.shown_player.set(Some(5));
-        session.ask_upload_all();
+        session.copy_pictures_link();
         assert_eq!(
             state.get_copied_text(),
             "Only pictures of your own scans can be shared"
@@ -3448,6 +3525,7 @@ mod tests {
                 Err("cannot reach the Lost Scores server".to_owned()),
             )],
             false,
+            Path::new("/scans/1"),
         );
         assert_eq!(state.get_pictures_label(), "Sharing failed");
         assert_eq!(state.get_pictures_tone(), -1);
