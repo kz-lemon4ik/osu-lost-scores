@@ -7,10 +7,9 @@ use lost_scores_app::{detect, setup};
 
 use crate::log::stamp;
 
-pub const NEEDS_ACCOUNT: &str = "Log in or add your own API keys to start";
+pub const NEEDS_ACCOUNT: &str = "Log in first, or add your own API keys";
 pub const LOGIN_EXPIRED: &str = "Your login has expired, log in again";
-pub const NEEDS_FOLDER: &str =
-    "Could not find your osu! folder: pick it with the button next to the path";
+pub const NEEDS_FOLDER: &str = "Choose your osu! folder above";
 
 pub fn check_folders(osu_dir: &str) -> Result<(), String> {
     if osu_dir.is_empty() || !detect::is_osu_dir(Path::new(osu_dir)) {
@@ -97,21 +96,21 @@ impl ScanState {
         }
         self.waiting = left.is_none();
         self.status = match (left, self.maps) {
-            (None, _) => format!("Waiting in the shared queue: {seconds} s"),
+            (None, _) => format!("Server is busy: your turn in about {seconds} s"),
             (Some(left), Some((step, done, total))) => {
                 let ready = (done + left.asked.saturating_sub(left.pending)).min(total);
                 self.progress = self.progress.max(self.position(step, ready, total));
                 format!(
-                    "Shared queue: {} of {} maps ready, next check in {seconds} s",
+                    "Getting map info from osu!: {} of {} maps ready",
                     thousands(ready as f64),
                     thousands(total as f64)
                 )
             }
             (Some(Left { pending: 1, .. }), None) => {
-                format!("Waiting in the shared queue: 1 map left, next check in {seconds} s")
+                format!("Getting map info from osu!: 1 map left, next check in {seconds} s")
             }
             (Some(left), None) => format!(
-                "Waiting in the shared queue: {} maps left, next check in {seconds} s",
+                "Getting map info from osu!: {} maps left, next check in {seconds} s",
                 left.pending
             ),
         };
@@ -133,10 +132,10 @@ impl ScanState {
         self.progress = 1.0;
         self.status = match reason {
             Some(reason) => format!("Scan finished. {reason}"),
-            None => format!("Scan finished: {lost_total} lost plays, {lost_ranked} on ranked maps"),
+            None => format!("Found {lost_total} lost plays, {lost_ranked} on ranked maps"),
         };
         if images {
-            self.status.push_str(" \u{b7} images ready");
+            self.status.push_str(" \u{b7} pictures ready");
         }
     }
 
@@ -257,7 +256,7 @@ mod tests {
         );
         assert_eq!(
             state.status,
-            "Scan finished. 3 lost plays, but none would enter your top 200 \u{b7} images ready"
+            "Scan finished. 3 lost plays, but none would enter your top 200 \u{b7} pictures ready"
         );
     }
 
@@ -268,7 +267,7 @@ mod tests {
         state.finish(340, 238, true, None);
         assert_eq!(
             state.status,
-            "Scan finished: 340 lost plays, 238 on ranked maps \u{b7} images ready"
+            "Found 340 lost plays, 238 on ranked maps \u{b7} pictures ready"
         );
     }
 
@@ -292,9 +291,9 @@ mod tests {
     fn starting_without_a_valid_folder_shows_a_window_message() {
         let dir = tempfile::tempdir().unwrap();
         let missing = check_folders("").unwrap_err();
-        assert!(missing.contains("pick it with the button"), "{missing}");
+        assert!(missing.contains("Choose your osu! folder"), "{missing}");
         let invalid = check_folders(&dir.path().display().to_string()).unwrap_err();
-        assert!(invalid.contains("pick it with the button"), "{invalid}");
+        assert!(invalid.contains("Choose your osu! folder"), "{invalid}");
         std::fs::create_dir_all(dir.path().join("Data").join("r")).unwrap();
         assert_eq!(check_folders(&dir.path().display().to_string()), Ok(()));
         let gone = dir.path().join("elsewhere");
@@ -396,7 +395,7 @@ mod tests {
         let mut state = ScanState::default();
         state.start(false);
         state.queued(12, None);
-        assert_eq!(state.status, "Waiting in the shared queue: 12 s");
+        assert_eq!(state.status, "Server is busy: your turn in about 12 s");
         state.queued(
             12,
             Some(Left {
@@ -406,7 +405,7 @@ mod tests {
         );
         assert_eq!(
             state.status,
-            "Waiting in the shared queue: 120 maps left, next check in 12 s"
+            "Getting map info from osu!: 120 maps left, next check in 12 s"
         );
         state.queued(
             3,
@@ -417,7 +416,7 @@ mod tests {
         );
         assert_eq!(
             state.status,
-            "Waiting in the shared queue: 1 map left, next check in 3 s"
+            "Getting map info from osu!: 1 map left, next check in 3 s"
         );
     }
 
@@ -434,7 +433,7 @@ mod tests {
         state.queued(2, Some(left));
         assert_eq!(
             state.status,
-            "Shared queue: 880 of 2,522 maps ready, next check in 2 s"
+            "Getting map info from osu!: 880 of 2,522 maps ready"
         );
         assert!(state.progress > reached);
         let moved = state.progress;
@@ -570,10 +569,7 @@ mod tests {
         state.finish(340, 238, false, None);
         assert_eq!(state.phase, Phase::Idle);
         assert_eq!(state.progress, 1.0);
-        assert_eq!(
-            state.status,
-            "Scan finished: 340 lost plays, 238 on ranked maps"
-        );
+        assert_eq!(state.status, "Found 340 lost plays, 238 on ranked maps");
         assert!(state.can_start(true));
     }
 }

@@ -139,7 +139,7 @@ export component Roster inherits HorizontalLayout {
         title: "Milestones";
         ready: State.has-results;
         spark: State.has-results && State.history-ready ? State.tile-spark : "";
-        caption: !State.has-results ? "after a scan" : (State.history-ready ? State.tile-spark-caption : (State.history-busy ? "counting…" : ""));
+        caption: !State.has-results ? "scan first" : (State.history-ready ? State.tile-spark-caption : (State.history-busy ? "counting…" : ""));
         selected: root.two-columns && State.feature == 2;
         clicked => {
             if (root.two-columns) {
@@ -162,7 +162,7 @@ export component Roster inherits HorizontalLayout {
         title: "Lost scores";
         ready: State.has-results;
         value: State.has-results ? State.tile-lost : "";
-        caption: State.has-results ? "lost plays" : "after a scan";
+        caption: State.has-results ? "lost plays" : "scan first";
         selected: root.two-columns && State.feature == 1;
         clicked => {
             if (root.two-columns) {

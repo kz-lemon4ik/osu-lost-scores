@@ -1161,10 +1161,10 @@ mod tests {
         state.on_cancel_scan(move || cancelled.borrow_mut().push("cancel-scan"));
         settle();
         let shown = |label: &str| ElementHandle::find_by_accessible_label(&window, label).count();
-        assert_eq!((shown("Start Scan"), shown("Cancel scan")), (1, 0));
+        assert_eq!((shown("Start scan"), shown("Cancel scan")), (1, 0));
         state.set_busy(true);
         settle();
-        assert_eq!((shown("Start Scan"), shown("Cancel scan")), (0, 1));
+        assert_eq!((shown("Start scan"), shown("Cancel scan")), (0, 1));
         activate(&window, "Cancel scan");
         assert_eq!(*calls.borrow(), ["cancel-scan"]);
     }
@@ -1239,7 +1239,7 @@ mod tests {
         settle();
         window.global::<State>().set_terms_ticked(true);
         settle();
-        for label in ["Log in with osu!", "Use Custom API Keys", "About"] {
+        for label in ["Log in with osu!", "Use my own API keys", "About"] {
             activate(&window, label);
         }
         assert_eq!(*calls.borrow(), ["log-in", "open-keys", "open-about"]);
@@ -1284,7 +1284,7 @@ mod tests {
         let state = window.global::<State>();
         state.set_connected(true);
         settle();
-        activate(&window, "Start Scan");
+        activate(&window, "Start scan");
         assert_eq!(*calls.borrow(), ["start-scan"]);
         for gone in [
             "Include unranked and loved beatmaps",

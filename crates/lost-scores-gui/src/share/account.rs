@@ -137,7 +137,7 @@ fn gap(then: i64, now: i64) -> String {
     } else {
         format!("{unit}s")
     };
-    let way = if now < then { "sooner" } else { "later" };
+    let way = if now < then { "earlier" } else { "later" };
     format!("{size} {units} {way}")
 }
 
@@ -227,7 +227,7 @@ mod tests {
                     "1k",
                     "11 Apr 2017  18:00",
                     "1 Apr 2017  18:00",
-                    "10 days sooner"
+                    "10 days earlier"
                 ),
             ]
         );

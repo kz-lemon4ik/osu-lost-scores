@@ -291,7 +291,7 @@ export component ReworkBars inherits VerticalLayout {
         Rectangle { width: 282px; }
         Text {
             horizontal-stretch: 1;
-            text: "change on that day";
+            text: "change that day";
             color: T.meta;
             font-size: T.text-small;
             horizontal-alignment: center;
@@ -299,7 +299,7 @@ export component ReworkBars inherits VerticalLayout {
         }
         if root.has-pp: Text {
             width: 150px;
-            text: "your plays by it today";
+            text: "your pp by it today";
             color: T.meta;
             font-size: T.text-small;
             horizontal-alignment: right;
@@ -442,7 +442,7 @@ component MilestoneCard inherits Rectangle {
     if root.play.ring == 3: Text {
         x: 90px;
         height: parent.height;
-        text: "not held today";
+        text: "no play worth it today";
         color: T.k;
         font-size: T.text-body;
         font-weight: 600;
@@ -931,7 +931,7 @@ export component HistoryPanel inherits Rectangle {
                             Rectangle { height: 12px; }
                             MilestonesLegend {
                                 again: false;
-                                formula-of: "stars by the formula of";
+                                formula-of: "stars";
                                 text-size: T.text-meta;
                                 inset: 84px;
                             }

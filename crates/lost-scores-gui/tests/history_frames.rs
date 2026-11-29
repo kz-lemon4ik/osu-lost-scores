@@ -413,7 +413,7 @@ fn render_history_frames() {
     let view = timeline_view::view(&fixture(), &TimeZone::UTC).unwrap();
     state.set_has_results(true);
     state.set_scan_date("24 Nov 2026".into());
-    state.set_status("Scan finished: 338 lost plays, 238 on ranked maps".into());
+    state.set_status("Found 338 lost plays, 238 on ranked maps".into());
     state.set_progress(1.0);
     state.set_tile_lost("338".into());
     state.set_summary_lost("58".into());

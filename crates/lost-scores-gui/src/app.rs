@@ -2056,7 +2056,7 @@ impl Session {
         let spawned = thread::Builder::new().spawn(move || {
             let picked = std::panic::catch_unwind(|| {
                 rfd::FileDialog::new()
-                    .set_title("Select osu! Game Directory")
+                    .set_title("Choose the osu! folder")
                     .pick_folder()
             });
             dialog.store(false, Ordering::Relaxed);
@@ -3209,7 +3209,7 @@ mod tests {
         session.handle(Message::Queue(42, None));
         assert_eq!(
             window.global::<State>().get_status(),
-            "Waiting in the shared queue: 42 s"
+            "Server is busy: your turn in about 42 s"
         );
     }
 
@@ -3589,7 +3589,7 @@ mod tests {
         assert!(
             state
                 .get_status()
-                .ends_with("on ranked maps \u{b7} images ready"),
+                .ends_with("on ranked maps \u{b7} pictures ready"),
             "{}",
             state.get_status()
         );
@@ -3900,7 +3900,7 @@ mod tests {
         assert_eq!(lanes.row_data(0).unwrap().plays.row_count(), 2);
         let account = state.get_history_account();
         assert_eq!(account.row_count(), 1);
-        assert_eq!(account.row_data(0).unwrap().gap, "115 days sooner");
+        assert_eq!(account.row_data(0).unwrap().gap, "115 days earlier");
         let kinds: Vec<SharedString> = state.get_history_star_kinds().iter().collect();
         assert_eq!(kinds, ["Pass", "Full combo"]);
         assert_eq!(state.get_history_star_lanes().row_count(), 2);

@@ -69,9 +69,9 @@ pub fn lost_text(pp: f64, kept: f64) -> String {
 
 fn kept_tip(kept: f64, counted: f64) -> String {
     if counted - kept >= 0.005 {
-        format!("Kept by the server: {kept:.2}pp \u{b7} osu! counts {counted:.2}pp now")
+        format!("osu! kept {kept:.2} pp \u{b7} counts {counted:.2} pp today")
     } else {
-        format!("Kept by the server: {kept:.2}pp")
+        format!("osu! kept {kept:.2} pp")
     }
 }
 
@@ -337,7 +337,7 @@ mod tests {
     #[test]
     fn the_lost_plays_number_in_the_top_is_red() {
         let items = potential_foot();
-        assert_eq!(items[4].label, "Lost plays in the top");
+        assert_eq!(items[4].label, "lost plays in your top");
         assert_eq!(items[4].value, "2");
         assert_eq!(items[4].tone, -1);
     }
@@ -446,7 +446,7 @@ mod tests {
         assert_eq!(shown.artist, "Кино");
         assert_eq!(shown.title, "ようこそジャパリパークへ");
         assert_eq!(shown.sub_red, "-11.9pp");
-        assert_eq!(shown.kept_tip, "Kept by the server: 100.00pp");
+        assert_eq!(shown.kept_tip, "osu! kept 100.00 pp");
         assert_eq!(shown.status_icon, 2);
         assert_eq!(shown.link, "b/5");
         assert_eq!(shown.mods.row_count(), 2);
@@ -592,12 +592,12 @@ mod tests {
         assert_eq!(shown.sub_red, "-36.0pp");
         assert_eq!(
             shown.kept_tip,
-            "Kept by the server: 240.00pp \u{b7} osu! counts 320.00pp now"
+            "osu! kept 240.00 pp \u{b7} counts 320.00 pp today"
         );
         assert!(
             table
                 .footer(Tab::Lost)
-                .contains(&("Average pp lost".to_owned(), "36.00".to_owned()))
+                .contains(&("Average loss".to_owned(), "36.00".to_owned()))
         );
     }
 

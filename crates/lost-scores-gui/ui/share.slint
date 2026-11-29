@@ -553,7 +553,7 @@ export component SharePotential inherits Window {
                 VerticalLayout {
                     alignment: center;
                     BigStat {
-                        label: "Lost plays in the top 200";
+                        label: "lost plays in your top 200";
                         from: root.lost-in-top;
                     }
                 }
@@ -791,7 +791,7 @@ export component MilestonePlayView inherits Rectangle {
         x: 76px;
         y: 0;
         height: parent.height;
-        text: "not held today";
+        text: "no play worth it today";
         color: T.k;
         font-size: 12.5px;
         font-weight: 600;
@@ -1040,24 +1040,24 @@ export component MilestonesLegend inherits HorizontalLayout {
     in property <length> text-size: 12.5px;
     in property <length> inset: 72px;
     in property <bool> again: true;
-    in property <string> formula-of: "pp by the formula of";
+    in property <string> formula-of: "pp";
     height: root.text-size * 1.6;
     padding-left: root.inset;
     spacing: 22px;
     alignment: start;
     LegendFrame {
         ring: 0;
-        label: "first time";
+        label: "first to reach it";
         text-size: root.text-size;
     }
     if root.again: LegendFrame {
         ring: 1;
-        label: "again";
+        label: "reached again";
         text-size: root.text-size;
     }
     LegendFrame {
         ring: 2;
-        label: "today's formula";
+        label: "first by today's formula";
         text-size: root.text-size;
     }
     HorizontalLayout {
@@ -1069,7 +1069,7 @@ export component MilestonesLegend inherits HorizontalLayout {
             vertical-alignment: center;
         }
         Text {
-            text: "that day";
+            text: "then";
             color: #ffffff;
             font-size: root.text-size;
             font-weight: 600;
@@ -1534,7 +1534,7 @@ export component ShareStars inherits Window {
                 }
                 MilestonesLegend {
                     again: false;
-                    formula-of: "stars by the formula of";
+                    formula-of: "stars";
                 }
             }
             ShareFooter {

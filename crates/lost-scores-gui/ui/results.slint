@@ -60,7 +60,7 @@ component DetailLine inherits Rectangle {
     height: 17px;
     property <length> gap: 12px;
     property <length> link-w: root.item.link != "" ? lprobe.preferred-width : 0px;
-    property <string> replay-text: root.item.replay == 4 ? "replay" : root.item.replay == 3 ? "replay soon" : "";
+    property <string> replay-text: root.item.replay == 4 ? "replay" : root.item.replay == 3 ? "replay uploading" : "";
     property <length> rchip-w: root.replay-text != "" ? rprobe.preferred-width + 12px : 0px;
     property <length> chip-part: root.rchip-w > 0px ? root.rchip-w + root.gap : 0px;
     property <length> v-pref: min(ver.preferred-width, 260px);
@@ -590,7 +590,7 @@ component SearchField inherits Rectangle {
     ta := TouchArea { mouse-cursor: text; }
     if input.text == "": Text {
         x: 14px;
-        text: "Search in table...";
+        text: "Search maps…";
         color: T.arrow;
         font-size: 14px;
         font-italic: true;

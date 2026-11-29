@@ -196,7 +196,7 @@ export component MainWindow inherits Window {
                 }
                 Rectangle { height: 20px; }
                 Text {
-                    text: "osu! Game Directory";
+                    text: "osu! folder";
                     color: T.lbl;
                     font-size: 17px;
                     font-weight: 600;
@@ -222,7 +222,7 @@ export component MainWindow inherits Window {
                                 width: parent.width;
                                 horizontal-alignment: left;
                                 overflow: elide;
-                                text: "Path to your osu! installation folder...";
+                                text: "Choose your osu! folder";
                                 color: T.logts;
                                 font-size: 14px;
                                 font-italic: true;
@@ -243,7 +243,7 @@ export component MainWindow inherits Window {
                             alignment: center;
                             GhostIconButton {
                                 icon: @image-url("../assets/i-folder.svg");
-                                tip: "Select osu! Game Directory";
+                                tip: "Choose the osu! folder";
                                 enabled: !State.busy;
                                 clicked => {
                                     State.pick-folder();
@@ -400,7 +400,7 @@ export component MainWindow inherits Window {
         if State.confirm-open: ConfirmSheet {
             width: root.width;
             height: root.height;
-            message: "Are you sure you want to log out?";
+            message: "Log out? Your scans stay on this computer.";
             ok-text: "Log out";
             cancel => {
                 State.cancel-logout();
@@ -424,7 +424,7 @@ export component MainWindow inherits Window {
         if State.cache-confirm-open: ConfirmSheet {
             width: root.width;
             height: root.height;
-            message: "Remove downloaded avatars and covers? Scan history, the map catalog and your settings stay.";
+            message: "Clear cached avatars and covers? Scans and settings stay.";
             ok-text: "Clear cache";
             cancel => {
                 State.cancel-clear-cache();

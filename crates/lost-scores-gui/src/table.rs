@@ -531,7 +531,7 @@ fn lost_footer(items: &[Item]) -> Vec<(String, String)> {
     vec![
         pair("Lost plays", thousands(items.len() as f64)),
         pair("On ranked maps", thousands(ranked as f64)),
-        pair("Average pp lost", format!("{average:.2}")),
+        pair("Average loss", format!("{average:.2}")),
     ]
 }
 
@@ -588,14 +588,14 @@ fn top_tab(zone: &TimeZone, potential: &PotentialResult, top: Top<'_>) -> TabRow
     let items = weighted_items(zone, top.rows);
     let gain = top.pp - potential.current_pp;
     let footer = vec![
-        pair("Current", format!("{} pp", thousands(potential.current_pp))),
-        pair("Potential", format!("{} pp", thousands(top.pp))),
-        pair("Gain", format!("{gain:+.2} pp")),
+        pair("pp now", format!("{} pp", thousands(potential.current_pp))),
+        pair("pp with lost plays", format!("{} pp", thousands(top.pp))),
+        pair("gain", format!("{gain:+.2} pp")),
         pair(
             "Accuracy",
             format!("{:.2}% → {:.2}%", potential.current_accuracy, top.accuracy),
         ),
-        pair("Lost plays in the top", top.lost_in_top.to_string()),
+        pair("lost plays in your top", top.lost_in_top.to_string()),
     ];
     let tones = vec![
         0,
@@ -979,7 +979,7 @@ mod tests {
             [
                 ("Lost plays".to_owned(), "2".to_owned()),
                 ("On ranked maps".to_owned(), "2".to_owned()),
-                ("Average pp lost".to_owned(), "15.00".to_owned()),
+                ("Average loss".to_owned(), "15.00".to_owned()),
             ]
         );
         table.set_include_all(true);
@@ -988,7 +988,7 @@ mod tests {
             [
                 ("Lost plays".to_owned(), "4".to_owned()),
                 ("On ranked maps".to_owned(), "2".to_owned()),
-                ("Average pp lost".to_owned(), "10.00".to_owned()),
+                ("Average loss".to_owned(), "10.00".to_owned()),
             ]
         );
     }
@@ -1024,17 +1024,17 @@ mod tests {
             [
                 ("Lost plays".to_owned(), "3".to_owned()),
                 ("On ranked maps".to_owned(), "2".to_owned()),
-                ("Average pp lost".to_owned(), "10.33".to_owned()),
+                ("Average loss".to_owned(), "10.33".to_owned()),
             ]
         );
         assert_eq!(
             table.footer(Tab::Top),
             [
-                ("Current".to_owned(), "8,557 pp".to_owned()),
-                ("Potential".to_owned(), "8,668 pp".to_owned()),
-                ("Gain".to_owned(), "+110.70 pp".to_owned()),
+                ("pp now".to_owned(), "8,557 pp".to_owned()),
+                ("pp with lost plays".to_owned(), "8,668 pp".to_owned()),
+                ("gain".to_owned(), "+110.70 pp".to_owned()),
                 ("Accuracy".to_owned(), "98.38% → 97.95%".to_owned()),
-                ("Lost plays in the top".to_owned(), "2".to_owned()),
+                ("lost plays in your top".to_owned(), "2".to_owned()),
             ]
         );
         assert_eq!(table.rows(Tab::Top).len(), 2);

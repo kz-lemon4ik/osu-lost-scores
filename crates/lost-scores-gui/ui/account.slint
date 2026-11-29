@@ -118,7 +118,7 @@ component Connect inherits HorizontalLayout {
         alignment: center;
         spacing: 10px;
         Text {
-            text: "Connect your account";
+            text: "Log in to scan";
             color: #ffffff;
             font-size: 22px;
             font-weight: 600;
@@ -129,7 +129,7 @@ component Connect inherits HorizontalLayout {
             centered: true;
         }
         PrimaryButton {
-            text: State.logging-in ? "Waiting for the browser..." : "Log in with osu!";
+            text: State.logging-in ? "Finish logging in in your browser…" : "Log in with osu!";
             enabled: !State.busy && State.terms-ticked;
             tip: State.logging-in ? "Finish the login in the browser, or click to open it again" : (State.terms-ticked ? "Log in with your osu! account in the browser" : "Tick the box above to log in");
             clicked => {
@@ -143,9 +143,9 @@ component Connect inherits HorizontalLayout {
             horizontal-alignment: center;
         }
         SecondaryButton {
-            text: "Use Custom API Keys";
+            text: "Use my own API keys";
             enabled: !State.busy;
-            tip: "For advanced users with their own osu! API credentials";
+            tip: "If you made your own osu! OAuth app";
             clicked => {
                 State.open-keys();
             }
@@ -280,7 +280,7 @@ component Profile inherits HorizontalLayout {
             }
         }
         if !State.stats-ready && !State.has-results: Text {
-            text: "Fetching your stats…";
+            text: "Loading your profile…";
             color: T.k;
             font-size: T.text-body;
             font-italic: true;

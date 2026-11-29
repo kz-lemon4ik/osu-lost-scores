@@ -229,7 +229,7 @@ fn render_snapshots() {
     state.set_acc_now("98.38%".into());
     state.set_acc_potential("97.95%".into());
     state.set_rank("#14,856".into());
-    state.set_status("Scan finished: 340 lost plays, 238 on ranked maps".into());
+    state.set_status("Found 340 lost plays, 238 on ranked maps".into());
     state.set_progress(1.0);
     show_log(
         &state,
@@ -259,7 +259,7 @@ fn render_snapshots() {
 
     state.set_busy(true);
     state.set_progress(0.70);
-    state.set_status("Waiting in the shared queue: 12 s".into());
+    state.set_status("Server is busy: your turn in about 12 s".into());
     draw(&surface, &dir.join("6-main-queue.png"));
 
     state.set_progress(0.42);
@@ -1011,7 +1011,7 @@ fn render_switch_snapshots() {
         });
     state.set_osu_dir("/home/player/games/osu!".into());
     connect_sample(&state);
-    state.set_status("Scan finished: 9 lost plays, 6 on ranked maps \u{b7} images ready".into());
+    state.set_status("Scan finished: 9 lost plays, 6 on ranked maps \u{b7} pictures ready".into());
     let scan = mods_scan();
     let results = Results::new(&scan);
     state.set_mods_width(lost_scores_gui::view::mods_width(
