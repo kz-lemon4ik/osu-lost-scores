@@ -1188,9 +1188,35 @@ mod tests {
     }
 
     #[test]
+    fn logging_in_waits_for_the_ticked_terms() {
+        let (window, calls) = keyboard_window();
+        record_more(&window, &calls);
+        settle();
+        let login = || {
+            ElementHandle::find_by_accessible_label(&window, "Log in with osu!")
+                .next()
+                .unwrap()
+                .invoke_accessible_default_action();
+            settle();
+        };
+        login();
+        assert!(calls.borrow().is_empty());
+        activate_as(
+            &window,
+            "I agree to the Terms and Privacy policy",
+            AccessibleRole::Checkbox,
+        );
+        assert!(window.global::<State>().get_terms_ticked());
+        login();
+        assert_eq!(*calls.borrow(), ["log-in"]);
+    }
+
+    #[test]
     fn the_connect_and_footer_buttons_work_without_a_mouse() {
         let (window, calls) = keyboard_window();
         record_more(&window, &calls);
+        settle();
+        window.global::<State>().set_terms_ticked(true);
         settle();
         for label in ["Log in with osu!", "Use Custom API Keys", "About"] {
             activate(&window, label);

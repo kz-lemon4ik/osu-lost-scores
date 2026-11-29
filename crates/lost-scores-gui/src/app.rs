@@ -360,6 +360,7 @@ impl Session {
         self.show_sent();
         self.refresh_sent();
         self.fetch_profile(account);
+        self.ask_terms_if_needed();
     }
 
     fn log_in(self: &Rc<Self>) {
@@ -405,6 +406,9 @@ impl Session {
                 }
                 state.set_status("".into());
                 self.log(&format!("Logged in as {}", login.username));
+                if state.get_terms_ticked() {
+                    self.agree_terms();
+                }
                 self.adopt_login(login);
             }
             Err(error) => {
@@ -562,6 +566,8 @@ impl Session {
         state.on_copy_image(move |index| session.copy_image(index as usize));
         let session = self.clone();
         state.on_upload_all(move || session.ask_upload_all());
+        let session = self.clone();
+        state.on_agree_terms(move || session.agree_terms());
         let session = self.clone();
         state.on_confirm_upload(move |remember| session.confirm_upload(remember));
         let session = self.clone();
@@ -1005,7 +1011,7 @@ impl Session {
     }
 
     fn sending_login(&self) -> Option<Login> {
-        if self.credentials.borrow().is_some() {
+        if self.credentials.borrow().is_some() || !self.agreed() {
             return None;
         }
         self.login.borrow().clone()
@@ -1091,14 +1097,51 @@ impl Session {
         }
     }
 
-    fn save_privately(&self) {
-        if self.sending_login().is_none() || self.shown_sent().is_some() {
+    fn agreed(&self) -> bool {
+        self.settings.borrow().terms_agreed.as_deref() == Some(setup::TERMS_VERSION)
+    }
+
+    fn ask_terms_if_needed(&self) {
+        let waiting =
+            self.login.borrow().is_some() && self.credentials.borrow().is_none() && !self.agreed();
+        self.window.global::<State>().set_terms_open(waiting);
+    }
+
+    fn agree_terms(&self) {
+        self.change_settings(|settings| {
+            settings.terms_agreed = Some(setup::TERMS_VERSION.to_owned());
+        });
+        let state = self.window.global::<State>();
+        state.set_terms_open(false);
+        state.set_terms_ticked(false);
+        self.log("Agreed to the terms: new scans, pictures and lost replays are public");
+    }
+
+    fn publish_after_scan(self: &Rc<Self>) {
+        let Some(login) = self.sending_login() else {
+            return;
+        };
+        let Some(folder) = self.folder.borrow().clone() else {
+            return;
+        };
+        if self.shown_player.get() == Some(login.osu_id) && !self.uploading.get() {
+            let images = images_in(&folder);
+            if !images.is_empty() {
+                self.upload_all(images, true);
+            }
+        }
+        if self.shown_sent().is_some() {
             return;
         }
+        let wanted = !self.top_rows.borrow().is_empty();
         self.quiet_next.set(true);
+        self.publish_next.set(true);
+        *self.replays_next.borrow_mut() = wanted.then_some(folder);
         self.submit_scan();
         if !self.window.global::<State>().get_sending() {
             self.quiet_next.set(false);
+            self.publish_next.set(false);
+            self.replays_next.borrow_mut().take();
         }
     }
 
@@ -1316,6 +1359,7 @@ impl Session {
                         if replays {
                             *self.replays_next.borrow_mut() = Some(folder.to_path_buf());
                         }
+                        self.quiet_next.set(quiet);
                         self.send_about(Call::Publish);
                     }
                     Ok(()) => {
@@ -1536,7 +1580,7 @@ impl Session {
         } else {
             let images = self.choices.borrow().all().to_vec();
             if !images.is_empty() {
-                self.upload_all(images);
+                self.upload_all(images, false);
             }
         }
     }
@@ -1551,7 +1595,7 @@ impl Session {
         }
         let held = self.choices.borrow_mut().release();
         if !held.is_empty() {
-            self.upload_all(held);
+            self.upload_all(held, false);
         }
     }
 
@@ -1560,7 +1604,7 @@ impl Session {
         self.window.global::<State>().set_upload_confirm_open(false);
     }
 
-    fn upload_all(self: &Rc<Self>, images: Vec<ShareImage>) {
+    fn upload_all(self: &Rc<Self>, images: Vec<ShareImage>, quiet: bool) {
         let Some(login) = self.sending_login() else {
             return;
         };
@@ -1584,12 +1628,12 @@ impl Session {
             }
             on_ui(&weak, move |app| {
                 app.uploading.set(false);
-                app.uploaded_all(&results);
+                app.uploaded_all(&results, quiet);
             });
         });
     }
 
-    fn uploaded_all(&self, results: &[(&'static str, Result<Picture, String>)]) {
+    fn uploaded_all(&self, results: &[(&'static str, Result<Picture, String>)], quiet: bool) {
         for (label, result) in results {
             match result {
                 Ok(picture) => self.log(&format!("{label}: {}", picture.url)),
@@ -1605,10 +1649,16 @@ impl Session {
         } = upload::pictures_summary(results);
         if link.is_empty() {
             self.finish_pictures(&label, tone, &first_error);
-            self.toast(&message);
+            if !quiet {
+                self.toast(&message);
+            }
             return;
         }
         self.log(&format!("Your pictures: {link}"));
+        if quiet {
+            self.finish_pictures(&label, tone, &first_error);
+            return;
+        }
         let shown = link.clone();
         self.put_on_clipboard(link, move |app, copied| match copied {
             Ok(()) => {
@@ -2263,7 +2313,7 @@ impl Session {
         }
     }
 
-    fn handle(&self, message: Message) {
+    fn handle(self: &Rc<Self>, message: Message) {
         match message {
             Message::Event(event) => {
                 let covers_ready = matches!(
@@ -2316,7 +2366,7 @@ impl Session {
                     .borrow_mut()
                     .finish(total, ranked, images, reason.as_deref());
                 self.open_milestones_after_scan();
-                self.save_privately();
+                self.publish_after_scan();
             }
             Message::Failed(error) => {
                 self.refreshing.set(false);
@@ -2569,6 +2619,7 @@ impl Session {
     fn log_out(&self) {
         let state = self.window.global::<State>();
         state.set_confirm_open(false);
+        state.set_terms_open(false);
         let login = self
             .login
             .borrow()
@@ -2844,6 +2895,7 @@ mod tests {
         let (window, session, root) = session(width);
         *session.credentials.borrow_mut() = None;
         *session.login.borrow_mut() = Some(login());
+        session.settings.borrow_mut().terms_agreed = Some(setup::TERMS_VERSION.to_owned());
         let state = window.global::<State>();
         state.set_own_keys(false);
         state.set_logged_in(true);
@@ -3343,7 +3395,7 @@ mod tests {
         session.begin_scan();
     }
 
-    fn finish(session: &Session) {
+    fn finish(session: &std::rc::Rc<Session>) {
         session.handle(Message::Refreshed(None));
     }
 
@@ -3536,10 +3588,13 @@ mod tests {
         let (window, session, _root) = session(650.0);
         let state = window.global::<State>();
         state.set_pictures_busy(true);
-        session.uploaded_all(&[(
-            "Badge",
-            Err("cannot reach the Lost Scores server".to_owned()),
-        )]);
+        session.uploaded_all(
+            &[(
+                "Badge",
+                Err("cannot reach the Lost Scores server".to_owned()),
+            )],
+            false,
+        );
         assert_eq!(state.get_pictures_label(), "Sharing failed");
         assert_eq!(state.get_pictures_tone(), -1);
         assert!(!state.get_pictures_busy());
@@ -4268,7 +4323,7 @@ mod tests {
         assert!(state.get_chart_medals().row_data(0).unwrap().has_cover);
     }
 
-    fn scan_ends(session: &Session, folder: &Path) {
+    fn scan_ends(session: &std::rc::Rc<Session>, folder: &Path) {
         session.handle(Message::Finished(Box::new(Finished {
             scan: saved_scan(),
             folder: folder.to_path_buf(),
@@ -5272,7 +5327,7 @@ mod tests {
         );
     }
 
-    fn finished_scan(session: &Session, root: &Path, lost: f64) -> PathBuf {
+    fn finished_scan(session: &std::rc::Rc<Session>, root: &Path, lost: f64) -> PathBuf {
         let mut scan = saved_scan();
         scan.potential = Some(PotentialResult {
             current_pp: 8_557.4,
@@ -5304,7 +5359,7 @@ mod tests {
     }
 
     #[test]
-    fn a_finished_scan_is_saved_to_the_private_profile_quietly() {
+    fn a_finished_scan_is_published_quietly() {
         let (window, session, root) = keyless(650.0);
         let state = window.global::<State>();
         let received = record_calls(&session);
@@ -5312,9 +5367,68 @@ mod tests {
         let folder = finished_scan(&session, root.path(), 110.8);
         assert_eq!(calls(&received, 1), ["tok submit the shown scan"]);
         session.answered(&folder, Ok(Reply::Sent(answer("private", "unverified"))));
-        assert_eq!(state.get_sent_state(), "Private");
+        assert_eq!(calls(&received, 1), ["tok publish abc"]);
+        session.answered(&folder, Ok(Reply::Sent(answer("public", "unverified"))));
+        assert_eq!(state.get_sent_state(), "Published \u{b7} checking");
         assert!(!state.get_copied());
-        assert!(state.get_offer_shown());
+    }
+
+    #[test]
+    fn a_finished_scan_is_published_with_the_replays_and_pictures_of_its_top() {
+        let (_window, session, root) = keyless(650.0);
+        let received = record_calls(&session);
+        let folder = shown_replay_scan(&session, root.path(), None);
+        std::fs::write(folder.join(crate::share::render::LOST_FILE), png()).unwrap();
+        std::fs::write(folder.join(crate::share::render::BADGE_FILE), png()).unwrap();
+        session.shown_player.set(Some(login().osu_id));
+        session.publish_after_scan();
+        assert_eq!(
+            calls(&received, 3),
+            [
+                "tok picture badge true",
+                "tok picture lost true",
+                "tok submit the shown scan"
+            ]
+        );
+        session.answered(&folder, Ok(Reply::Sent(answer("private", "unverified"))));
+        assert_eq!(calls(&received, 1), ["tok publish abc"]);
+        session.answered(&folder, Ok(Reply::Sent(answer("public", "unverified"))));
+        let sent = history::submission(&folder, &login().server).unwrap();
+        assert_eq!(sent.queued.into_iter().collect::<Vec<_>>(), [0, 1]);
+        assert_eq!(calls(&received, 1), ["tok replay abc 0"]);
+    }
+
+    #[test]
+    fn an_earlier_login_sends_nothing_until_the_new_terms_are_agreed() {
+        let (window, session, root) = keyless(650.0);
+        session.settings.borrow_mut().terms_agreed = None;
+        let state = window.global::<State>();
+        let received = record_calls(&session);
+        session.ask_terms_if_needed();
+        assert!(state.get_terms_open());
+        begin(&session);
+        finished_scan(&session, root.path(), 110.8);
+        assert_eq!(calls(&received, 0), Vec::<String>::new());
+        state.invoke_agree_terms();
+        assert!(!state.get_terms_open());
+        assert_eq!(
+            session.settings.borrow().terms_agreed.as_deref(),
+            Some(setup::TERMS_VERSION)
+        );
+    }
+
+    #[test]
+    fn a_login_after_ticking_the_terms_keeps_the_agreement() {
+        let (window, session, _root) = nobody(650.0);
+        session.settings.borrow_mut().terms_agreed = None;
+        let state = window.global::<State>();
+        state.set_terms_ticked(true);
+        session.login_finished(session.login_epoch.get(), Ok(login()));
+        assert_eq!(
+            session.settings.borrow().terms_agreed.as_deref(),
+            Some(setup::TERMS_VERSION)
+        );
+        assert!(!state.get_terms_open());
     }
 
     #[test]

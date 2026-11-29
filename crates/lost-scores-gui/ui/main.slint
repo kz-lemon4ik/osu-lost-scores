@@ -12,6 +12,7 @@ import { Roster } from "hub.slint";
 import { PicturesPanel } from "pictures.slint";
 import { HistoryPanel } from "history.slint";
 import { AboutSheet } from "about.slint";
+import { TermsSheet } from "terms.slint";
 import { ShareLost, SharePotential, ShareBadge, ShareMilestones, ShareItem, ShareMod, ShareArt, ShareMark, ShareMilestonePlay, ShareMilestoneLane, ShareAccount, ShareAccountRow, ShareStars, ShareStarSection } from "share.slint";
 
 export { ShareLost, SharePotential, ShareBadge, ShareMilestones, ShareItem, ShareMod, ShareArt, ShareMark, ShareMilestonePlay, ShareMilestoneLane, ShareAccount, ShareAccountRow, ShareStars, ShareStarSection }
@@ -383,6 +384,10 @@ export component MainWindow inherits Window {
             }
         }
         if State.keys-open: KeysSheet {
+            width: root.width;
+            height: root.height;
+        }
+        if State.terms-open: TermsSheet {
             width: root.width;
             height: root.height;
         }

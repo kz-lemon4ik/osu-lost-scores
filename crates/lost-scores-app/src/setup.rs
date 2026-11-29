@@ -15,6 +15,7 @@ pub struct UserConfig {
     pub beatmap_directory: Option<String>,
 }
 
+pub const TERMS_VERSION: &str = "2026-11-29";
 pub const SCORES_TO_SHOW: RangeInclusive<u16> = 1..=100;
 const DEFAULT_SCORES_TO_SHOW: u16 = 10;
 
@@ -31,6 +32,7 @@ pub struct Settings {
     pub update_checked_at: Option<i64>,
     pub update_leftovers: Vec<PathBuf>,
     pub window_size: Option<(u32, u32)>,
+    pub terms_agreed: Option<String>,
 }
 
 impl Default for Settings {
@@ -46,6 +48,7 @@ impl Default for Settings {
             update_checked_at: None,
             update_leftovers: Vec::new(),
             window_size: None,
+            terms_agreed: None,
         }
     }
 }

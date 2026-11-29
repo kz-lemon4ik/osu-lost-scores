@@ -44,7 +44,7 @@ fn the_login_panel_links_the_terms_and_the_privacy_policy_inside_the_narrowest_w
     state.on_open_privacy(move || privacy_opened.borrow_mut().push("privacy"));
 
     let button = element(&window, "Log in with osu!");
-    let lead = element(&window, "By logging in, you accept the");
+    let lead = element(&window, "I agree to the Terms and Privacy policy");
     let terms = element(&window, "Terms");
     let privacy = element(&window, "Privacy policy");
 
@@ -52,15 +52,15 @@ fn the_login_panel_links_the_terms_and_the_privacy_policy_inside_the_narrowest_w
     let right = left + button.size().width;
     assert!(
         lead.absolute_position().x >= left,
-        "the line starts left of the button"
+        "the tick box starts left of the button"
     );
     assert!(
         privacy.absolute_position().x + privacy.size().width <= right,
         "the line ends right of the button"
     );
     assert!(
-        lead.absolute_position().y > button.absolute_position().y,
-        "the line is not under the button"
+        lead.absolute_position().y < button.absolute_position().y,
+        "the agreement is not above the button"
     );
 
     terms.invoke_accessible_default_action();

@@ -1,0 +1,65 @@
+import { T } from "theme.slint";
+import { State } from "state.slint";
+import { PrimaryButton, SecondaryButton } from "widgets.slint";
+import { AgreeLine } from "account.slint";
+
+export component TermsSheet inherits Rectangle {
+    property <float> shown;
+    animate shown {
+        duration: 180ms;
+        easing: ease-out;
+    }
+    init => {
+        self.shown = 1;
+    }
+    background: #000000.with-alpha(0.69 * root.shown);
+    TouchArea { }
+    Rectangle {
+        opacity: root.shown;
+        y: (parent.height - self.height) / 2 + (1 - root.shown) * 12px;
+        width: min(460px, parent.width - 40px);
+        height: card.preferred-height;
+        border-radius: 12px;
+        background: T.card;
+        border-width: 2px;
+        border-color: T.togb;
+        card := VerticalLayout {
+            padding: 24px;
+            spacing: 14px;
+            Text {
+                text: "New terms";
+                color: #ffffff;
+                font-size: 20px;
+                font-weight: 600;
+            }
+            Text {
+                text: "Lost Scores now publishes every new scan: its results, pictures and lost replays appear on the Lost Scores site for everyone. Your earlier scans stay private.";
+                color: T.k2;
+                font-size: T.text-body;
+                wrap: word-wrap;
+            }
+            AgreeLine { }
+            HorizontalLayout {
+                spacing: 10px;
+                SecondaryButton {
+                    height: 40px;
+                    min-width: 120px;
+                    text: "Log out";
+                    text-size: 16px;
+                    danger: true;
+                    clicked => {
+                        State.ask-logout();
+                    }
+                }
+                PrimaryButton {
+                    height: 40px;
+                    text: "Continue";
+                    enabled: State.terms-ticked;
+                    clicked => {
+                        State.agree-terms();
+                    }
+                }
+            }
+        }
+    }
+}

@@ -1,6 +1,6 @@
 import { T } from "theme.slint";
 import { State } from "state.slint";
-import { IconButton, Link, PrimaryButton, SecondaryButton, Toggle, HintArea } from "widgets.slint";
+import { IconButton, Link, PrimaryButton, SecondaryButton, TickBox, Toggle, HintArea } from "widgets.slint";
 
 component NameField inherits Rectangle {
     height: 44px;
@@ -54,6 +54,59 @@ component Avatar inherits VerticalLayout {
     }
 }
 
+export component AgreeLine inherits VerticalLayout {
+    in property <bool> centered;
+    spacing: 3px;
+    HorizontalLayout {
+        alignment: root.centered ? center : start;
+        spacing: 8px;
+        VerticalLayout {
+            alignment: center;
+            TickBox {
+                checked: State.terms-ticked;
+                label: "I agree to the Terms and Privacy policy";
+                toggled(on) => {
+                    State.terms-ticked = on;
+                }
+            }
+        }
+        HorizontalLayout {
+            spacing: 4px;
+            Text {
+                text: "I agree to the";
+                color: T.lbl;
+                font-size: 13.5px;
+                vertical-alignment: center;
+            }
+            Link {
+                text: "Terms";
+                clicked => {
+                    State.open-terms();
+                }
+            }
+            Text {
+                text: "and";
+                color: T.lbl;
+                font-size: 13.5px;
+                vertical-alignment: center;
+            }
+            Link {
+                text: "Privacy policy";
+                clicked => {
+                    State.open-privacy();
+                }
+            }
+        }
+    }
+    Text {
+        text: "Your scans, pictures and lost replays become public on the Lost Scores site.";
+        color: T.k;
+        font-size: T.text-small;
+        horizontal-alignment: root.centered ? center : left;
+        wrap: word-wrap;
+    }
+}
+
 component Connect inherits HorizontalLayout {
     padding-left: 20px;
     padding-right: 26px;
@@ -72,38 +125,15 @@ component Connect inherits HorizontalLayout {
             horizontal-alignment: center;
         }
         Rectangle { height: 4px; }
+        AgreeLine {
+            centered: true;
+        }
         PrimaryButton {
             text: State.logging-in ? "Waiting for the browser..." : "Log in with osu!";
-            enabled: !State.busy;
-            tip: State.logging-in ? "Finish the login in the browser, or click to open it again" : "Log in with your osu! account in the browser";
+            enabled: !State.busy && State.terms-ticked;
+            tip: State.logging-in ? "Finish the login in the browser, or click to open it again" : (State.terms-ticked ? "Log in with your osu! account in the browser" : "Tick the box above to log in");
             clicked => {
                 State.log-in();
-            }
-        }
-        HorizontalLayout {
-            alignment: center;
-            spacing: 4px;
-            Text {
-                text: "By logging in, you accept the";
-                color: T.k;
-                font-size: 13px;
-            }
-            Link {
-                text: "Terms";
-                clicked => {
-                    State.open-terms();
-                }
-            }
-            Text {
-                text: "and";
-                color: T.k;
-                font-size: 13px;
-            }
-            Link {
-                text: "Privacy policy";
-                clicked => {
-                    State.open-privacy();
-                }
             }
         }
         Text {
