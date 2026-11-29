@@ -1,6 +1,6 @@
 import { T, Tip } from "theme.slint";
 import { State } from "state.slint";
-import { HoverBox, GhostIconButton } from "widgets.slint";
+import { HoverBox, GhostIconButton, Link } from "widgets.slint";
 import { AccountCard } from "account.slint";
 import { LogBox } from "log.slint";
 import { StartScan, ProgressBar, StatusLine } from "controls.slint";
@@ -266,9 +266,20 @@ export component MainWindow inherits Window {
                     VerticalLayout {
                         horizontal-stretch: 1;
                         alignment: center;
+                        spacing: 2px;
                         StatusLine {
-                            wrap: no-wrap;
+                            wrap: State.status-failed ? word-wrap : no-wrap;
                             overflow: elide;
+                            max-height: State.status-failed ? 40px : 20px;
+                        }
+                        if State.status-failed: HorizontalLayout {
+                            alignment: center;
+                            Link {
+                                text: "Details";
+                                clicked => {
+                                    State.log-open = true;
+                                }
+                            }
                         }
                     }
                     GhostIconButton {

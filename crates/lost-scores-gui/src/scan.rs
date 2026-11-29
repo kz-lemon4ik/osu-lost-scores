@@ -41,6 +41,7 @@ pub struct ScanState {
     pub progress: f32,
     pub status: String,
     pub log: Vec<String>,
+    pub waiting: bool,
     check_missing: bool,
     maps: Option<(Step, usize, usize)>,
 }
@@ -49,6 +50,7 @@ impl ScanState {
     pub fn start(&mut self, check_missing: bool) {
         self.phase = Phase::Scanning;
         self.progress = 0.0;
+        self.waiting = false;
         self.check_missing = check_missing;
         self.maps = None;
         self.status = "Starting scan...".to_owned();
@@ -61,13 +63,19 @@ impl ScanState {
                 if matches!(step, Step::Catalog | Step::Refresh) {
                     self.maps = Some((*step, *done, *total));
                 }
-                self.status = status_text(*step, *done, *total);
+                self.waiting = false;
+                let (number, steps) = self.step_number(*step);
+                self.status = format!(
+                    "Step {number} of {steps}: {}",
+                    step_text(*step, *done, *total)
+                );
                 self.progress = self.progress.max(self.position(*step, *done, *total));
             }
         }
     }
 
     pub fn queued(&mut self, seconds: u64, left: Option<Left>) {
+        self.waiting = left.is_none();
         self.status = match (left, self.maps) {
             (None, _) => format!("Waiting in the shared queue: {seconds} s"),
             (Some(left), Some((step, done, total))) => {
@@ -115,7 +123,8 @@ impl ScanState {
     pub fn fail(&mut self, error: &str, clock: (u8, u8, u8)) {
         self.phase = Phase::Failed;
         self.progress = 0.0;
-        self.status = "Operation failed".to_owned();
+        self.waiting = false;
+        self.status = format!("Scan failed: {error}");
         self.log.push(stamp(clock, &format!("Error: {error}")));
     }
 
@@ -129,19 +138,19 @@ impl ScanState {
     }
 }
 
-pub fn status_text(step: Step, done: usize, total: usize) -> String {
-    let done = thousands(done as f64);
-    let total = thousands(total as f64);
+pub fn step_text(step: Step, done: usize, total: usize) -> String {
+    let count = format!("{} of {}", thousands(done as f64), thousands(total as f64));
     match step {
-        Step::Songs => format!("Reading Songs: {done} of {total}"),
-        Step::Replays => format!("Reading replays: {done} of {total}"),
-        Step::MissingMaps => format!("Looking up missing maps: {done} of {total}"),
-        Step::Pp => format!("Calculating pp: {done} of {total}"),
-        Step::Catalog | Step::Refresh => format!("Fetching map statuses: {done} of {total}"),
-        Step::OnlineTop => "Fetching your top plays...".to_owned(),
-        Step::Potential => "Building the potential top...".to_owned(),
-        Step::Covers => format!("Preparing covers: {done} of {total}"),
-        Step::Images => "Drawing pictures...".to_owned(),
+        Step::Songs => format!("reading Songs, {count}"),
+        Step::Replays => format!("reading replays, {count}"),
+        Step::MissingMaps => format!("looking up missing maps, {count}"),
+        Step::Pp => format!("calculating pp, {count}"),
+        Step::Catalog => format!("fetching map statuses, {count}"),
+        Step::Refresh => format!("checking map statuses again, {count}"),
+        Step::OnlineTop => "fetching your top plays".to_owned(),
+        Step::Potential => "building the potential top".to_owned(),
+        Step::Covers => format!("preparing covers, {count}"),
+        Step::Images => "drawing pictures".to_owned(),
     }
 }
 
@@ -159,6 +168,19 @@ const BAR: [(Step, f32); 10] = [
 ];
 
 impl ScanState {
+    fn step_number(&self, step: Step) -> (usize, usize) {
+        let shown: Vec<Step> = BAR
+            .iter()
+            .map(|&(candidate, _)| candidate)
+            .filter(|candidate| *candidate != Step::MissingMaps || self.check_missing)
+            .collect();
+        let number = shown
+            .iter()
+            .position(|candidate| *candidate == step)
+            .map_or(shown.len(), |index| index + 1);
+        (number, shown.len())
+    }
+
     fn span(&self, step: Step) -> (f32, f32) {
         let weight = |candidate: Step, weight: f32| {
             if candidate == Step::MissingMaps && !self.check_missing {
@@ -195,7 +217,7 @@ mod tests {
 
     use lost_scores_app::shared::Left;
 
-    use super::{Phase, ScanState, check_folders, status_text};
+    use super::{Phase, ScanState, check_folders, step_text};
 
     const CLOCK: (u8, u8, u8) = (9, 30, 5);
 
@@ -238,7 +260,7 @@ mod tests {
         state.fail("the osu! API answered 401", CLOCK);
         assert_eq!(state.phase, Phase::Failed);
         assert_eq!(state.progress, 0.0);
-        assert_eq!(state.status, "Operation failed");
+        assert_eq!(state.status, "Scan failed: the osu! API answered 401");
         assert_eq!(
             state.log.last().map(String::as_str),
             Some("[09:30:05] Error: the osu! API answered 401")
@@ -270,35 +292,63 @@ mod tests {
     }
 
     #[test]
-    fn status_texts_use_thousands_separators() {
+    fn step_texts_use_thousands_separators() {
         assert_eq!(
-            status_text(Step::Pp, 1798, 14982),
-            "Calculating pp: 1,798 of 14,982"
+            step_text(Step::Pp, 1798, 14982),
+            "calculating pp, 1,798 of 14,982"
         );
         assert_eq!(
-            status_text(Step::Songs, 1200, 14000),
-            "Reading Songs: 1,200 of 14,000"
+            step_text(Step::Songs, 1200, 14000),
+            "reading Songs, 1,200 of 14,000"
         );
         assert_eq!(
-            status_text(Step::Replays, 3, 14982),
-            "Reading replays: 3 of 14,982"
+            step_text(Step::MissingMaps, 1, 2),
+            "looking up missing maps, 1 of 2"
         );
         assert_eq!(
-            status_text(Step::MissingMaps, 1, 2),
-            "Looking up missing maps: 1 of 2"
+            step_text(Step::Potential, 0, 1),
+            "building the potential top"
         );
+    }
+
+    #[test]
+    fn the_status_numbers_the_steps_of_the_scan() {
+        let mut state = ScanState::default();
+        state.start(false);
+        state.apply(&progress(Step::Songs, 1_200, 14_000), CLOCK);
+        assert_eq!(state.status, "Step 1 of 9: reading Songs, 1,200 of 14,000");
+        state.apply(&progress(Step::Pp, 1_798, 14_982), CLOCK);
+        assert_eq!(state.status, "Step 3 of 9: calculating pp, 1,798 of 14,982");
+        state.apply(&progress(Step::Refresh, 1, 2), CLOCK);
         assert_eq!(
-            status_text(Step::Catalog, 4, 190),
-            "Fetching map statuses: 4 of 190"
+            state.status,
+            "Step 9 of 9: checking map statuses again, 1 of 2"
         );
-        assert_eq!(
-            status_text(Step::OnlineTop, 0, 1),
-            "Fetching your top plays..."
+        state.start(true);
+        state.apply(&progress(Step::Pp, 0, 10), CLOCK);
+        assert_eq!(state.status, "Step 4 of 10: calculating pp, 0 of 10");
+        state.apply(&progress(Step::OnlineTop, 0, 1), CLOCK);
+        assert_eq!(state.status, "Step 6 of 10: fetching your top plays");
+    }
+
+    #[test]
+    fn a_plain_wait_in_the_queue_is_not_drawn_as_progress() {
+        let mut state = ScanState::default();
+        state.start(false);
+        state.apply(&progress(Step::Pp, 5, 10), CLOCK);
+        assert!(!state.waiting);
+        state.queued(12, None);
+        assert!(state.waiting);
+        state.apply(&progress(Step::Catalog, 1, 10), CLOCK);
+        assert!(!state.waiting);
+        state.queued(
+            5,
+            Some(Left {
+                pending: 3,
+                asked: 10,
+            }),
         );
-        assert_eq!(
-            status_text(Step::Potential, 0, 1),
-            "Building the potential top..."
-        );
+        assert!(!state.waiting, "a wait for counted maps moves the bar");
     }
 
     #[test]
@@ -351,7 +401,10 @@ mod tests {
         state.queued(1, Some(left));
         assert_eq!(state.progress, moved);
         state.apply(&progress(Step::Catalog, 1000, 2522), CLOCK);
-        assert_eq!(state.status, "Fetching map statuses: 1,000 of 2,522");
+        assert_eq!(
+            state.status,
+            "Step 4 of 9: fetching map statuses, 1,000 of 2,522"
+        );
     }
 
     #[test]
@@ -425,7 +478,7 @@ mod tests {
         state.apply(&progress(Step::Covers, 160, 319), CLOCK);
         let covers = state.progress;
         assert!(covers > scanned && covers < 1.0, "{covers}");
-        assert_eq!(state.status, "Preparing covers: 160 of 319");
+        assert_eq!(state.status, "Step 7 of 9: preparing covers, 160 of 319");
         state.apply(&progress(Step::Images, 0, 1), CLOCK);
         assert!(state.progress > covers && state.progress < 1.0);
         state.apply(&progress(Step::Refresh, 1, 2), CLOCK);
@@ -443,7 +496,7 @@ mod tests {
         state.apply(&progress(Step::Catalog, 0, 1), CLOCK);
         assert!(empty.is_finite());
         assert!((state.progress - empty).abs() < 1e-6);
-        assert_eq!(status_text(Step::Pp, 0, 0), "Calculating pp: 0 of 0");
+        assert_eq!(step_text(Step::Pp, 0, 0), "calculating pp, 0 of 0");
     }
 
     #[test]
@@ -466,11 +519,8 @@ mod tests {
 
     #[test]
     fn image_steps_have_their_own_status() {
-        assert_eq!(
-            status_text(Step::Covers, 3, 12),
-            "Preparing covers: 3 of 12"
-        );
-        assert_eq!(status_text(Step::Images, 0, 1), "Drawing pictures...");
+        assert_eq!(step_text(Step::Covers, 3, 12), "preparing covers, 3 of 12");
+        assert_eq!(step_text(Step::Images, 0, 1), "drawing pictures");
     }
 
     #[test]

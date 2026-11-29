@@ -1153,6 +1153,22 @@ mod tests {
     }
 
     #[test]
+    fn a_failed_scan_shows_its_reason_with_a_way_to_the_log() {
+        let (window, _calls) = keyboard_window();
+        let state = window.global::<State>();
+        state.set_status("Scan failed: the osu! API answered 401".into());
+        settle();
+        assert_eq!(
+            ElementHandle::find_by_accessible_label(&window, "Details").count(),
+            0
+        );
+        state.set_status_failed(true);
+        settle();
+        activate(&window, "Details");
+        assert!(state.get_log_open());
+    }
+
+    #[test]
     fn a_scan_only_tells_whether_it_is_published() {
         let (window, _calls) = keyboard_window();
         let state = window.global::<State>();

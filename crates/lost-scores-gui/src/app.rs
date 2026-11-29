@@ -2181,7 +2181,9 @@ impl Session {
         let state = self.window.global::<State>();
         let scan = self.scan.borrow();
         state.set_status(scan.status.clone().into());
+        state.set_status_failed(scan.phase == Phase::Failed);
         state.set_progress(scan.progress);
+        state.set_progress_waiting(scan.waiting);
         state.set_busy(self.busy());
         let fresh: Vec<String> = scan.log[self.shown.get()..].to_vec();
         self.shown.set(scan.log.len());
@@ -4555,7 +4557,11 @@ mod tests {
         session.handle(Message::Failed(
             "Could not reach the osu! API: timeout: global. osu! may be having problems; try again in a few minutes.".into(),
         ));
-        assert_eq!(state.get_status(), "Operation failed");
+        assert_eq!(
+            state.get_status(),
+            "Scan failed: Could not reach the osu! API: timeout: global. osu! may be having problems; try again in a few minutes."
+        );
+        assert!(state.get_status_failed());
         assert!(!state.get_busy());
         let last = session.log.row_data(session.log.row_count() - 1).unwrap();
         assert!(last.text.starts_with("Error: Could not reach the osu! API"));
