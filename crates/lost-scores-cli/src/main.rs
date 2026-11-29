@@ -614,6 +614,7 @@ fn submit(
     let include_all =
         setup::config_file().is_some_and(|path| setup::load_settings(&path).include_all);
     let mut scan = pipeline::saved(&from, include_all, &player, found, top);
+    scan.coverage = pipeline::coverage(&read.scan.replays, &player);
     scan.timeline = pipeline::history(
         &read.osu_dir,
         &read.scan.replays,

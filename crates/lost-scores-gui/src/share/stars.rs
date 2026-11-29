@@ -140,6 +140,7 @@ mod tests {
             },
             formulas: Vec::new(),
             playcounts: Vec::new(),
+            partial: false,
         }
     }
 

@@ -28,11 +28,12 @@ use crate::share::art::{self, Art};
 use crate::share::milestones::{self, Lane, Mark, Ring, milestones_card};
 use crate::share::model::{
     ShareOptions, ShareRow, cover_keys, lost_empty_text, lost_rows, mods_width, player_summary,
-    potential_rows, stats, subtitle,
+    potential_rows, stats, subtitle, subtitle_with,
 };
 use crate::share::rasters::{self, CachedCovers, CoverKey, Fetch, HttpFetch};
 use crate::share::stars::stars_card;
 use crate::table::{when_day, when_short};
+use crate::timeline_view::{coverage_note, first_label};
 use crate::{
     ShareAccount, ShareAccountRow, ShareArt, ShareBadge, ShareItem, ShareLost, ShareMark,
     ShareMilestoneLane, ShareMilestonePlay, ShareMilestones, ShareMod, SharePotential,
@@ -348,6 +349,12 @@ pub fn render_images(
         images.push(draw(&badge, 520.0, badge.get_image_height(), BADGE_FILE)?);
     }
 
+    let note = coverage_note(scan.coverage, zone);
+    let first = first_label(
+        scan.timeline
+            .as_ref()
+            .is_some_and(|timeline| timeline.partial),
+    );
     if let Some(card) = scan
         .timeline
         .as_ref()
@@ -358,7 +365,8 @@ pub fn render_images(
         picture.set_art(share_art(&art));
         picture.set_nick(SharedString::from(scan.player_name.as_str()));
         picture.set_date(day.as_str().into());
-        picture.set_subtitle(card.chart.subtitle.as_str().into());
+        picture.set_subtitle(subtitle_with(&card.chart.subtitle, &note).into());
+        picture.set_first(first.into());
         picture.set_path(card.chart.path.as_str().into());
         picture.set_plays_path(card.chart.plays_path.as_str().into());
         picture.set_ticks(share_marks(&card.chart.ticks));
@@ -395,7 +403,8 @@ pub fn render_images(
         picture.set_art(share_art(&art));
         picture.set_nick(SharedString::from(scan.player_name.as_str()));
         picture.set_date(day.as_str().into());
-        picture.set_subtitle(card.subtitle.as_str().into());
+        picture.set_subtitle(subtitle_with(&card.subtitle, &note).into());
+        picture.set_first(first.into());
         picture.set_track_years(share_marks(&card.years));
         picture.set_track(account::TRACK as f32);
         picture.set_rows(ModelRc::new(VecModel::from(
@@ -437,7 +446,8 @@ pub fn render_images(
         picture.set_art(share_art(&art));
         picture.set_nick(SharedString::from(scan.player_name.as_str()));
         picture.set_date(day.as_str().into());
-        picture.set_subtitle(card.subtitle.as_str().into());
+        picture.set_subtitle(subtitle_with(&card.subtitle, &note).into());
+        picture.set_first(first.into());
         picture.set_sections(ModelRc::new(VecModel::from(
             card.sections
                 .iter()

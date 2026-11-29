@@ -269,6 +269,7 @@ fn a_scan_with_a_history_gets_a_milestones_picture_a_row_taller_for_each_row_of_
         stars: Default::default(),
         formulas: vec![5_000.0],
         playcounts: Vec::new(),
+        partial: false,
     });
     let images = render_images(&scan, &options, &Prepared::default(), &TimeZone::UTC).unwrap();
     let picture = images
@@ -340,6 +341,7 @@ fn a_milestone_dot_sits_on_the_line_it_marks() {
         stars: Default::default(),
         formulas: vec![4_000.0],
         playcounts: Vec::new(),
+        partial: false,
     });
     let images = render_images(&scan, &options, &Prepared::default(), &TimeZone::UTC).unwrap();
     let picture = images
@@ -391,6 +393,7 @@ fn synthetic_scan() -> SavedScan {
         lost_ranked: lost_rows.len(),
         before_cutoff: None,
         timeline: None,
+        coverage: None,
         lost: lost_rows,
         potential: Some(PotentialResult {
             current_pp: 5000.0,

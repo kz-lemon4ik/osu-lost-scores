@@ -71,6 +71,7 @@ mod tests {
             lost_ranked: 0,
             before_cutoff: None,
             timeline: None,
+            coverage: None,
             potential: None,
         }
     }

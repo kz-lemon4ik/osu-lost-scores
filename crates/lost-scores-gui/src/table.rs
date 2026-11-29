@@ -744,6 +744,7 @@ mod tests {
             lost_ranked: rows.len() - 1,
             before_cutoff: None,
             timeline: None,
+            coverage: None,
             lost: rows,
             potential,
         }

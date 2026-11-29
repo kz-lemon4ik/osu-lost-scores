@@ -183,6 +183,7 @@ mod tests {
             stars: Default::default(),
             formulas: Vec::new(),
             playcounts: Vec::new(),
+            partial: false,
         }
     }
 

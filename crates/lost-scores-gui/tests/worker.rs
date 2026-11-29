@@ -12,7 +12,7 @@ use lost_scores_app::history::{self, SavedScan};
 use lost_scores_app::online::Player;
 use lost_scores_app::pipeline::{Api, Event, Source};
 use lost_scores_app::rows::{Hits, LostRow};
-use lost_scores_app::timeline::{SavedFirst, SavedTimeline};
+use lost_scores_app::timeline::{CoverageKind, MonthPlays, SavedFirst, SavedTimeline};
 use lost_scores_core::grade::Grade;
 use lost_scores_core::maps::{FetchedMap, MapCatalog, MapInfo, MapSource, MapStatus};
 use lost_scores_core::missing::OsuFiles;
@@ -38,6 +38,7 @@ struct Fake {
     statistics: bool,
     failure: Option<u16>,
     expired_maps: bool,
+    playcounts: Vec<MonthPlays>,
 }
 
 impl Fake {
@@ -47,6 +48,7 @@ impl Fake {
             statistics: true,
             failure: None,
             expired_maps: false,
+            playcounts: Vec::new(),
         }
     }
 
@@ -119,7 +121,7 @@ impl Api for Fake {
                 pp: self.statistics.then_some(1000.0),
                 accuracy: self.statistics.then_some(98.0),
                 global_rank: Some(1),
-                playcounts: Vec::new(),
+                playcounts: self.playcounts.clone(),
             })
         } else {
             Err(ApiError::Status {
@@ -245,6 +247,47 @@ fn a_scan_of_an_empty_folder_finishes_and_is_saved() {
     assert_eq!(history::load(&done.folder).unwrap(), done.scan);
     assert_eq!(history::list(&job.scans_dir).len(), 1);
     assert!(matches!(messages.last(), Some(Message::Refreshed(None))));
+}
+
+#[test]
+fn a_scan_without_replays_of_the_player_has_no_history() {
+    let _serial = serial();
+    let root = tempfile::tempdir().unwrap();
+    let job = job(root.path());
+    let sink = Recorder::open();
+    run(&job, &mut Fake::known(), &sink);
+    let listed = history::list(&job.scans_dir);
+    let saved = history::load(&listed[0].folder).unwrap();
+    assert_eq!(saved.timeline, None);
+    assert_eq!(
+        saved.coverage.map(|coverage| coverage.kind),
+        Some(CoverageKind::None)
+    );
+}
+
+#[test]
+fn a_scan_tells_how_much_of_the_play_its_replays_cover() {
+    let _serial = serial();
+    let root = tempfile::tempdir().unwrap();
+    let job = job(root.path());
+    one_ranked_play(&job);
+    let played = 1_700_000_000;
+    let month = |back: i64, count| MonthPlays {
+        time: played - back * 2_678_400,
+        count,
+    };
+    let mut api = Fake {
+        playcounts: vec![month(40, 900), month(0, 100)],
+        ..Fake::known()
+    };
+    run(&job, &mut api, &Recorder::open());
+    let listed = history::list(&job.scans_dir);
+    let saved = history::load(&listed[0].folder).unwrap();
+    let coverage = saved.coverage.expect("the scan tells its coverage");
+    assert_eq!(coverage.kind, CoverageKind::Partial);
+    assert_eq!(coverage.first, Some(played));
+    assert_eq!((coverage.missing, coverage.late), (0.9, true));
+    assert!(saved.timeline.is_some_and(|timeline| timeline.partial));
 }
 
 const SAMPLE: &[u8] = include_bytes!("../../lost-scores-app/tests/fixtures/sample.osu");
@@ -643,6 +686,7 @@ fn one_lost_play() -> SavedScan {
         lost_ranked: 1,
         before_cutoff: None,
         timeline: None,
+        coverage: None,
         lost: vec![LostRow {
             pp: 400.0,
             kept_pp: 380.0,
@@ -818,6 +862,7 @@ fn history_milestones_get_their_covers_with_the_scan() {
         stars: Default::default(),
         formulas: Vec::new(),
         playcounts: Vec::new(),
+        partial: false,
     });
     let mut fetch = Pictures { asked: Vec::new() };
     create_images(&job, &scan, root.path(), None, &mut |_| {}, &mut fetch);

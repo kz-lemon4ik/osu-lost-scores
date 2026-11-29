@@ -20,6 +20,7 @@ use crate::rows::{
     LostRow, OnlineRow, PotentialRow, online_rows, potential_rows, printable, rows as lost_rows,
 };
 use crate::setup;
+use crate::timeline::{self, Coverage};
 use crate::timings::Timings;
 
 const OSU_DB_STALE_AFTER: i64 = 30 * 24 * 60 * 60;
@@ -583,6 +584,10 @@ pub fn fill_set_ids(
 const NO_STATISTICS: &str =
     "The osu! API sent no statistics for this player; the Potential Top is left out";
 
+pub fn coverage(replays: &[ScannedReplay], player: &Player) -> Option<Coverage> {
+    Some(timeline::coverage(replays, &player.playcounts, unix_now()))
+}
+
 pub fn history(
     osu_dir: &Path,
     replays: &[ScannedReplay],
@@ -664,6 +669,7 @@ pub fn saved(
         potential: top,
         before_cutoff: Some(found.before_cutoff),
         timeline: None,
+        coverage: None,
     }
 }
 

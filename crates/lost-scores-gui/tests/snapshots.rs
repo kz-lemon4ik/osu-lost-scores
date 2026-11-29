@@ -529,6 +529,7 @@ fn fake_scan(unicode: bool) -> SavedScan {
         lost_ranked: lost.len() - 3,
         before_cutoff: None,
         timeline: None,
+        coverage: None,
         lost,
         potential: Some(PotentialResult {
             current_pp: 8557.4,
@@ -1350,6 +1351,7 @@ fn milestones_timeline() -> lost_scores_app::timeline::SavedTimeline {
         stars: Default::default(),
         formulas: vec![7_400.0, 8_600.0, 8_450.0],
         playcounts,
+        partial: false,
     };
     let reached = |series: &dyn Fn(&TimelinePoint) -> f64| {
         (1..=8)

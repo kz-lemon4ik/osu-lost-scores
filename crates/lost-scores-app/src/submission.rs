@@ -45,6 +45,7 @@ mod tests {
             lost_ranked: 2,
             before_cutoff: None,
             timeline: None,
+            coverage: None,
             potential: None,
         }
     }
@@ -77,6 +78,7 @@ mod tests {
             stars: Default::default(),
             formulas: vec![8_000.0],
             playcounts: Vec::new(),
+            partial: false,
         });
         kept.potential = Some(PotentialResult {
             current_pp: 8_000.0,

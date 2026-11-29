@@ -2226,7 +2226,7 @@ mod tests {
         };
         assert_eq!(left("Milestones"), 26.0);
         assert_eq!(left("2016"), 26.0);
-        let legend = ElementHandle::find_by_accessible_label(&window, "first by today's formula")
+        let legend = ElementHandle::find_by_accessible_label(&window, "by today's formula")
             .next()
             .unwrap();
         assert!(legend.absolute_position().x + legend.size().width <= 624.0);
@@ -2252,7 +2252,7 @@ mod tests {
         history_with_one_first(&state);
         state.set_feature(2);
         settle();
-        let note = "deleted by osu! \u{b7} from your osu! profile \u{b7} earlier: 18 Aug 2024";
+        let note = "deleted by osu! \u{b7} from the osu! profile \u{b7} earlier: 18 Aug 2024";
         state.set_history_lanes(lanes_of_cards(vec![ShareMilestonePlay {
             title: "Song".into(),
             version: "Insane".into(),

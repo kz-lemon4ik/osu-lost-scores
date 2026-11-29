@@ -176,6 +176,14 @@ pub fn subtitle(scan: &SavedScan, options: &ShareOptions) -> String {
     )
 }
 
+pub fn subtitle_with(subtitle: &str, note: &str) -> String {
+    if note.is_empty() {
+        subtitle.to_owned()
+    } else {
+        format!("{subtitle} \u{b7} {note}")
+    }
+}
+
 const NO_LOST: &str = "No lost plays found";
 
 pub fn lost_empty_text(scan: &SavedScan) -> String {
@@ -230,7 +238,7 @@ mod tests {
 
     use super::{
         MAX_IMAGE_ROWS, ShareOptions, lost_count, lost_empty_text, lost_rows, mods_width,
-        potential_rows, stats, subtitle,
+        potential_rows, stats, subtitle, subtitle_with,
     };
 
     const MADE_AT: i64 = 1_794_649_471;
@@ -321,6 +329,7 @@ mod tests {
             lost_ranked: lost.iter().filter(|row| row.status.gives_pp()).count(),
             before_cutoff: None,
             timeline: None,
+            coverage: None,
             lost,
             potential,
         }
@@ -546,6 +555,15 @@ mod tests {
     }
 
     #[test]
+    fn a_picture_of_a_part_of_the_replays_says_so_under_its_title() {
+        assert_eq!(subtitle_with("pp plays", ""), "pp plays");
+        assert_eq!(
+            subtitle_with("pp plays", "Replays here start in Jul 2021"),
+            "pp plays \u{b7} Replays here start in Jul 2021"
+        );
+    }
+
+    #[test]
     fn the_player_summary_tells_the_rank_pp_now_lost_pp_reworks_and_peak() {
         use lost_scores_app::timeline::{SavedSystem, SavedTimeline};
         use lost_scores_core::timeline::{ReworkChange, TimelinePoint};
@@ -594,6 +612,7 @@ mod tests {
             stars: Default::default(),
             formulas: Vec::new(),
             playcounts: Vec::new(),
+            partial: false,
         });
         let full = super::player_summary(&shown);
         assert_eq!(

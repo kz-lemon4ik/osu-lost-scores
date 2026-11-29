@@ -387,6 +387,13 @@ fn reached_by(value: f64, next: &mut u32, step: u32, slack: f64) -> Vec<u32> {
     reached
 }
 
+fn steps_of(play: &TimelinePlay, mut reached: Vec<u32>) -> Vec<u32> {
+    if play.online {
+        reached.drain(..reached.len().saturating_sub(1));
+    }
+    reached
+}
+
 fn crossings(
     series: &dyn Fn(i64) -> (f64, f64),
     samples: &[i64],
@@ -546,7 +553,7 @@ pub fn build(plays: &[TimelinePlay], eras: &Eras, total: Total) -> Timeline {
             .filter_map(|play| rated(play, system).map(|value| (play, value)))
             .max_by(|a, b| a.1.total_cmp(&b.1));
         if let Some((play, value)) = best {
-            for milestone in milestones_of(value, &mut next, 100) {
+            for milestone in steps_of(play, milestones_of(value, &mut next, 100)) {
                 firsts_then.push(FirstPlay {
                     milestone,
                     time: at,
@@ -598,6 +605,7 @@ pub fn build(plays: &[TimelinePlay], eras: &Eras, total: Total) -> Timeline {
                 && !held[index]
                 && gained[index]
                 && let Some((play, value)) = best
+                && (!play.online || index + 1 == reached)
             {
                 regains.push(FirstPlay {
                     milestone: (index as u32 + 1) * 100,
@@ -618,7 +626,7 @@ pub fn build(plays: &[TimelinePlay], eras: &Eras, total: Total) -> Timeline {
     let mut next = 100;
     for play in &sorted {
         let value = live_pp(play);
-        for milestone in milestones_of(value, &mut next, 100) {
+        for milestone in steps_of(play, milestones_of(value, &mut next, 100)) {
             let then = rated(play, system_at(eras.starts, play.time).unwrap_or(0)).unwrap_or(0.0);
             firsts_now.push(FirstPlay {
                 milestone,
@@ -743,7 +751,7 @@ fn star_firsts(
             .filter_map(|play| stars(play, system).map(|value| (play, value)))
             .max_by(|a, b| a.1.total_cmp(&b.1));
         if let Some((play, value)) = best {
-            for milestone in reached_by(value, &mut next, 1, STAR_SLACK) {
+            for milestone in steps_of(play, reached_by(value, &mut next, 1, STAR_SLACK)) {
                 then.push(first(
                     milestone,
                     at,
@@ -763,7 +771,7 @@ fn star_firsts(
         let then = system_at(eras.starts, play.time)
             .and_then(|system| stars(play, system))
             .unwrap_or(0.0);
-        for milestone in reached_by(value, &mut next, 1, STAR_SLACK) {
+        for milestone in steps_of(play, reached_by(value, &mut next, 1, STAR_SLACK)) {
             now.push(first(milestone, play.time, play, then, value));
         }
     }
@@ -1235,6 +1243,72 @@ mod tests {
                 regain(500, 3_500, 2, 530.0, 530.0),
             ]
         );
+    }
+
+    #[test]
+    fn a_play_from_the_profile_fills_only_the_highest_milestone_it_reaches() {
+        let plays = [
+            from_profile(play(0, "a", 0, 100, 100, &[350.0])),
+            play(1, "b", 0, 100, 200, &[620.0]),
+        ];
+        let timeline = build(&plays, &ONE, &sum);
+        let filled = |firsts: &[FirstPlay]| -> Vec<(u32, usize)> {
+            firsts
+                .iter()
+                .map(|first| (first.milestone, first.play))
+                .collect()
+        };
+        assert_eq!(
+            filled(&timeline.firsts_then),
+            [(300, 0), (400, 1), (500, 1), (600, 1)]
+        );
+        assert_eq!(
+            filled(&timeline.firsts_now),
+            [(300, 0), (400, 1), (500, 1), (600, 1)]
+        );
+    }
+
+    #[test]
+    fn a_play_from_the_profile_wins_back_only_the_highest_milestone_it_reaches() {
+        let plays = [
+            play(0, "a", 0, 100, 100, &[550.0, 250.0]),
+            from_profile(play(1, "b", 0, 100, 2_000, &[0.0, 510.0])),
+        ];
+        let timeline = build(&plays, &TWO, &sum);
+        let won_back: Vec<u32> = timeline
+            .regains
+            .iter()
+            .map(|first| first.milestone)
+            .collect();
+        assert_eq!(won_back, [500]);
+    }
+
+    #[test]
+    fn a_play_from_the_profile_fills_only_the_highest_star_it_reaches() {
+        let plays = [
+            from_profile(starred(
+                play(0, "a", 0, 100, 100, &[100.0]),
+                &[4.2],
+                true,
+                false,
+            )),
+            starred(play(1, "b", 0, 100, 200, &[200.0]), &[6.1], true, false),
+        ];
+        let timeline = build(&plays, &ONE, &sum);
+        let filled = |firsts: &[FirstPlay]| -> Vec<(u32, usize)> {
+            firsts
+                .iter()
+                .map(|first| (first.milestone, first.play))
+                .collect()
+        };
+        for stars in [
+            &timeline.stars_then,
+            &timeline.stars_now,
+            &timeline.stars_then_strict,
+        ] {
+            assert_eq!(filled(&stars.pass), [(4, 0), (5, 1), (6, 1)]);
+            assert_eq!(filled(&stars.full_combo), [(4, 0), (5, 1), (6, 1)]);
+        }
     }
 
     fn starred(play: TimelinePlay, stars: &[f64], full_combo: bool, perfect: bool) -> TimelinePlay {

@@ -17,6 +17,7 @@ use lost_scores_app::rows::thousands;
 use lost_scores_app::session::{self as stored, Session as Login};
 use lost_scores_app::setup::Settings;
 use lost_scores_app::shared::{self, Shared};
+use lost_scores_app::timeline::CoverageKind;
 use lost_scores_app::updates::latest_release;
 use lost_scores_app::{cache, history, keys, replays, setup, submission};
 use osu_api::{ApiError, Credentials, Http, Picture, Server, UserKey};
@@ -37,6 +38,7 @@ use crate::send::{self, Call, Courier, Reply};
 use crate::share::render::{PICTURES_VERSION, ShareImage, drawn_version, images_in};
 use crate::share::upload::{self, Choices};
 use crate::table::{Column, Tab, Table, when, when_short};
+use crate::timeline_view::{coverage_note, first_label};
 use crate::update::{self, Outcome};
 use crate::view::{RowsModel, foot, mods_width, score_info};
 use crate::worker::{self, Job, Message, Sink};
@@ -2417,9 +2419,13 @@ impl Session {
                 self.reason.replace(done.scan.zero_reason());
                 self.show_results(&done.scan);
                 self.register(&done.folder, &done.scan);
-                self.window
-                    .global::<State>()
-                    .set_history_busy(done.scan.timeline.is_none());
+                self.window.global::<State>().set_history_busy(
+                    done.scan.timeline.is_none()
+                        && done
+                            .scan
+                            .coverage
+                            .is_none_or(|found| found.kind != CoverageKind::None),
+                );
             }
             Message::History(done) => {
                 if self.folder.borrow().as_deref() == Some(done.folder.as_path()) {
@@ -2613,8 +2619,27 @@ impl Session {
     fn show_history(&self, scan: &history::SavedScan) {
         *self.timeline.borrow_mut() = scan.timeline.clone();
         self.show_card(scan);
+        self.show_coverage(scan);
         self.redraw_history();
         self.window.global::<State>().set_history_busy(false);
+    }
+
+    fn show_coverage(&self, scan: &history::SavedScan) {
+        let state = self.window.global::<State>();
+        let partial = scan
+            .timeline
+            .as_ref()
+            .is_some_and(|timeline| timeline.partial);
+        let gone = scan
+            .coverage
+            .is_some_and(|found| found.kind == CoverageKind::None);
+        state.set_history_first(first_label(partial).into());
+        state.set_history_note(coverage_note(scan.coverage, &TimeZone::system()).into());
+        state.set_history_gone(if gone {
+            format!("No replays of {} in this folder", scan.player_name).into()
+        } else {
+            slint::SharedString::new()
+        });
     }
 
     fn show_card(&self, scan: &history::SavedScan) {
@@ -3987,6 +4012,7 @@ mod tests {
             lost_ranked: 0,
             before_cutoff: None,
             timeline: None,
+            coverage: None,
             potential: None,
         }
     }
@@ -4080,6 +4106,7 @@ mod tests {
             stars: Default::default(),
             formulas: vec![1_200.0],
             playcounts: Vec::new(),
+            partial: false,
         }
     }
 
@@ -4614,6 +4641,99 @@ mod tests {
         session.handle(Message::History(Box::new(Finished { scan, folder })));
         assert!(!state.get_history_busy());
         assert!(state.get_history_ready());
+    }
+
+    fn covered(
+        kind: lost_scores_app::timeline::CoverageKind,
+        late: bool,
+    ) -> lost_scores_app::history::SavedScan {
+        let mut scan = saved_scan();
+        scan.coverage = Some(lost_scores_app::timeline::Coverage {
+            kind,
+            first: Some(1_625_140_800),
+            missing: 0.4,
+            late,
+        });
+        let mut timeline = small_timeline();
+        timeline.partial = kind == lost_scores_app::timeline::CoverageKind::Partial;
+        timeline.playcounts = vec![lost_scores_app::timeline::MonthPlays {
+            time: 1_448_928_000,
+            count: 257,
+        }];
+        scan.timeline = Some(timeline);
+        scan
+    }
+
+    #[test]
+    fn a_scan_without_replays_of_the_player_says_so_in_milestones() {
+        let (window, session, root) = session(1440.0);
+        let state = window.global::<State>();
+        let mut scan = saved_scan();
+        scan.player_name = "Synthetic".into();
+        scan.coverage = Some(lost_scores_app::timeline::Coverage::NONE);
+        session.show_scan(0, None, &scan);
+        state.set_feature(2);
+        slint::platform::update_timers_and_animations();
+        let shown = |label: &str| {
+            i_slint_backend_testing::ElementHandle::find_by_accessible_label(&window, label).count()
+        };
+        assert_eq!(shown("No replays of Synthetic in this folder"), 1);
+        assert_eq!(shown("Scan again"), 0);
+        assert_eq!(shown("no replays"), 1);
+        assert_eq!(state.get_summary_peak(), "");
+        assert_eq!(state.get_summary_reworks(), "");
+        begin(&session);
+        session.handle(Message::Finished(Box::new(Finished {
+            scan,
+            folder: scan_folder(root.path(), false),
+        })));
+        assert!(!state.get_history_busy(), "there is nothing to count");
+    }
+
+    #[test]
+    fn a_scan_whose_replays_start_late_says_when_and_calls_nothing_first() {
+        use lost_scores_app::timeline::CoverageKind;
+
+        let (window, session, _root) = session(1440.0);
+        let state = window.global::<State>();
+        session.show_scan(0, None, &covered(CoverageKind::Partial, true));
+        state.set_feature(2);
+        slint::platform::update_timers_and_animations();
+        let shown = |label: &str| {
+            i_slint_backend_testing::ElementHandle::find_by_accessible_label(&window, label).count()
+        };
+        assert_eq!(shown("Replays here start in Jul 2021"), 1);
+        assert!(shown("earliest here") > 0);
+        assert_eq!(shown("first"), 0);
+        let kpis: Vec<(String, String)> = state
+            .get_history_kpis()
+            .iter()
+            .map(|kpi| (kpi.label.to_string(), kpi.value.to_string()))
+            .collect();
+        assert_eq!(kpis[0], ("playing since".into(), "2015".into()));
+        assert_eq!(kpis[2], ("peak pp".into(), "\u{2248}1,200".into()));
+        assert_eq!(state.get_summary_peak(), "\u{2248}1,200");
+        session.show_scan(0, None, &covered(CoverageKind::Partial, false));
+        slint::platform::update_timers_and_animations();
+        assert_eq!(shown("Replays of some months are missing"), 1);
+    }
+
+    #[test]
+    fn a_scan_with_every_replay_says_nothing_about_them() {
+        use lost_scores_app::timeline::CoverageKind;
+
+        let (window, session, _root) = session(1440.0);
+        let state = window.global::<State>();
+        session.show_scan(0, None, &covered(CoverageKind::Full, false));
+        state.set_feature(2);
+        slint::platform::update_timers_and_animations();
+        let shown = |label: &str| {
+            i_slint_backend_testing::ElementHandle::find_by_accessible_label(&window, label).count()
+        };
+        assert!(shown("first") > 0);
+        assert_eq!(shown("earliest here"), 0);
+        assert_eq!(state.get_history_note(), "");
+        assert_eq!(state.get_summary_peak(), "1,200");
     }
 
     #[test]

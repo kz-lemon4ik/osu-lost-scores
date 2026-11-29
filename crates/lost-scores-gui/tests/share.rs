@@ -107,6 +107,7 @@ fn scan(lost_rows: Vec<LostRow>, potential: Option<PotentialResult>) -> SavedSca
         lost_ranked: lost_rows.len(),
         before_cutoff: None,
         timeline: None,
+        coverage: None,
         lost: lost_rows,
         potential,
     }
@@ -167,6 +168,7 @@ fn the_milestones_picture_shows_each_play_in_its_cover_inside_a_thin_frame() {
         stars: Default::default(),
         formulas: Vec::new(),
         playcounts: Vec::new(),
+        partial: false,
     });
     let folder = save(&dir.path().join("scans"), &history).unwrap();
     let options = ShareOptions {
@@ -246,6 +248,7 @@ fn the_account_picture_lists_every_thousand_without_a_chart() {
         stars: Default::default(),
         formulas: Vec::new(),
         playcounts: Vec::new(),
+        partial: false,
     });
     let folder = save(&dir.path().join("scans"), &history).unwrap();
     let options = ShareOptions {
@@ -321,6 +324,7 @@ fn the_stars_picture_shows_a_section_for_each_kind_with_every_level() {
         },
         formulas: Vec::new(),
         playcounts: Vec::new(),
+        partial: false,
     });
     let folder = save(&dir.path().join("scans"), &history).unwrap();
     let options = ShareOptions {

@@ -360,6 +360,7 @@ fn fixture() -> SavedTimeline {
             8_584.0, 8_494.0,
         ],
         playcounts: Vec::new(),
+        partial: false,
     }
 }
 

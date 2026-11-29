@@ -71,11 +71,11 @@ component HistoryChart inherits Rectangle {
             }
             if root.firsts-key == 1 && root.keys >= 2 + root.plays-key: ChartKey {
                 kind: 2;
-                text: "first play worth that pp";
+                text: State.history-first;
             }
             if State.chart-again.length > 0 && root.keys >= 2 + root.plays-key + root.firsts-key: ChartKey {
                 kind: 3;
-                text: "reached again";
+                text: "again";
             }
         }
         plot := Rectangle {
@@ -778,7 +778,12 @@ export component HistoryPanel inherits Rectangle {
                 State.start-scan();
             }
         }
-        if !State.history-ready && !State.history-busy && State.has-results: EmptyState {
+        if !State.history-ready && !State.history-busy && State.has-results && State.history-gone != "": EmptyState {
+            vertical-stretch: 1;
+            title: State.history-gone;
+            text: "Milestones come from the replays osu! keeps on this computer.";
+        }
+        if !State.history-ready && !State.history-busy && State.has-results && State.history-gone == "": EmptyState {
             vertical-stretch: 1;
             title: "No milestones in this scan";
             text: "A new scan builds them from your osu! stable replays and profile. Lazer support is next.";
@@ -817,6 +822,12 @@ export component HistoryPanel inherits Rectangle {
                     }
                     Rectangle { horizontal-stretch: 1; }
                 }
+                if State.history-note != "": Rectangle { height: 8px; }
+                if State.history-note != "": Text {
+                    text: State.history-note;
+                    color: T.warn;
+                    font-size: T.text-body;
+                }
                 Rectangle { height: 12px; }
                 if State.history-view == 0: FadeIn {
                     height: plays-view.preferred-height;
@@ -833,6 +844,7 @@ export component HistoryPanel inherits Rectangle {
                             }
                             Rectangle { height: 14px; }
                             MilestonesLegend {
+                                first: State.history-first;
                                 text-size: T.text-meta;
                                 stacked: root.narrow;
                                 inset: root.narrow ? 0px : 84px;
@@ -868,7 +880,7 @@ export component HistoryPanel inherits Rectangle {
                                 alignment: start;
                                 AccountKey {
                                     ring: false;
-                                    label: "reached by the formula of that day";
+                                    label: State.history-first;
                                 }
                                 AccountKey {
                                     ring: true;
@@ -954,6 +966,7 @@ export component HistoryPanel inherits Rectangle {
                             }
                             Rectangle { height: 12px; }
                             MilestonesLegend {
+                                first: State.history-first;
                                 again: false;
                                 formula-of: "stars";
                                 text-size: T.text-meta;

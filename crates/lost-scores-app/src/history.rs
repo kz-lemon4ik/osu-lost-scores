@@ -11,7 +11,7 @@ use lost_scores_core::files::write_atomic;
 use osu_api::Submission;
 use serde::{Deserialize, Serialize};
 
-use crate::timeline::SavedTimeline;
+use crate::timeline::{Coverage, SavedTimeline};
 
 use crate::pipeline::PotentialResult;
 use crate::rows::{LostRow, OnlineRow};
@@ -38,9 +38,24 @@ pub struct SavedScan {
     pub before_cutoff: Option<usize>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub timeline: Option<SavedTimeline>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub coverage: Option<Coverage>,
 }
 
 impl SavedScan {
+    fn without_borrowed_history(mut self) -> Self {
+        let borrowed = self.coverage.is_none()
+            && self.timeline.as_ref().is_some_and(|timeline| {
+                !timeline.firsts_then.is_empty()
+                    && timeline.firsts_then.iter().all(|first| first.from_profile)
+            });
+        if borrowed {
+            self.timeline = None;
+            self.coverage = Some(Coverage::NONE);
+        }
+        self
+    }
+
     pub fn online(&self) -> &[OnlineRow] {
         self.potential
             .as_ref()
@@ -231,7 +246,9 @@ pub fn remove(
 pub fn load(folder: &Path) -> Result<SavedScan> {
     let file = folder.join(FILE);
     let data = fs::read(&file).with_context(|| format!("cannot read {}", file.display()))?;
-    serde_json::from_slice(&data).with_context(|| format!("cannot parse {}", file.display()))
+    let scan: SavedScan = serde_json::from_slice(&data)
+        .with_context(|| format!("cannot parse {}", file.display()))?;
+    Ok(scan.without_borrowed_history())
 }
 
 pub fn submission(folder: &Path, server: &str) -> Option<Sent> {
@@ -381,6 +398,7 @@ mod tests {
             lost_ranked: 9,
             before_cutoff: None,
             timeline: None,
+            coverage: None,
             potential: None,
         }
     }
@@ -615,6 +633,26 @@ mod tests {
         replace(&folder, &changed).unwrap();
         assert_eq!(load(&folder).unwrap().lost_total, 99);
         assert_eq!(list(dir.path()).len(), 1);
+    }
+
+    #[test]
+    fn an_older_scan_whose_history_is_all_from_the_profile_opens_without_it() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut saved = scan(1_700_000_000);
+        let mut timeline = crate::timeline::tests::sample();
+        timeline.firsts_then[0].from_profile = true;
+        saved.timeline = Some(timeline.clone());
+        let folder = save(dir.path(), &saved).unwrap();
+        let opened = load(&folder).unwrap();
+        assert_eq!(opened.timeline, None);
+        assert_eq!(opened.coverage, Some(crate::timeline::Coverage::NONE));
+        let mut local = timeline.firsts_then[0].clone();
+        local.from_profile = false;
+        timeline.firsts_then.push(local);
+        saved.timeline = Some(timeline);
+        saved.made_at += 1;
+        let folder = save(dir.path(), &saved).unwrap();
+        assert_eq!(load(&folder).unwrap(), saved);
     }
 
     #[test]

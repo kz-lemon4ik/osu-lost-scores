@@ -1,7 +1,7 @@
 use jiff::Timestamp;
 use jiff::tz::TimeZone;
 use lost_scores_app::rows::thousands;
-use lost_scores_app::timeline::{SavedFirst, SavedSystem, SavedTimeline};
+use lost_scores_app::timeline::{Coverage, CoverageKind, SavedFirst, SavedSystem, SavedTimeline};
 use lost_scores_core::timeline::{Moved, ReworkChange, TotalMark};
 
 use crate::table::{month_year, when_short};
@@ -239,6 +239,20 @@ fn moved_name(play: &Moved, all: &[Moved]) -> String {
         format!("{} ({}) [{}]", play.title, play.creator, play.version)
     } else {
         format!("{} [{}]", play.title, play.version)
+    }
+}
+
+pub fn first_label(partial: bool) -> &'static str {
+    if partial { "earliest here" } else { "first" }
+}
+
+pub fn coverage_note(coverage: Option<Coverage>, zone: &TimeZone) -> String {
+    let Some(coverage) = coverage.filter(|found| found.kind == CoverageKind::Partial) else {
+        return String::new();
+    };
+    match coverage.first.filter(|_| coverage.late) {
+        Some(first) => format!("Replays here start in {}", month_year(first, zone)),
+        None => "Replays of some months are missing".to_owned(),
     }
 }
 
@@ -723,6 +737,7 @@ mod tests {
             stars: Default::default(),
             formulas: vec![9_800.0, 8_800.0, 9_050.0, 8_460.0],
             playcounts: Vec::new(),
+            partial: false,
         }
     }
 

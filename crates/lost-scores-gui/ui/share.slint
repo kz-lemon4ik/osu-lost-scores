@@ -877,6 +877,7 @@ export component MilestonePlayView inherits Rectangle {
 }
 
 export component MilestonesChart inherits Rectangle {
+    in property <string> first: "first";
     in property <string> path;
     in property <string> plays-path;
     in property <[ShareMark]> ticks;
@@ -989,11 +990,11 @@ export component MilestonesChart inherits Rectangle {
         }
         if root.firsts.length > 0: ChartKey {
             kind: 3;
-            label: "first play worth that pp";
+            label: root.first;
         }
         if root.again.length > 0: ChartKey {
             kind: 4;
-            label: "reached again";
+            label: "again";
         }
     }
 }
@@ -1066,6 +1067,7 @@ export component MilestonesLegend inherits VerticalLayout {
     in property <length> text-size: 12.5px;
     in property <length> inset: 72px;
     in property <bool> again: true;
+    in property <string> first: "first";
     in property <bool> stacked;
     in property <string> formula-of: "pp";
     padding-left: root.inset;
@@ -1076,17 +1078,17 @@ export component MilestonesLegend inherits VerticalLayout {
         alignment: start;
         LegendFrame {
             ring: 0;
-            label: "first to reach it";
+            label: root.first;
             text-size: root.text-size;
         }
         if root.again: LegendFrame {
             ring: 1;
-            label: "reached again";
+            label: "again";
             text-size: root.text-size;
         }
         LegendFrame {
             ring: 2;
-            label: "first by today's formula";
+            label: "by today's formula";
             text-size: root.text-size;
         }
         if !root.stacked: FormulaOf {
@@ -1130,6 +1132,7 @@ export component ShareMilestones inherits Window {
     in property <ShareArt> art;
     in property <string> nick;
     in property <string> date;
+    in property <string> first: "first";
     in property <string> subtitle;
     in property <string> path;
     in property <string> plays-path;
@@ -1163,6 +1166,7 @@ export component ShareMilestones inherits Window {
                 avatar: root.avatar;
             }
             MilestonesChart {
+                first: root.first;
                 path: root.path;
                 plays-path: root.plays-path;
                 ticks: root.ticks;
@@ -1225,7 +1229,9 @@ export component ShareMilestones inherits Window {
                         }
                     }
                 }
-                MilestonesLegend { }
+                MilestonesLegend {
+                    first: root.first;
+                }
             }
             ShareFooter {
                 art: root.art;
@@ -1277,6 +1283,7 @@ export component ShareAccount inherits Window {
     in property <ShareArt> art;
     in property <string> nick;
     in property <string> date;
+    in property <string> first: "first";
     in property <string> subtitle;
     in property <[ShareMark]> track-years;
     in property <length> track: 470px;
@@ -1435,7 +1442,7 @@ export component ShareAccount inherits Window {
                 alignment: start;
                 AccountKey {
                     ring: false;
-                    label: "reached by the formula of that day";
+                    label: root.first;
                 }
                 AccountKey {
                     ring: true;
@@ -1463,6 +1470,7 @@ export component ShareStars inherits Window {
     in property <ShareArt> art;
     in property <string> nick;
     in property <string> date;
+    in property <string> first: "first";
     in property <string> subtitle;
     in property <[ShareStarSection]> sections;
     in property <int> rows;
@@ -1546,6 +1554,7 @@ export component ShareStars inherits Window {
                     }
                 }
                 MilestonesLegend {
+                    first: root.first;
                     again: false;
                     formula-of: "stars";
                 }

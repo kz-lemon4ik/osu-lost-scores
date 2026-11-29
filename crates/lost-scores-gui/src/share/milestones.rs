@@ -334,17 +334,22 @@ pub fn stats(timeline: &SavedTimeline) -> Option<Stats> {
             .map(|rework| rework.after - rework.before)
             .sum(),
     );
+    let started = timeline.playcounts.first().map(|month| month.time);
+    let since = started
+        .filter(|_| timeline.partial)
+        .or(timeline.first_play)
+        .unwrap_or(first.time);
     Some(Stats {
-        since: year_of(timeline.first_play.unwrap_or(first.time)).to_string(),
+        since: year_of(since).to_string(),
         now: thousands(last.kept),
         peak: format!(
             "{}{}",
-            about(approximate_at(&timeline.systems, peak.time)),
+            about(timeline.partial || approximate_at(&timeline.systems, peak.time)),
             thousands(peak.kept)
         ),
         reworks: format!(
             "{}{reworks}",
-            about(estimated && reworks_tone != Tone::Plain)
+            about((estimated || timeline.partial) && reworks_tone != Tone::Plain)
         ),
         reworks_tone,
     })
@@ -419,7 +424,7 @@ fn note(play: &SavedFirst, zone: &TimeZone) -> String {
         play.deleted.then(|| "deleted by osu!".to_owned()),
         play.overweighted.then(|| "overweighted map".to_owned()),
         play.from_profile
-            .then(|| "from your osu! profile".to_owned()),
+            .then(|| "from the osu! profile".to_owned()),
         earlier,
     ]
     .into_iter()
@@ -732,7 +737,7 @@ mod tests {
 
     use super::{
         BOTTOM, CHART_HEIGHT, CHART_WIDTH, Lane, Ring, Side, TOP, Tone, chart, chart_in,
-        milestones_card, moments,
+        milestones_card, moments, note,
     };
     use crate::share::rasters::CoverKey;
 
@@ -825,6 +830,7 @@ mod tests {
             stars: Default::default(),
             formulas: vec![3_000.0, 4_000.0],
             playcounts: Vec::new(),
+            partial: false,
         }
     }
 
@@ -840,6 +846,13 @@ mod tests {
 
     fn labels(marks: &[super::Mark]) -> Vec<&str> {
         marks.iter().map(|mark| mark.label.as_str()).collect()
+    }
+
+    #[test]
+    fn a_play_of_the_profile_is_named_without_calling_the_reader_its_player() {
+        let mut play = play(1, 500, 1_500_000_000, 510.0, 500.0);
+        play.from_profile = true;
+        assert_eq!(note(&play, &TimeZone::UTC), "from the osu! profile");
     }
 
     #[test]

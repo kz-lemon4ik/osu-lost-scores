@@ -375,6 +375,7 @@ mod tests {
             lost_ranked: 0,
             before_cutoff: None,
             timeline: None,
+            coverage: None,
             potential: None,
         };
         scan.potential = Some(lost_scores_app::pipeline::PotentialResult {
@@ -510,6 +511,7 @@ mod tests {
             lost_ranked: 0,
             before_cutoff: None,
             timeline: None,
+            coverage: None,
             potential: None,
         };
         let table = Table::in_zone(&scan, &TimeZone::UTC);
@@ -566,6 +568,7 @@ mod tests {
             lost_ranked: 1,
             before_cutoff: None,
             timeline: None,
+            coverage: None,
             potential: None,
         };
         let table = Table::in_zone(&scan, &TimeZone::UTC);
@@ -598,6 +601,7 @@ mod tests {
             lost_ranked: 3,
             before_cutoff: None,
             timeline: None,
+            coverage: None,
             potential: None,
         };
         let table = std::rc::Rc::new(std::cell::RefCell::new(Table::in_zone(
@@ -656,6 +660,7 @@ mod tests {
             lost_ranked: 1,
             before_cutoff: None,
             timeline: None,
+            coverage: None,
             potential: None,
         };
         let table = Table::in_zone(&scan, &TimeZone::UTC);
@@ -685,6 +690,7 @@ mod tests {
             lost_ranked: 1,
             before_cutoff: None,
             timeline: None,
+            coverage: None,
             potential: None,
         };
         Table::in_zone(&scan, &TimeZone::UTC)
@@ -779,6 +785,7 @@ mod tests {
             lost_ranked: 0,
             before_cutoff: None,
             timeline: None,
+            coverage: None,
             potential: None,
         };
         let table = Table::in_zone(

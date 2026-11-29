@@ -189,6 +189,7 @@ fn execute(job: &Job, api: &mut dyn Api, sink: &dyn Sink) -> Result<Outcome> {
     proceed!();
     sink.send(Message::Saving);
     let mut scan = pipeline::saved(&job.source, job.include_all, &player, found, result);
+    scan.coverage = pipeline::coverage(&read.scan.replays, &player);
     let folder = history::save(&job.scans_dir, &scan)?;
     if !sink.send(Message::Finished(Box::new(Finished {
         scan: scan.clone(),
@@ -303,6 +304,7 @@ fn refresh(
         }
     };
     let mut updated = pipeline::saved(&job.source, job.include_all, player, found, result);
+    updated.coverage = pipeline::coverage(&scan.replays, player);
     updated.timeline = pipeline::history(
         osu,
         &scan.replays,
