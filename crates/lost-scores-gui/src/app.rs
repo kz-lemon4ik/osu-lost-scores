@@ -311,18 +311,13 @@ impl Session {
         state.set_log(ModelRc::from(self.log.clone()));
         state.set_rows(ModelRc::from(self.rows.clone()));
         state.set_version(env!("CARGO_PKG_VERSION").into());
-        match setup::resolve_osu_dir(None) {
-            Ok(dir) => state.set_osu_dir(show_path(&dir).into()),
-            Err(_) => self.complain(NEEDS_FOLDER),
-        }
-        *self.settings.borrow_mut() = load_settings();
+        self.open_settings();
         self.restore_size();
         {
             let settings = self.settings.borrow();
             state.set_scores_to_show(i32::from(clamped_scores(settings.scores_to_show)));
             state.set_stars_strict(settings.strict_stars);
         }
-        self.note_update();
         self.show_tab(self.tab.get());
         self.bind(&state);
         self.bind_extras(&state);
@@ -342,6 +337,18 @@ impl Session {
         ) {
             self.check_updates(false);
         }
+    }
+
+    fn open_settings(&self) {
+        let state = self.window.global::<State>();
+        let before = load_settings();
+        let known = before.osu_dir.is_some() || before.player.is_some();
+        match setup::resolve_osu_dir(None) {
+            Ok(dir) => state.set_osu_dir(show_path(&dir).into()),
+            Err(_) => self.complain(NEEDS_FOLDER),
+        }
+        *self.settings.borrow_mut() = load_settings();
+        self.note_update(known);
     }
 
     fn restore(self: &Rc<Self>, login: Option<Login>, credentials: Option<Credentials>) {
@@ -559,13 +566,9 @@ impl Session {
         }
     }
 
-    fn note_update(&self) {
+    fn note_update(&self, known: bool) {
         let current = env!("CARGO_PKG_VERSION");
-        let (seen, known) = {
-            let settings = self.settings.borrow();
-            let known = settings.osu_dir.is_some() || settings.player.is_some();
-            (settings.version_seen.clone(), known)
-        };
+        let seen = self.settings.borrow().version_seen.clone();
         if seen.as_deref() == Some(current) {
             return;
         }
@@ -2889,6 +2892,7 @@ mod tests {
                 unsafe { std::env::set_var(name, home.path().join(folder)) };
             }
             unsafe { std::env::set_var("LOST_SCORES_SERVER", "http://127.0.0.1:9") };
+            unsafe { std::env::set_var("USER", "nobody-plays-here") };
             state.1 = Some(home);
         }
         state.0 += 1;
@@ -4301,22 +4305,46 @@ mod tests {
         let (window, session, _root) = session(1400.0);
         let state = window.global::<State>();
         let current = env!("CARGO_PKG_VERSION");
-        session.note_update();
+        session.note_update(false);
         assert_eq!(state.get_status(), "", "a first start is no update");
         session.settings.borrow_mut().version_seen = None;
-        session.settings.borrow_mut().player = Some("Synthetic".into());
-        session.note_update();
+        session.note_update(true);
         assert!(
             state.get_status().contains(current),
             "{}",
             state.get_status()
         );
         session.say("");
-        session.note_update();
+        session.note_update(true);
         assert_eq!(state.get_status(), "");
         session.settings.borrow_mut().version_seen = Some("0.7.27".into());
-        session.note_update();
+        session.note_update(false);
         assert!(state.get_status().contains(current));
+    }
+
+    #[test]
+    fn a_first_start_that_finds_osu_by_itself_is_no_update() {
+        let _files = files();
+        let (window, session, root) = session(1400.0);
+        let state = window.global::<State>();
+        let data = std::path::PathBuf::from(std::env::var_os("XDG_DATA_HOME").unwrap());
+        let known = data.join("osuconfig").join("osupath");
+        let _ = std::fs::remove_file(setup::config_file().unwrap());
+        std::fs::create_dir_all(known.parent().unwrap()).unwrap();
+        std::fs::write(&known, osu_folder(&root.path().join("found"))).unwrap();
+        session.open_settings();
+        let found = session.settings.borrow().osu_dir.clone();
+        let first = state.get_status();
+        session.say("");
+        session.settings.borrow_mut().version_seen = None;
+        setup::save_settings(&setup::config_file().unwrap(), &session.settings.borrow()).unwrap();
+        session.open_settings();
+        let second = state.get_status();
+        std::fs::remove_file(&known).unwrap();
+        std::fs::remove_file(setup::config_file().unwrap()).unwrap();
+        assert!(found.is_some(), "the folder was not found");
+        assert_eq!(first, "", "a first start is no update");
+        assert!(second.contains(env!("CARGO_PKG_VERSION")), "{second}");
     }
 
     #[test]
