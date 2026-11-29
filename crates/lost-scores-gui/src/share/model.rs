@@ -1,4 +1,3 @@
-use jiff::tz::TimeZone;
 use lost_scores_app::ago::ago;
 use lost_scores_app::history::SavedScan;
 use lost_scores_app::pipeline::PotentialResult;
@@ -7,7 +6,6 @@ use lost_scores_core::grade::Grade;
 use lost_scores_core::maps::MapStatus;
 
 use crate::share::rasters::CoverKey;
-use crate::table::when_short;
 use crate::view::{lost_text, weighted_text};
 
 pub const MAX_IMAGE_ROWS: usize = 250;
@@ -178,42 +176,46 @@ pub fn lost_empty_text(scan: &SavedScan) -> String {
     scan.zero_reason().unwrap_or_else(|| NO_LOST.to_owned())
 }
 
-pub fn badge_lost_line(scan: &SavedScan, options: &ShareOptions) -> String {
-    let ranked = scan.lost.iter().filter(|row| row.status.gives_pp()).count();
-    let plural = |count: usize| if count == 1 { "play" } else { "plays" };
-    if scan.lost.is_empty() && scan.before_cutoff == Some(0) {
-        return "No replays before 9 Oct 2024".to_owned();
-    }
-    let outside_top = scan
-        .potential
-        .as_ref()
-        .is_some_and(|top| top.lost_in_top == 0);
-    if !options.include_all && ranked > 0 && outside_top {
-        return format!("{ranked} lost {}, none in your top 200", plural(ranked));
-    }
-    if options.include_all {
-        format!(
-            "{} lost {}, {} ranked",
-            scan.lost.len(),
-            plural(scan.lost.len()),
-            ranked
-        )
-    } else {
-        format!("{} lost {} on ranked maps", ranked, plural(ranked))
-    }
+#[derive(Clone, Debug, PartialEq)]
+pub struct PlayerSummary {
+    pub rank: String,
+    pub pp: String,
+    pub lost: String,
+    pub reworks: String,
+    pub reworks_tone: crate::share::milestones::Tone,
+    pub peak: String,
 }
 
-pub fn badge_when_line(scan: &SavedScan, zone: &TimeZone) -> String {
-    let day = when_short(scan.made_at, zone);
-    match scan.potential.as_ref().and_then(|p| p.global_rank) {
-        Some(rank) => format!("#{} · {day}", thousands(f64::from(rank))),
-        None => day,
+pub fn player_summary(scan: &SavedScan) -> PlayerSummary {
+    let top = scan.potential.as_ref();
+    let stats = scan
+        .timeline
+        .as_ref()
+        .and_then(crate::share::milestones::stats);
+    PlayerSummary {
+        rank: top
+            .and_then(|top| top.global_rank)
+            .map_or_else(String::new, |rank| {
+                format!("#{}", thousands(f64::from(rank)))
+            }),
+        pp: top.map_or_else(String::new, |top| thousands(top.current_pp)),
+        lost: top.map_or_else(String::new, |top| {
+            thousands((top.potential_pp - top.current_pp).max(0.0))
+        }),
+        reworks: stats
+            .as_ref()
+            .map_or_else(String::new, |stats| stats.reworks.clone()),
+        reworks_tone: stats
+            .as_ref()
+            .map_or(crate::share::milestones::Tone::Plain, |stats| {
+                stats.reworks_tone
+            }),
+        peak: stats.map_or_else(String::new, |stats| stats.peak),
     }
 }
 
 #[cfg(test)]
 mod tests {
-    use jiff::tz::TimeZone;
     use lost_scores_app::history::{SavedScan, VERSION};
     use lost_scores_app::pipeline::PotentialResult;
     use lost_scores_app::rows::{Hits, LostRow, PotentialRow};
@@ -221,8 +223,8 @@ mod tests {
     use lost_scores_core::maps::MapStatus;
 
     use super::{
-        MAX_IMAGE_ROWS, ShareOptions, badge_lost_line, badge_when_line, lost_count,
-        lost_empty_text, lost_rows, mods_width, potential_rows, stats, subtitle,
+        MAX_IMAGE_ROWS, ShareOptions, lost_count, lost_empty_text, lost_rows, mods_width,
+        potential_rows, stats, subtitle,
     };
 
     const MADE_AT: i64 = 1_794_649_471;
@@ -446,7 +448,7 @@ mod tests {
     }
 
     #[test]
-    fn an_empty_picture_and_the_badge_say_why_nothing_was_lost() {
+    fn an_empty_picture_says_why_nothing_was_lost() {
         let mut scan = scan(Vec::new(), None);
         assert_eq!(lost_empty_text(&scan), "No lost plays found");
         scan.before_cutoff = Some(0);
@@ -454,35 +456,10 @@ mod tests {
             lost_empty_text(&scan),
             "No replays from before 9 October 2024, when osu! stopped deleting beaten scores"
         );
-        assert_eq!(
-            badge_lost_line(&scan, &options(10, false, false)),
-            "No replays before 9 Oct 2024"
-        );
         scan.before_cutoff = Some(812);
         assert_eq!(
             lost_empty_text(&scan),
             "No lost plays among your 812 replays from before 9 October 2024"
-        );
-        assert_eq!(
-            badge_lost_line(&scan, &options(10, false, false)),
-            "0 lost plays on ranked maps"
-        );
-    }
-
-    #[test]
-    fn lost_plays_outside_the_top_show_on_the_badge() {
-        let mut top = potential(Vec::new(), None);
-        top.lost_in_top = 0;
-        let scan = scan(
-            vec![
-                lost(300.0, MapStatus::Ranked, ""),
-                lost(280.0, MapStatus::Ranked, "HD"),
-            ],
-            Some(top),
-        );
-        assert_eq!(
-            badge_lost_line(&scan, &options(10, false, false)),
-            "2 lost plays, none in your top 200"
         );
     }
 
@@ -496,10 +473,6 @@ mod tests {
             "peppy scammed me for 0 of them!"
         );
         assert_eq!(mods_width(&[]), 0.0);
-        assert_eq!(
-            badge_lost_line(&scan, &options(10, false, false)),
-            "0 lost plays on ranked maps"
-        );
     }
 
     #[test]
@@ -541,28 +514,62 @@ mod tests {
     }
 
     #[test]
-    fn the_badge_lines_follow_include_and_the_rank() {
-        let plain = scan(
-            vec![
-                lost(300.0, MapStatus::Ranked, ""),
-                lost(200.0, MapStatus::Loved, ""),
-                lost(100.0, MapStatus::Ranked, ""),
+    fn the_player_summary_tells_the_rank_pp_now_lost_pp_reworks_and_peak() {
+        use lost_scores_app::timeline::{SavedSystem, SavedTimeline};
+        use lost_scores_core::timeline::{ReworkChange, TimelinePoint};
+
+        let mut shown = scan(Vec::new(), Some(potential(Vec::new(), Some(14_856))));
+        let empty = super::player_summary(&shown);
+        assert_eq!(
+            (empty.rank.as_str(), empty.pp.as_str(), empty.lost.as_str()),
+            ("#14,856", "5,000", "13")
+        );
+        assert_eq!((empty.reworks.as_str(), empty.peak.as_str()), ("", ""));
+        let point = |time: i64, kept: f64| TimelinePoint {
+            time,
+            kept,
+            all: kept,
+            today: kept,
+        };
+        shown.timeline = Some(SavedTimeline {
+            made_at: MADE_AT,
+            first_play: Some(1_500_000_000),
+            systems: vec![
+                SavedSystem {
+                    start: 0,
+                    name: "Old".into(),
+                    approximate: true,
+                },
+                SavedSystem {
+                    start: 1_600_000_000,
+                    name: "New".into(),
+                    approximate: false,
+                },
             ],
-            Some(potential(Vec::new(), Some(1234))),
-        );
+            points: vec![point(1_500_000_000, 5_200.0), point(MADE_AT, 5_000.0)],
+            reworks: vec![ReworkChange {
+                system: 1,
+                time: 1_600_000_000,
+                before: 5_400.0,
+                after: 5_000.0,
+                moved: Vec::new(),
+            }],
+            firsts_then: Vec::new(),
+            firsts_now: Vec::new(),
+            regains: Vec::new(),
+            totals_then: Vec::new(),
+            totals_now: Vec::new(),
+            stars: Default::default(),
+            formulas: Vec::new(),
+            playcounts: Vec::new(),
+        });
+        let full = super::player_summary(&shown);
         assert_eq!(
-            badge_lost_line(&plain, &options(10, false, false)),
-            "2 lost plays on ranked maps"
+            (full.reworks.as_str(), full.peak.as_str()),
+            ("\u{2248}\u{2212}400", "\u{2248}5,200")
         );
-        assert_eq!(
-            badge_lost_line(&plain, &options(10, true, false)),
-            "3 lost plays, 2 ranked"
-        );
-        assert_eq!(
-            badge_when_line(&plain, &TimeZone::UTC),
-            "#1,234 · 14 Nov 2026"
-        );
-        let unranked = scan(Vec::new(), Some(potential(Vec::new(), None)));
-        assert_eq!(badge_when_line(&unranked, &TimeZone::UTC), "14 Nov 2026");
+        assert_eq!(full.reworks_tone, crate::share::milestones::Tone::Down);
+        let unranked = super::player_summary(&scan(Vec::new(), None));
+        assert_eq!((unranked.rank.as_str(), unranked.lost.as_str()), ("", ""));
     }
 }

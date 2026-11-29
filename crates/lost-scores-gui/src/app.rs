@@ -794,16 +794,6 @@ impl Session {
         self.relist(index);
         state.set_scan_date(when_short(scan.made_at, &zone).into());
         state.set_has_results(true);
-        state.set_summary_lost(
-            scan.potential
-                .as_ref()
-                .map_or_else(Default::default, |top| {
-                    thousands((top.potential_pp - top.current_pp).max(0.0)).into()
-                }),
-        );
-        if let Some(rank) = scan.potential.as_ref().and_then(|top| top.global_rank) {
-            state.set_rank(format!("#{}", thousands(f64::from(rank))).into());
-        }
         self.show_history(scan);
         self.refresh_shared();
         self.show_tab(self.tab.get());
@@ -2429,25 +2419,18 @@ impl Session {
     fn show_history(&self, scan: &history::SavedScan) {
         *self.timeline.borrow_mut() = scan.timeline.clone();
         let state = self.window.global::<State>();
-        let stats = scan
-            .timeline
-            .as_ref()
-            .and_then(crate::share::milestones::stats);
-        state.set_summary_peak(
-            stats
-                .as_ref()
-                .map_or_else(Default::default, |stats| stats.peak.as_str().into()),
-        );
-        state.set_summary_reworks(
-            stats
-                .as_ref()
-                .map_or_else(Default::default, |stats| stats.reworks.as_str().into()),
-        );
-        state.set_summary_reworks_tone(stats.map_or(0, |stats| match stats.reworks_tone {
+        let summary = crate::share::model::player_summary(scan);
+        if !summary.rank.is_empty() {
+            state.set_rank(summary.rank.as_str().into());
+        }
+        state.set_summary_lost(summary.lost.as_str().into());
+        state.set_summary_peak(summary.peak.as_str().into());
+        state.set_summary_reworks(summary.reworks.as_str().into());
+        state.set_summary_reworks_tone(match summary.reworks_tone {
             crate::share::milestones::Tone::Plain => 0,
             crate::share::milestones::Tone::Up => 1,
             crate::share::milestones::Tone::Down => 3,
-        }));
+        });
         self.redraw_history();
         state.set_history_busy(false);
     }

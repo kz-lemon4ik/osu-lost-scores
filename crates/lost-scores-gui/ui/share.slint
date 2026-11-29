@@ -577,6 +577,24 @@ export component SharePotential inherits Window {
     }
 }
 
+component BadgeStat inherits VerticalLayout {
+    in property <string> value;
+    in property <string> label;
+    in property <color> tone: #ffffff;
+    spacing: 0px;
+    Text {
+        text: root.value;
+        color: root.tone;
+        font-size: 22px;
+        font-weight: 600;
+    }
+    Text {
+        text: root.label;
+        color: T.k;
+        font-size: 12px;
+    }
+}
+
 export component ShareBadge inherits Window {
     default-font-family: "Fredoka";
     default-font-size: 14px;
@@ -584,17 +602,15 @@ export component ShareBadge inherits Window {
     in property <image> avatar;
     in property <ShareArt> art;
     in property <string> nick;
-    in property <string> pp-from;
-    in property <string> pp-to;
-    in property <string> pp-delta;
-    in property <string> accuracy-from;
-    in property <string> accuracy-to;
-    in property <string> accuracy-delta;
-    in property <bool> accuracy-rises;
+    in property <string> rank;
+    in property <string> pp;
+    in property <string> date;
     in property <string> lost;
-    in property <string> rank-date;
+    in property <string> reworks;
+    in property <int> reworks-tone;
+    in property <string> peak;
     out property <length> image-height: 140px;
-    out property <bool> lost-fits: lost-text.preferred-width <= lost-text.width;
+    out property <bool> summary-fits: stats.preferred-width <= stats.width && line.preferred-width <= line.width;
     width: 520px;
     height: 140px;
     background: transparent;
@@ -610,11 +626,11 @@ export component ShareBadge inherits Window {
         }
         VerticalLayout {
             x: 140px;
-            y: 18px;
+            y: 14px;
             width: 362px;
-            height: 104px;
+            height: 112px;
             alignment: center;
-            spacing: 3px;
+            spacing: 2px;
             HorizontalLayout {
                 spacing: 8px;
                 Text {
@@ -634,73 +650,51 @@ export component ShareBadge inherits Window {
                     }
                 }
             }
-            HorizontalLayout {
-                spacing: 5px;
-                alignment: start;
-                Text {
-                    text: root.pp-from;
+            line := HorizontalLayout {
+                spacing: 6px;
+                if root.rank != "": Text {
+                    text: root.rank;
                     color: #ffffff;
                     font-size: 15px;
                     font-weight: 600;
                 }
-                Text {
-                    text: "→";
+                if root.rank != "" && root.pp != "": Text {
+                    text: "\u{b7}";
                     color: T.arrow;
                     font-size: 15px;
                 }
-                Text {
-                    text: root.pp-to;
-                    color: T.up;
-                    font-size: 15px;
-                    font-weight: 600;
-                }
-                Text {
-                    text: root.pp-delta;
-                    color: T.up;
-                    font-size: 13px;
-                    vertical-alignment: bottom;
-                }
-            }
-            HorizontalLayout {
-                spacing: 5px;
-                alignment: start;
-                Text {
-                    text: root.accuracy-from;
+                if root.pp != "": Text {
+                    text: root.pp + " pp";
                     color: #ffffff;
                     font-size: 15px;
                     font-weight: 600;
                 }
+                Rectangle { horizontal-stretch: 1; }
                 Text {
-                    text: "→";
-                    color: T.arrow;
-                    font-size: 15px;
-                }
-                Text {
-                    text: root.accuracy-to;
-                    color: root.accuracy-rises ? T.up : T.down;
-                    font-size: 15px;
-                    font-weight: 600;
-                }
-                Text {
-                    text: root.accuracy-delta;
-                    color: root.accuracy-rises ? T.up : T.down;
-                    font-size: 13px;
-                    vertical-alignment: bottom;
+                    text: root.date;
+                    color: T.meta;
+                    font-size: 12.5px;
+                    vertical-alignment: center;
                 }
             }
-            HorizontalLayout {
-                spacing: 8px;
-                lost-text := Text {
-                    text: root.lost;
-                    color: T.meta;
-                    font-size: 12.5px;
-                    overflow: elide;
-                    horizontal-stretch: 1;
+            Rectangle { height: 4px; }
+            stats := HorizontalLayout {
+                spacing: 24px;
+                alignment: start;
+                if root.lost != "": BadgeStat {
+                    value: root.lost;
+                    label: "lost pp";
+                    tone: T.lost;
                 }
-                Text {
-                    text: root.rank-date;
-                    color: T.meta;
-                    font-size: 12.5px;
+                if root.reworks != "": BadgeStat {
+                    value: root.reworks;
+                    label: "pp from reworks";
+                    tone: root.reworks-tone == 1 ? T.up : root.reworks-tone == 2 ? T.down : #ffffff;
+                }
+                if root.peak != "": BadgeStat {
+                    value: root.peak;
+                    label: "peak pp";
+                    tone: T.up;
                 }
             }
         }

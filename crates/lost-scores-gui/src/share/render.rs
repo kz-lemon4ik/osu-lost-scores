@@ -27,12 +27,12 @@ use crate::share::account::{self, account_card};
 use crate::share::art::{self, Art};
 use crate::share::milestones::{self, Lane, Mark, Ring, milestones_card};
 use crate::share::model::{
-    ShareOptions, ShareRow, badge_lost_line, badge_when_line, cover_keys, lost_empty_text,
-    lost_rows, mods_width, potential_rows, stats, subtitle,
+    ShareOptions, ShareRow, cover_keys, lost_empty_text, lost_rows, mods_width, player_summary,
+    potential_rows, stats, subtitle,
 };
 use crate::share::rasters::{self, CachedCovers, CoverKey, Fetch, HttpFetch};
 use crate::share::stars::stars_card;
-use crate::table::when_day;
+use crate::table::{when_day, when_short};
 use crate::view::{color, status_chip};
 use crate::{
     ShareAccount, ShareAccountRow, ShareArt, ShareBadge, ShareItem, ShareLost, ShareMark,
@@ -327,19 +327,18 @@ pub fn render_images(
         images.push(draw(&top, 980.0, top.get_image_height(), POTENTIAL_FILE)?);
 
         let badge = ShareBadge::new()?;
+        let summary = player_summary(scan);
         badge.set_backdrop(art.backdrop_badge.clone());
         badge.set_avatar(avatar(&prepared.badge_avatar));
         badge.set_art(share_art(&art));
         badge.set_nick(SharedString::from(scan.player_name.as_str()));
-        badge.set_pp_from(card.pp_from.as_str().into());
-        badge.set_pp_to(card.pp_to.as_str().into());
-        badge.set_pp_delta(card.pp_delta.as_str().into());
-        badge.set_accuracy_from(card.accuracy_from.as_str().into());
-        badge.set_accuracy_to(card.accuracy_to.as_str().into());
-        badge.set_accuracy_delta(card.accuracy_delta.as_str().into());
-        badge.set_accuracy_rises(card.accuracy_rises);
-        badge.set_lost(badge_lost_line(scan, options).into());
-        badge.set_rank_date(badge_when_line(scan, zone).into());
+        badge.set_rank(summary.rank.as_str().into());
+        badge.set_pp(summary.pp.as_str().into());
+        badge.set_date(when_short(scan.made_at, zone).into());
+        badge.set_lost(summary.lost.as_str().into());
+        badge.set_reworks(summary.reworks.as_str().into());
+        badge.set_reworks_tone(summary.reworks_tone as i32);
+        badge.set_peak(summary.peak.as_str().into());
         images.push(draw(&badge, 520.0, badge.get_image_height(), BADGE_FILE)?);
     }
 
