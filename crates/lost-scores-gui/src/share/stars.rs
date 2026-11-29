@@ -34,12 +34,26 @@ impl StarsCard {
     }
 }
 
-pub fn stars_card(timeline: &SavedTimeline, zone: &TimeZone) -> Option<StarsCard> {
+pub fn has_strict(timeline: &SavedTimeline) -> bool {
     let stars = &timeline.stars;
+    [&stars.then_strict, &stars.now_strict].iter().any(|side| {
+        [&side.pass, &side.full_combo, &side.perfect]
+            .iter()
+            .any(|kind| !kind.is_empty())
+    })
+}
+
+pub fn stars_card(timeline: &SavedTimeline, zone: &TimeZone, strict: bool) -> Option<StarsCard> {
+    let stars = &timeline.stars;
+    let (then, now) = if strict && has_strict(timeline) {
+        (&stars.then_strict, &stars.now_strict)
+    } else {
+        (&stars.then, &stars.now)
+    };
     let kinds = [
-        ("Pass", &stars.then.pass, &stars.now.pass),
-        ("Full combo", &stars.then.full_combo, &stars.now.full_combo),
-        ("Perfect", &stars.then.perfect, &stars.now.perfect),
+        ("Pass", &then.pass, &now.pass),
+        ("Full combo", &then.full_combo, &now.full_combo),
+        ("Perfect", &then.perfect, &now.perfect),
     ];
     let sections: Vec<StarSection> = kinds
         .iter()
@@ -64,9 +78,9 @@ pub fn stars_card(timeline: &SavedTimeline, zone: &TimeZone) -> Option<StarsCard
     };
     Some(StarsCard {
         subtitle: format!("passes, full combos and perfects, {low}\u{2605} to {high}\u{2605}"),
-        best_pass: best(&stars.then.pass),
-        best_full_combo: best(&stars.then.full_combo),
-        best_perfect: best(&stars.then.perfect),
+        best_pass: best(&then.pass),
+        best_full_combo: best(&then.full_combo),
+        best_perfect: best(&then.perfect),
         sections,
     })
 }
@@ -158,6 +172,7 @@ mod tests {
                 },
             ),
             &TimeZone::UTC,
+            false,
         )
         .unwrap();
         let titles: Vec<&str> = card.sections.iter().map(|section| section.title).collect();
@@ -205,6 +220,7 @@ mod tests {
                 SavedStars::default(),
             ),
             &TimeZone::UTC,
+            false,
         )
         .unwrap();
         let lane = &card.sections[0].lanes[0];
@@ -225,9 +241,38 @@ mod tests {
         assert!(
             stars_card(
                 &timeline(SavedStars::default(), SavedStars::default()),
-                &TimeZone::UTC
+                &TimeZone::UTC,
+                false,
             )
             .is_none()
         );
+    }
+
+    #[test]
+    fn the_strict_card_leaves_out_plays_with_easier_mods() {
+        let mut shown = timeline(
+            SavedStars {
+                pass: vec![star(1, 5, 5.2, 5.3), star(2, 6, 6.1, 6.2)],
+                ..SavedStars::default()
+            },
+            SavedStars::default(),
+        );
+        assert!(!super::has_strict(&shown));
+        let levels = |card: &super::StarsCard| -> Vec<u32> {
+            card.sections[0]
+                .lanes
+                .iter()
+                .map(|lane| lane.milestone)
+                .collect()
+        };
+        let plain = stars_card(&shown, &TimeZone::UTC, true).unwrap();
+        assert_eq!(levels(&plain), [6, 5], "older scans have no strict lists");
+        shown.stars.then_strict.pass = vec![star(1, 5, 5.2, 5.3)];
+        assert!(super::has_strict(&shown));
+        let strict = stars_card(&shown, &TimeZone::UTC, true).unwrap();
+        assert_eq!(levels(&strict), [5]);
+        assert_eq!(strict.best_pass, "5.20\u{2605}");
+        let all = stars_card(&shown, &TimeZone::UTC, false).unwrap();
+        assert_eq!(levels(&all), [6, 5]);
     }
 }

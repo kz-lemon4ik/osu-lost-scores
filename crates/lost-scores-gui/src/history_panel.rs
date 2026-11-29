@@ -12,7 +12,7 @@ use crate::share::art::{MODS, buffer};
 use crate::share::milestones::{Chart, Mark, Scale, chart_in, lanes_of, moments, size_for};
 use crate::share::rasters::{self, CoverKey};
 use crate::share::render::{lane_items, share_marks};
-use crate::share::stars::stars_card;
+use crate::share::stars::{has_strict, stars_card};
 use crate::timeline_view::{Bar, TimelineView};
 use crate::{AccountItem, BarItem, ChartMedal, ChartTick, KpiItem, State};
 
@@ -67,6 +67,7 @@ pub fn milestones(
         state.set_history_star_kinds(ModelRc::default());
         state.set_history_star_lanes(ModelRc::default());
         state.set_history_star_best(ModelRc::default());
+        state.set_has_strict_stars(false);
         return;
     };
     let lanes = lanes_of(
@@ -104,7 +105,8 @@ pub fn milestones(
             })
             .collect::<Vec<_>>(),
     )));
-    let stars = stars_card(timeline, zone);
+    state.set_has_strict_stars(has_strict(timeline));
+    let stars = stars_card(timeline, zone, state.get_stars_strict());
     let sections = stars
         .as_ref()
         .map(|card| card.sections.as_slice())
@@ -194,6 +196,7 @@ fn bars(items: &[Bar]) -> ModelRc<BarItem> {
                 tip: bar.tip.as_str().into(),
                 pp: bar.pp.as_str().into(),
                 best: bar.best,
+                divider: bar.divider.into(),
             })
             .collect::<Vec<_>>(),
     ))

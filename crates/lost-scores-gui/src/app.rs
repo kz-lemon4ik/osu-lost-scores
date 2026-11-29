@@ -1,4 +1,5 @@
 use std::cell::{Cell, RefCell};
+use std::collections::HashSet;
 use std::ffi::{OsStr, OsString};
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
@@ -33,7 +34,7 @@ use crate::previews::{Wanted, picture_tops, plan, render_all, step_target};
 use crate::scan::{LOGIN_EXPIRED, NEEDS_ACCOUNT, NEEDS_FOLDER, Phase, ScanState, check_folders};
 use crate::scans::{delete_folders, older_done, older_prompt, reread};
 use crate::send::{self, Call, Courier, Reply};
-use crate::share::render::{ShareImage, images_in};
+use crate::share::render::{PICTURES_VERSION, ShareImage, drawn_version, images_in};
 use crate::share::upload::{self, Choices};
 use crate::table::{Column, Tab, Table, when, when_short};
 use crate::update::{self, Outcome};
@@ -81,6 +82,8 @@ struct Session {
     player: Cell<Option<u32>>,
     shown_player: Cell<Option<u32>>,
     card_player: Cell<Option<u32>>,
+    redraws: Cell<bool>,
+    redrawn: RefCell<HashSet<PathBuf>>,
     open_row: Cell<usize>,
     timeline: RefCell<Option<lost_scores_app::timeline::SavedTimeline>>,
     epoch: Cell<u64>,
@@ -235,6 +238,8 @@ impl Session {
             player: Cell::new(None),
             shown_player: Cell::new(None),
             card_player: Cell::new(None),
+            redraws: Cell::new(false),
+            redrawn: RefCell::new(HashSet::new()),
             open_row: Cell::new(0),
             timeline: RefCell::new(None),
             epoch: Cell::new(0),
@@ -248,6 +253,7 @@ pub fn run_with(prepare: impl FnOnce(&MainWindow)) -> Result<()> {
     slint::set_xdg_app_id(APP_ID)?;
     prepare(&window);
     let session = Session::create(&window);
+    session.redraws.set(true);
     let closed = session.closed.clone();
     let leaving = session.clone();
     window.window().on_close_requested(move || {
@@ -307,7 +313,9 @@ impl Session {
         {
             let settings = self.settings.borrow();
             state.set_scores_to_show(i32::from(clamped_scores(settings.scores_to_show)));
+            state.set_stars_strict(settings.strict_stars);
         }
+        self.note_update();
         self.show_tab(self.tab.get());
         self.bind(&state);
         self.bind_extras(&state);
@@ -533,6 +541,50 @@ impl Session {
         }
     }
 
+    fn pick_strict_stars(&self, strict: bool) {
+        let state = self.window.global::<State>();
+        state.set_stars_strict(strict);
+        self.change_settings(|settings| settings.strict_stars = strict);
+        self.redraw_history();
+        if state.get_has_images() {
+            self.draw_images();
+        }
+    }
+
+    fn note_update(&self) {
+        let current = env!("CARGO_PKG_VERSION");
+        let (seen, known) = {
+            let settings = self.settings.borrow();
+            let known = settings.osu_dir.is_some() || settings.player.is_some();
+            (settings.version_seen.clone(), known)
+        };
+        if seen.as_deref() == Some(current) {
+            return;
+        }
+        self.change_settings(|settings| settings.version_seen = Some(current.to_owned()));
+        if seen.is_some() || known {
+            self.say(&format!(
+                "Updated to {current}: a new scan shows everything it brings"
+            ));
+            self.log(&format!("Updated to {current}"));
+        }
+    }
+
+    fn redraw_old_pictures(&self) {
+        if !self.redraws.get() {
+            return;
+        }
+        let Some(folder) = self.folder.borrow().clone() else {
+            return;
+        };
+        let state = self.window.global::<State>();
+        let old = state.get_has_images() && drawn_version(&folder) < PICTURES_VERSION;
+        if old && !state.get_drawing_images() && self.redrawn.borrow_mut().insert(folder) {
+            self.log("Drawing the pictures of this scan anew: they are of an older version");
+            self.draw_images();
+        }
+    }
+
     fn commit_scores(&self, text: &str) {
         if let Some(count) = setup::scores_to_show_typed(text) {
             let state = self.window.global::<State>();
@@ -674,6 +726,8 @@ impl Session {
             session.window.global::<State>().set_history_view(view);
             session.redraw_chart();
         });
+        let session = self.clone();
+        state.on_stars_strict_picked(move |strict| session.pick_strict_stars(strict));
         let session = self.clone();
         state.on_history_star_kind_picked(move |kind| {
             session.window.global::<State>().set_history_star_kind(kind);
@@ -877,6 +931,7 @@ impl Session {
         state.set_has_results(true);
         self.show_history(scan);
         self.refresh_shared();
+        self.redraw_old_pictures();
         self.show_tab(self.tab.get());
         self.show_sent();
         self.refresh_sent();
@@ -4156,6 +4211,81 @@ mod tests {
     }
 
     #[test]
+    fn the_strict_star_choice_is_kept_and_redraws_the_stars() {
+        let _files = files();
+        let (window, session, _root) = session(1400.0);
+        let state = window.global::<State>();
+        session.bind_extras(&state);
+        let star = |milestone: u32, then: f64| lost_scores_app::timeline::SavedFirst {
+            milestone,
+            then,
+            now: then,
+            ..small_timeline().firsts_then[0].clone()
+        };
+        let mut timeline = small_timeline();
+        timeline.stars.then.pass = vec![star(5, 5.2), star(6, 6.1)];
+        timeline.stars.now.pass = timeline.stars.then.pass.clone();
+        timeline.stars.then_strict.pass = vec![star(5, 5.2)];
+        timeline.stars.now_strict.pass = vec![star(5, 5.2)];
+        let mut scan = saved_scan();
+        scan.timeline = Some(timeline);
+        session.show_scan(0, None, &scan);
+        assert!(state.get_has_strict_stars());
+        assert_eq!(state.get_history_star_lanes().row_count(), 2);
+        state.invoke_stars_strict_picked(true);
+        assert!(state.get_stars_strict());
+        assert_eq!(state.get_history_star_lanes().row_count(), 1);
+        assert!(setup::load_settings(&setup::config_file().unwrap()).strict_stars);
+        state.invoke_stars_strict_picked(false);
+        assert_eq!(state.get_history_star_lanes().row_count(), 2);
+    }
+
+    #[test]
+    fn an_updated_program_says_so_once() {
+        let _files = files();
+        let (window, session, _root) = session(1400.0);
+        let state = window.global::<State>();
+        let current = env!("CARGO_PKG_VERSION");
+        session.note_update();
+        assert_eq!(state.get_status(), "", "a first start is no update");
+        session.settings.borrow_mut().version_seen = None;
+        session.settings.borrow_mut().player = Some("Synthetic".into());
+        session.note_update();
+        assert!(
+            state.get_status().contains(current),
+            "{}",
+            state.get_status()
+        );
+        session.say("");
+        session.note_update();
+        assert_eq!(state.get_status(), "");
+        session.settings.borrow_mut().version_seen = Some("0.7.27".into());
+        session.note_update();
+        assert!(state.get_status().contains(current));
+    }
+
+    #[test]
+    fn pictures_of_an_older_version_are_drawn_anew_once() {
+        let _files = files();
+        let (_window, session, root) = session(1400.0);
+        let folder = root.path().join("old scan");
+        std::fs::create_dir_all(&folder).unwrap();
+        *session.folder.borrow_mut() = Some(folder.clone());
+        *session.renderer.borrow_mut() = Some(folder.join("no renderer"));
+        session.window.global::<State>().set_has_images(true);
+        let redrawn = || session.redrawn.borrow().contains(&folder);
+        session.redraw_old_pictures();
+        assert!(!redrawn(), "only the running program redraws");
+        session.redraws.set(true);
+        std::fs::write(folder.join("pictures.version"), "2").unwrap();
+        session.redraw_old_pictures();
+        assert!(!redrawn(), "these pictures are new enough");
+        std::fs::remove_file(folder.join("pictures.version")).unwrap();
+        session.redraw_old_pictures();
+        assert!(redrawn());
+    }
+
+    #[test]
     fn the_card_never_shows_the_numbers_of_another_player() {
         use lost_scores_app::pipeline::PotentialResult;
 
@@ -4692,7 +4822,11 @@ mod tests {
         let expected = drawn_previews(&window, 1.25);
         let handles = i_slint_backend_testing::ElementHandle::find_by_element_type_name;
         let tops: Vec<f32> = handles(&window, "PreviewCard")
-            .map(|card| card.absolute_position().y + crate::previews::CARD_HEAD)
+            .zip(&expected)
+            .map(|(card, picture)| {
+                let head = card.size().height - picture.1 - crate::previews::CARD_FOOT;
+                card.absolute_position().y + head
+            })
             .collect();
         assert!(!tops.is_empty());
         let images: Vec<_> = handles(&window, "Image").collect();

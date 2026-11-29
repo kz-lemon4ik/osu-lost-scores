@@ -18,6 +18,7 @@ pub struct ShareOptions {
     pub count: usize,
     pub include_all: bool,
     pub show_lost_in_top: bool,
+    pub strict_stars: bool,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -151,7 +152,7 @@ pub fn mods_width(rows: &[ShareRow]) -> f32 {
 pub fn stats(potential: &PotentialResult) -> Stats {
     Stats {
         pp_from: thousands(potential.current_pp),
-        pp_to: format!("{}pp", thousands(potential.potential_pp)),
+        pp_to: format!("{} pp", thousands(potential.potential_pp)),
         pp_delta: format!("({:+.1})", potential.potential_pp - potential.current_pp),
         accuracy_from: format!("{:.2}%", potential.current_accuracy),
         accuracy_to: format!("{:.2}%", potential.potential_accuracy),
@@ -326,6 +327,7 @@ mod tests {
             count,
             include_all,
             show_lost_in_top,
+            strict_stars: false,
         }
     }
 
@@ -506,7 +508,7 @@ mod tests {
         let result = potential(Vec::new(), None);
         let card = stats(&result);
         assert_eq!(card.pp_from, "5,000");
-        assert_eq!(card.pp_to, "5,013pp");
+        assert_eq!(card.pp_to, "5,013 pp");
         assert_eq!(card.pp_delta, "(+12.5)");
         assert_eq!(card.accuracy_from, "98.10%");
         assert_eq!(card.accuracy_to, "98.07%");

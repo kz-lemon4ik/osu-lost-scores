@@ -1,20 +1,22 @@
 import { T } from "theme.slint";
 import { State } from "state.slint";
 import { BackButton, ScanSelector, ScansMenu } from "results.slint";
-import { EmptyState, HintArea, Segments } from "widgets.slint";
+import { EmptyState, HintArea, Segments, TickBox } from "widgets.slint";
 import { MilestoneFrame, MilestonesChart, MilestonesLegend, ShareMilestoneLane, ShareMilestonePlay } from "share.slint";
 
 component ChartKey inherits HorizontalLayout {
-    in property <bool> fill;
+    in property <int> kind;
     in property <string> text;
     spacing: 6px;
     VerticalLayout {
         alignment: center;
         Rectangle {
-            width: 16px;
-            height: root.fill ? 10px : 3px;
-            border-radius: root.fill ? 2px : 1.5px;
-            background: root.fill ? #a28aea52 : #a28aea;
+            width: root.kind < 2 ? 16px : 10px;
+            height: root.kind == 0 ? 3px : 10px;
+            border-radius: root.kind == 0 ? 1.5px : root.kind == 1 ? 2px : 5px;
+            background: root.kind == 0 ? #a28aea : root.kind == 1 ? #a28aea52 : root.kind == 2 ? #ffffff : transparent;
+            border-width: root.kind == 3 ? 2px : 0px;
+            border-color: #ffffff;
         }
     }
     Text {
@@ -27,14 +29,19 @@ component ChartKey inherits HorizontalLayout {
 
 component HistoryChart inherits Rectangle {
     property <length> plot-height: State.chart-plot-height * 1px;
+    property <int> keys: 1;
     border-radius: 12px;
     background: T.row;
     height: card.preferred-height;
-    init => {
+    function measure() {
         State.chart-resized((root.width - 32px) / 1px);
+        root.keys = root.width >= 780px ? 4 : root.width >= 680px ? 3 : root.width >= 520px ? 2 : 1;
+    }
+    init => {
+        root.measure();
     }
     changed width => {
-        State.chart-resized((root.width - 32px) / 1px);
+        root.measure();
     }
     card := VerticalLayout {
         padding-left: 16px;
@@ -52,13 +59,21 @@ component HistoryChart inherits Rectangle {
                 font-weight: 600;
                 vertical-alignment: center;
             }
-            if State.chart-plays != "": ChartKey {
-                fill: false;
+            ChartKey {
+                kind: 0;
                 text: "pp of that day";
             }
-            if State.chart-plays != "": ChartKey {
-                fill: true;
+            if State.chart-plays != "" && root.keys >= 2: ChartKey {
+                kind: 1;
                 text: "plays a month";
+            }
+            if State.chart-firsts.length > 0 && root.keys >= 3: ChartKey {
+                kind: 2;
+                text: "first play worth that pp";
+            }
+            if State.chart-again.length > 0 && root.keys >= 4: ChartKey {
+                kind: 3;
+                text: "reached again";
             }
         }
         plot := Rectangle {
@@ -306,67 +321,76 @@ export component ReworkBars inherits VerticalLayout {
             vertical-alignment: center;
         }
     }
-    for r in State.rework-bars: Rectangle {
-        height: 36px;
-        border-radius: 8px;
-        background: T.card;
-        HorizontalLayout {
-            padding-left: 12px;
-            padding-right: 12px;
-            spacing: 10px;
-            Rectangle {
-                width: 270px;
-                Text {
-                    width: parent.width;
-                    height: parent.height;
-                    text: r.label;
-                    color: T.lbl;
-                    font-size: T.text-body;
-                    overflow: elide;
-                    vertical-alignment: center;
-                }
-                if r.tip != "": HintArea {
-                    tip: r.tip;
-                    anchor: parent.absolute-position;
-                    anchor-height: parent.height;
-                }
-            }
-            Rectangle {
-                horizontal-stretch: 1;
-                property <length> half: self.width / 2;
-                property <length> room: self.half - 44px;
+    for r in State.rework-bars: VerticalLayout {
+        if r.divider != "": Text {
+            height: 30px;
+            text: r.divider;
+            color: T.meta;
+            font-size: T.text-small;
+            vertical-alignment: center;
+        }
+        Rectangle {
+            height: 36px;
+            border-radius: 8px;
+            background: T.card;
+            HorizontalLayout {
+                padding-left: 12px;
+                padding-right: 12px;
+                spacing: 10px;
                 Rectangle {
-                    x: parent.half;
-                    width: 1px;
-                    height: parent.height;
-                    background: #ffffff26;
+                    width: 270px;
+                    Text {
+                        width: parent.width;
+                        height: parent.height;
+                        text: r.label;
+                        color: T.lbl;
+                        font-size: T.text-body;
+                        overflow: elide;
+                        vertical-alignment: center;
+                    }
+                    if r.tip != "": HintArea {
+                        tip: r.tip;
+                        anchor: parent.absolute-position;
+                        anchor-height: parent.height;
+                    }
                 }
-                if r.tone != 0: Rectangle {
-                    x: r.up ? parent.half + 1px : parent.half - r.value * parent.room;
-                    y: (parent.height - 14px) / 2;
-                    width: max(2px, r.value * parent.room);
-                    height: 14px;
-                    border-radius: 3px;
-                    background: r.tone == 4 ? #ffffff38 : r.up ? #b3ff66 : #ff6666d9;
+                Rectangle {
+                    horizontal-stretch: 1;
+                    property <length> half: self.width / 2;
+                    property <length> room: self.half - 44px;
+                    Rectangle {
+                        x: parent.half;
+                        width: 1px;
+                        height: parent.height;
+                        background: #ffffff26;
+                    }
+                    if r.tone != 0: Rectangle {
+                        x: r.up ? parent.half + 1px : parent.half - r.value * parent.room;
+                        y: (parent.height - 14px) / 2;
+                        width: max(2px, r.value * parent.room);
+                        height: 14px;
+                        border-radius: 3px;
+                        background: r.tone == 4 ? #ffffff38 : r.up ? #b3ff66 : #ff6666d9;
+                    }
+                    Text {
+                        x: r.tone == 0 ? parent.half + 7px : r.up ? parent.half + r.value * parent.room + 7px : parent.half - r.value * parent.room - 7px - self.width;
+                        text: r.text;
+                        color: r.tone == 0 || r.tone == 4 ? T.meta : r.up ? #b3ff66 : #ff6666;
+                        font-size: T.text-meta;
+                        font-weight: r.tone == 4 ? 400 : 600;
+                        vertical-alignment: center;
+                        height: parent.height;
+                    }
                 }
-                Text {
-                    x: r.tone == 0 ? parent.half + 7px : r.up ? parent.half + r.value * parent.room + 7px : parent.half - r.value * parent.room - 7px - self.width;
-                    text: r.text;
-                    color: r.tone == 0 || r.tone == 4 ? T.meta : r.up ? #b3ff66 : #ff6666;
-                    font-size: T.text-meta;
-                    font-weight: r.tone == 4 ? 400 : 600;
+                if root.has-pp: Text {
+                    width: 150px;
+                    text: r.pp;
+                    color: r.best ? #b3ff66 : T.meta;
+                    font-size: T.text-body;
+                    font-weight: r.best ? 600 : 400;
+                    horizontal-alignment: right;
                     vertical-alignment: center;
-                    height: parent.height;
                 }
-            }
-            if root.has-pp: Text {
-                width: 150px;
-                text: r.pp;
-                color: r.best ? #b3ff66 : T.meta;
-                font-size: T.text-body;
-                font-weight: r.best ? 600 : 400;
-                horizontal-alignment: right;
-                vertical-alignment: center;
             }
         }
     }
@@ -870,13 +894,37 @@ export component HistoryPanel inherits Rectangle {
                                     label: best.label;
                                 }
                             }
-                            if State.history-star-kinds.length > 1: Rectangle { height: 16px; }
-                            if State.history-star-kinds.length > 1: Segments {
-                                options: State.history-star-kinds;
-                                current: State.history-star-kind;
-                                group: "Stars";
-                                picked(index) => {
-                                    State.history-star-kind-picked(index);
+                            if State.history-star-kinds.length > 1 || State.has-strict-stars: Rectangle { height: 16px; }
+                            HorizontalLayout {
+                                spacing: 22px;
+                                alignment: start;
+                                if State.history-star-kinds.length > 1: Segments {
+                                    options: State.history-star-kinds;
+                                    current: State.history-star-kind;
+                                    group: "Stars";
+                                    picked(index) => {
+                                        State.history-star-kind-picked(index);
+                                    }
+                                }
+                                if State.has-strict-stars: HorizontalLayout {
+                                    spacing: 9px;
+                                    VerticalLayout {
+                                        alignment: center;
+                                        TickBox {
+                                            checked: State.stars-strict;
+                                            label: "Without EZ, HT and SO";
+                                            toggled(on) => {
+                                                State.stars-strict-picked(on);
+                                            }
+                                        }
+                                    }
+                                    Text {
+                                        accessible-role: none;
+                                        text: "Without EZ, HT and SO";
+                                        color: T.lbl;
+                                        font-size: T.text-body;
+                                        vertical-alignment: center;
+                                    }
                                 }
                             }
                             Rectangle { height: 18px; }

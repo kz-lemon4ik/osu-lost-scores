@@ -32,6 +32,8 @@ pub struct Settings {
     pub update_leftovers: Vec<PathBuf>,
     pub window_size: Option<(u32, u32)>,
     pub terms_agreed: Option<String>,
+    pub strict_stars: bool,
+    pub version_seen: Option<String>,
 }
 
 impl Default for Settings {
@@ -47,6 +49,8 @@ impl Default for Settings {
             update_leftovers: Vec::new(),
             window_size: None,
             terms_agreed: None,
+            strict_stars: false,
+            version_seen: None,
         }
     }
 }

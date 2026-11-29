@@ -473,6 +473,15 @@ export component ShareLost inherits Window {
             mods-width: root.mods-width;
             empty-text: root.empty-text;
         }
+        if root.rows.length > 0: Text {
+            x: 26px;
+            y: root.image-height - 40px;
+            height: 24px;
+            text: "\u{2212}X pp: how much pp the play lost on its map";
+            color: T.k;
+            font-size: 12px;
+            vertical-alignment: center;
+        }
         ShareFooter {
             x: 24px;
             y: root.image-height - 40px;
@@ -757,6 +766,16 @@ component ChartKey inherits HorizontalLayout {
             border-radius: 2px;
             background: T.acc.with-alpha(0.32);
         }
+        if root.kind >= 3: Rectangle {
+            x: 3px;
+            y: (parent.height - 10px) / 2;
+            width: 10px;
+            height: 10px;
+            border-radius: 5px;
+            background: root.kind == 3 ? #ffffff : transparent;
+            border-width: root.kind == 4 ? 2px : 0px;
+            border-color: #ffffff;
+        }
     }
     Text {
         text: root.label;
@@ -987,7 +1006,7 @@ export component MilestonesChart inherits Rectangle {
         font-size: 12px;
         horizontal-alignment: center;
     }
-    if root.keyed && root.plays-path != "": HorizontalLayout {
+    if root.keyed: HorizontalLayout {
         x: 52px;
         y: 8px;
         height: 16px;
@@ -997,9 +1016,17 @@ export component MilestonesChart inherits Rectangle {
             kind: 0;
             label: "pp of that day";
         }
-        ChartKey {
+        if root.plays-path != "": ChartKey {
             kind: 2;
             label: "plays a month";
+        }
+        if root.firsts.length > 0: ChartKey {
+            kind: 3;
+            label: "first play worth that pp";
+        }
+        if root.again.length > 0: ChartKey {
+            kind: 4;
+            label: "reached again";
         }
     }
 }

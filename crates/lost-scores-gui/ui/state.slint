@@ -120,6 +120,7 @@ export struct BarItem {
     tip: string,
     pp: string,
     best: bool,
+    divider: string,
 }
 
 export global State {
@@ -156,6 +157,9 @@ export global State {
     in-out property <[ChartTick]> history-account-years;
     in-out property <[string]> history-star-kinds;
     in-out property <int> history-star-kind;
+    in-out property <bool> stars-strict;
+    in-out property <bool> has-strict-stars;
+    callback stars-strict-picked(bool);
     in-out property <[ShareMilestoneLane]> history-star-lanes;
     in-out property <[KpiItem]> history-star-best;
     in-out property <string> tile-lost;

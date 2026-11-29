@@ -933,6 +933,7 @@ fn synthetic_pictures(folder: PathBuf) {
             count: 6,
             include_all: true,
             show_lost_in_top: false,
+            strict_stars: false,
         };
         let scan = fake_scan(false);
         let images = render_images(&scan, &options, &Prepared::default(), &TimeZone::UTC).unwrap();
@@ -1096,6 +1097,7 @@ fn render_fade_snapshots() {
             count,
             include_all: true,
             show_lost_in_top: false,
+            strict_stars: false,
         };
         let images = render_images(&scan, &options, &Prepared::default(), &TimeZone::UTC).unwrap();
         let image = images.iter().find(|image| image.file == file).unwrap();
@@ -1396,6 +1398,7 @@ fn render_milestones_snapshot() {
         count: 6,
         include_all: true,
         show_lost_in_top: false,
+        strict_stars: false,
     };
     let images = render_images(&scan, &options, &Prepared::default(), &TimeZone::UTC).unwrap();
     assert!(images.iter().any(|image| image.file == MILESTONES_FILE));

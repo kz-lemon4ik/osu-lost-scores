@@ -51,16 +51,17 @@ pub const MILESTONES_FILE: &str = "milestones.png";
 pub const ACCOUNT_FILE: &str = "milestones_account.png";
 pub const STARS_FILE: &str = "milestones_stars.png";
 
-const LOST_SECTION: &str = "Lost Scores";
+const SUMMARY_SECTION: &str = "Summary";
+const LOST_SECTION: &str = "Lost scores";
 const MILESTONES_SECTION: &str = "Milestones";
 
 const IMAGES: [(&str, &str, &str, &str); 6] = [
-    (BADGE_FILE, "Badge", "badge", LOST_SECTION),
-    (LOST_FILE, "Lost Scores", "lost", LOST_SECTION),
-    (POTENTIAL_FILE, "Potential Top", "potential", LOST_SECTION),
+    (BADGE_FILE, "Badge", "badge", SUMMARY_SECTION),
     (MILESTONES_FILE, "Plays", "milestones", MILESTONES_SECTION),
     (ACCOUNT_FILE, "Account", "account", MILESTONES_SECTION),
     (STARS_FILE, "Stars", "stars", MILESTONES_SECTION),
+    (LOST_FILE, "Lost Scores", "lost", LOST_SECTION),
+    (POTENTIAL_FILE, "Potential Top", "potential", LOST_SECTION),
 ];
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -69,6 +70,16 @@ pub struct ShareImage {
     pub kind: &'static str,
     pub section: &'static str,
     pub path: PathBuf,
+}
+
+pub const PICTURES_VERSION: u32 = 2;
+const VERSION_FILE: &str = "pictures.version";
+
+pub fn drawn_version(folder: &Path) -> u32 {
+    std::fs::read_to_string(folder.join(VERSION_FILE))
+        .ok()
+        .and_then(|text| text.trim().parse().ok())
+        .unwrap_or(1)
 }
 
 pub fn images_in(folder: &Path) -> Vec<ShareImage> {
@@ -424,7 +435,7 @@ pub fn render_images(
     if let Some(card) = scan
         .timeline
         .as_ref()
-        .and_then(|timeline| stars_card(timeline, zone))
+        .and_then(|timeline| stars_card(timeline, zone, options.strict_stars))
     {
         let picture = ShareStars::new()?;
         picture.set_avatar(avatar(&prepared.header_avatar));
@@ -651,6 +662,9 @@ pub fn render_with(
             .with_context(|| format!("cannot write {}", path.display()))?;
         written.push(path);
     }
+    let version = folder.join(VERSION_FILE);
+    write_atomic(&version, PICTURES_VERSION.to_string().as_bytes())
+        .with_context(|| format!("cannot write {}", version.display()))?;
     Ok(Output {
         paths: written,
         warnings: prepared.warnings(),
@@ -766,6 +780,7 @@ pub fn render_folder(args: &RenderArgs) -> Result<Output> {
         count,
         include_all: scan.include_all,
         show_lost_in_top,
+        strict_stars: settings.strict_stars,
     };
     use_offscreen_platform()?;
     render_all(&args.folder, &options, args.cached)
@@ -849,16 +864,37 @@ mod tests {
             labels,
             [
                 "Badge",
-                "Lost Scores",
-                "Potential Top",
                 "Plays",
                 "Account",
-                "Stars"
+                "Stars",
+                "Lost Scores",
+                "Potential Top"
             ]
         );
-        assert_eq!(found[3].kind, "milestones");
-        assert_eq!(found[4].kind, "account");
-        assert_eq!(found[5].kind, "stars");
+        let kinds: Vec<_> = found.iter().map(|image| image.kind).collect();
+        assert_eq!(
+            kinds,
+            [
+                "badge",
+                "milestones",
+                "account",
+                "stars",
+                "lost",
+                "potential"
+            ]
+        );
+        let sections: Vec<_> = found.iter().map(|image| image.section).collect();
+        assert_eq!(
+            sections,
+            [
+                "Summary",
+                "Milestones",
+                "Milestones",
+                "Milestones",
+                "Lost scores",
+                "Lost scores"
+            ]
+        );
     }
 
     #[test]

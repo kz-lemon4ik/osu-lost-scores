@@ -8,6 +8,7 @@ use crate::table::{month_year, when_short};
 
 const BEFORE_PLAYS: &str = "Before your first play";
 const EARLIER_FORMULA: &str = "Before your first play: the change is what this formula does to your plays of today, against the formula before it";
+const ESTIMATES: &str = "Estimates: no open code of these formulas exists";
 const APPROXIMATE: &str =
     "\u{2248} This formula is rebuilt from what is known about it; no open code of it exists";
 
@@ -36,6 +37,7 @@ pub struct Bar {
     pub tip: String,
     pub pp: String,
     pub best: bool,
+    pub divider: &'static str,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -356,7 +358,7 @@ pub fn view(timeline: &SavedTimeline, zone: &TimeZone) -> Option<TimelineView> {
             .filter(|system| !timeline.systems[*system].approximate)
             .max_by(|a, b| totals[*a].total_cmp(&totals[*b]))
     });
-    let rework_bars = rows
+    let mut rework_bars: Vec<Bar> = rows
         .iter()
         .map(|(system, change)| {
             let known = &timeline.systems[*system];
@@ -388,6 +390,7 @@ pub fn view(timeline: &SavedTimeline, zone: &TimeZone) -> Option<TimelineView> {
                         },
                         pp,
                         best,
+                        divider: "",
                     };
                 }
                 return Bar {
@@ -403,6 +406,7 @@ pub fn view(timeline: &SavedTimeline, zone: &TimeZone) -> Option<TimelineView> {
                     },
                     pp,
                     best,
+                    divider: "",
                 };
             };
             let delta = change.after - change.before;
@@ -435,9 +439,16 @@ pub fn view(timeline: &SavedTimeline, zone: &TimeZone) -> Option<TimelineView> {
                 tip: moved_tip(&change.moved),
                 pp,
                 best,
+                divider: "",
             }
         })
         .collect();
+    let first_estimate = rows
+        .iter()
+        .position(|(system, _)| timeline.systems[*system].approximate);
+    if let Some(index) = first_estimate.filter(|index| *index > 0) {
+        rework_bars[index].divider = ESTIMATES;
+    }
     let helped = changes.iter().filter(|change| change.1).count();
     let net: f64 = changes.iter().map(|change| change.0).sum();
     let net_mark = about(changes.iter().any(|change| change.3));

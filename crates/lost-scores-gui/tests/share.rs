@@ -173,6 +173,7 @@ fn the_milestones_picture_shows_each_play_in_its_cover_inside_a_thin_frame() {
         count: 5,
         include_all: false,
         show_lost_in_top: true,
+        strict_stars: false,
     };
     let written = render_with(&folder, &options, &caches, &mut Offline)
         .unwrap()
@@ -251,6 +252,7 @@ fn the_account_picture_lists_every_thousand_without_a_chart() {
         count: 5,
         include_all: false,
         show_lost_in_top: true,
+        strict_stars: false,
     };
     let written = render_with(&folder, &options, &caches, &mut Offline)
         .unwrap()
@@ -325,6 +327,7 @@ fn the_stars_picture_shows_a_section_for_each_kind_with_every_level() {
         count: 5,
         include_all: false,
         show_lost_in_top: true,
+        strict_stars: false,
     };
     let written = render_with(&folder, &options, &caches, &mut Offline)
         .unwrap()
@@ -362,6 +365,7 @@ fn render_all_writes_three_pngs_of_the_right_size() {
         count: 5,
         include_all: false,
         show_lost_in_top: true,
+        strict_stars: false,
     };
 
     let potential = PotentialResult {
@@ -434,6 +438,7 @@ fn render_all_writes_three_pngs_of_the_right_size() {
             count: 12,
             include_all: false,
             show_lost_in_top: false,
+            strict_stars: false,
         };
         let images = render_images(&shape, &wide, &Prepared::default(), &TimeZone::UTC).unwrap();
         assert_eq!(images.len(), 3);
