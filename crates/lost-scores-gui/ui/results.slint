@@ -397,6 +397,7 @@ component Tab inherits VerticalLayout {
         color: root.active || ta.has-hover ? #ffffff : T.k;
         font-size: 16px;
         font-weight: 500;
+        animate color { duration: 150ms; }
         ta := TouchArea {
             mouse-cursor: pointer;
             clicked => {
@@ -407,7 +408,8 @@ component Tab inherits VerticalLayout {
     Rectangle {
         height: 3px;
         border-radius: 2px;
-        background: root.active ? T.acc : transparent;
+        background: root.active ? T.acc : T.acc.with-alpha(0);
+        animate background { duration: 200ms; easing: ease-out; }
     }
 }
 

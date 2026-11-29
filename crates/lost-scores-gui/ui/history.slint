@@ -388,8 +388,9 @@ component Segments inherits HorizontalLayout {
             for option[index] in root.options: Rectangle {
                 border-radius: 8px;
                 border-width: 2px;
-                border-color: index == root.current ? #a28aea : transparent;
-                background: index == root.current ? #3a3445 : transparent;
+                border-color: index == root.current ? #a28aea : #a28aea00;
+                background: index == root.current ? #3a3445 : #3a344500;
+                animate border-color, background { duration: 180ms; easing: ease-out; }
                 min-width: label.preferred-width + 28px;
                 height: 32px;
                 label := Text {
@@ -730,10 +731,29 @@ component AccountKey inherits HorizontalLayout {
     }
 }
 
+component FadeIn inherits Rectangle {
+    property <float> shown;
+    init => {
+        self.shown = 1;
+    }
+    opacity: self.shown;
+    animate shown {
+        duration: 220ms;
+        easing: ease-out;
+    }
+}
+
 export component HistoryPanel inherits Rectangle {
     in property <bool> show-back: false;
+    property <float> shown;
     background: T.bg;
+    opacity: self.shown;
+    animate shown {
+        duration: 200ms;
+        easing: ease-out;
+    }
     init => {
+        self.shown = 1;
         State.chart-hover-x = -1;
         State.medal-card-show = false;
     }
@@ -803,101 +823,120 @@ export component HistoryPanel inherits Rectangle {
                     Rectangle { horizontal-stretch: 1; }
                 }
                 Rectangle { height: 12px; }
-                if State.history-view == 0: HistoryChart { }
-                if State.history-view == 0: Rectangle { height: 14px; }
-                if State.history-view != 2: KpiRow { }
-                if State.history-view == 0 && State.history-lanes.length > 0: VerticalLayout {
-                    spacing: 0px;
-                    Rectangle { height: 18px; }
-                    WindowLanes {
-                        lanes: State.history-lanes;
-                    }
-                    Rectangle { height: 14px; }
-                    MilestonesLegend {
-                        text-size: T.text-meta;
-                        inset: 84px;
-                    }
-                }
-                if State.history-view == 1 && State.history-account.length == 0: VerticalLayout {
-                    spacing: 0px;
-                    Rectangle { height: 18px; }
-                    Text {
-                        text: "Your total has not reached 1,000 pp yet";
-                        color: T.k;
-                        font-size: T.text-body;
-                    }
-                }
-                if State.history-view == 1 && State.history-account.length > 0: VerticalLayout {
-                    spacing: 0px;
-                    Rectangle { height: 18px; }
-                    AccountRows { }
-                    Rectangle { height: 12px; }
-                    HorizontalLayout {
-                        height: 20px;
-                        padding-left: 92px;
-                        spacing: 22px;
-                        alignment: start;
-                        AccountKey {
-                            ring: false;
-                            label: "reached by the formula of that day";
-                        }
-                        AccountKey {
-                            ring: true;
-                            label: "by today's formula";
+                if State.history-view == 0: FadeIn {
+                    height: plays-view.preferred-height;
+                    plays-view := VerticalLayout {
+                        spacing: 0px;
+                        HistoryChart { }
+                        Rectangle { height: 14px; }
+                        KpiRow { }
+                        if State.history-lanes.length > 0: VerticalLayout {
+                            spacing: 0px;
+                            Rectangle { height: 18px; }
+                            WindowLanes {
+                                lanes: State.history-lanes;
+                            }
+                            Rectangle { height: 14px; }
+                            MilestonesLegend {
+                                text-size: T.text-meta;
+                                inset: 84px;
+                            }
                         }
                     }
                 }
-                if State.history-view == 2 && State.history-star-kinds.length == 0: EmptyState {
-                    height: 220px;
-                    title: "No star milestones in this scan";
-                    text: "Scans made before star milestones have none. A new scan adds them.";
-                    action: "Scan again";
-                    action-enabled: !State.busy;
-                    act => {
-                        State.start-scan();
-                    }
-                }
-                if State.history-view == 2 && State.history-star-kinds.length > 0: VerticalLayout {
-                    spacing: 0px;
-                    Rectangle { height: 10px; }
-                    HorizontalLayout {
-                        spacing: 48px;
-                        alignment: start;
-                        for best in State.history-star-best: WindowStat {
-                            value: best.value;
-                            label: best.label;
+                if State.history-view == 1: FadeIn {
+                    height: account-view.preferred-height;
+                    account-view := VerticalLayout {
+                        spacing: 0px;
+                        KpiRow { }
+                        if State.history-account.length == 0: VerticalLayout {
+                            spacing: 0px;
+                            Rectangle { height: 18px; }
+                            Text {
+                                text: "Your total has not reached 1,000 pp yet";
+                                color: T.k;
+                                font-size: T.text-body;
+                            }
+                        }
+                        if State.history-account.length > 0: VerticalLayout {
+                            spacing: 0px;
+                            Rectangle { height: 18px; }
+                            AccountRows { }
+                            Rectangle { height: 12px; }
+                            HorizontalLayout {
+                                height: 20px;
+                                padding-left: 92px;
+                                spacing: 22px;
+                                alignment: start;
+                                AccountKey {
+                                    ring: false;
+                                    label: "reached by the formula of that day";
+                                }
+                                AccountKey {
+                                    ring: true;
+                                    label: "by today's formula";
+                                }
+                            }
+                        }
+                        if State.rework-bars.length > 0: VerticalLayout {
+                            spacing: 0px;
+                            Rectangle { height: 22px; }
+                            Headline {
+                                title: State.rework-title;
+                                note: State.rework-note;
+                            }
+                            Rectangle { height: 8px; }
+                            ReworkBars { }
                         }
                     }
-                    if State.history-star-kinds.length > 1: Rectangle { height: 16px; }
-                    if State.history-star-kinds.length > 1: Segments {
-                        options: State.history-star-kinds;
-                        current: State.history-star-kind;
-                        group: "Stars";
-                        picked(index) => {
-                            State.history-star-kind-picked(index);
+                }
+                if State.history-view == 2: FadeIn {
+                    height: stars-view.preferred-height;
+                    stars-view := VerticalLayout {
+                        spacing: 0px;
+                        if State.history-star-kinds.length == 0: EmptyState {
+                            height: 220px;
+                            title: "No star milestones in this scan";
+                            text: "Scans made before star milestones have none. A new scan adds them.";
+                            action: "Scan again";
+                            action-enabled: !State.busy;
+                            act => {
+                                State.start-scan();
+                            }
+                        }
+                        if State.history-star-kinds.length > 0: VerticalLayout {
+                            spacing: 0px;
+                            Rectangle { height: 10px; }
+                            HorizontalLayout {
+                                spacing: 48px;
+                                alignment: start;
+                                for best in State.history-star-best: WindowStat {
+                                    value: best.value;
+                                    label: best.label;
+                                }
+                            }
+                            if State.history-star-kinds.length > 1: Rectangle { height: 16px; }
+                            if State.history-star-kinds.length > 1: Segments {
+                                options: State.history-star-kinds;
+                                current: State.history-star-kind;
+                                group: "Stars";
+                                picked(index) => {
+                                    State.history-star-kind-picked(index);
+                                }
+                            }
+                            Rectangle { height: 18px; }
+                            WindowLanes {
+                                lanes: State.history-star-lanes;
+                            }
+                            Rectangle { height: 12px; }
+                            MilestonesLegend {
+                                again: false;
+                                formula-of: "stars by the formula of";
+                                text-size: T.text-meta;
+                                inset: 84px;
+                            }
                         }
                     }
-                    Rectangle { height: 18px; }
-                    WindowLanes {
-                        lanes: State.history-star-lanes;
-                    }
-                    Rectangle { height: 12px; }
-                    MilestonesLegend {
-                        again: false;
-                        formula-of: "stars by the formula of";
-                        text-size: T.text-meta;
-                        inset: 84px;
-                    }
-                }
-                if State.history-view == 1 && State.rework-bars.length > 0: VerticalLayout {
-                    spacing: 0px;
-                    Rectangle { height: 22px; }
-                    Headline {
-                        title: State.rework-title;
-                        note: State.rework-note;
-                    }
-                    Rectangle { height: 8px; }
-                    ReworkBars { }
                 }
             }
         }
