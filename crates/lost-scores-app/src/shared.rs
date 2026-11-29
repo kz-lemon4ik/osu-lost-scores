@@ -1,4 +1,6 @@
 use std::collections::HashMap;
+use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::thread;
 use std::time::{Duration, Instant};
 
@@ -33,6 +35,7 @@ pub struct Shared<T = Http> {
     last_file: Option<Instant>,
     sleep: Box<dyn FnMut(Duration) + Send>,
     notice: Box<dyn FnMut(u64, Option<Left>) + Send>,
+    stop: Option<Arc<AtomicBool>>,
 }
 
 impl Shared<Http> {
@@ -58,6 +61,7 @@ impl<T: Transport> Shared<T> {
             last_file: None,
             sleep: Box::new(thread::sleep),
             notice: Box::new(|_, _| {}),
+            stop: None,
         }
     }
 
@@ -69,6 +73,17 @@ impl<T: Transport> Shared<T> {
     pub fn on_wait(mut self, notice: impl FnMut(u64, Option<Left>) + Send + 'static) -> Self {
         self.notice = Box::new(notice);
         self
+    }
+
+    pub fn stop_when(mut self, stop: Arc<AtomicBool>) -> Self {
+        self.stop = Some(stop);
+        self
+    }
+
+    fn stopped(&self) -> bool {
+        self.stop
+            .as_ref()
+            .is_some_and(|stop| stop.load(Ordering::Relaxed))
     }
 
     pub fn account(&mut self, key: UserKey, value: &str) -> Result<Player, ApiError> {
@@ -104,6 +119,9 @@ impl<T: Transport> Shared<T> {
             });
         }
         for left in (1..=seconds).rev() {
+            if self.stopped() {
+                return Err(ApiError::Cancelled);
+            }
             (self.notice)(left, maps);
             (self.sleep)(Duration::from_secs(1));
         }
@@ -332,6 +350,20 @@ mod tests {
         let slept = sleeps.clone();
         api.sleep = Box::new(move |duration| slept.lock().unwrap().push(duration));
         (api, notices, sleeps)
+    }
+
+    #[test]
+    fn a_stop_ends_a_wait_in_the_queue() {
+        let fake = Fake::default()
+            .answer(200, &answer(&[1], &[2], Some(30)))
+            .answer(200, &answer(&[2], &[], None));
+        let (api, _, sleeps) = shared(&fake);
+        let stop = Arc::new(std::sync::atomic::AtomicBool::new(false));
+        let mut api = api.stop_when(stop.clone());
+        stop.store(true, std::sync::atomic::Ordering::Relaxed);
+        let stopped = api.batch(&[1, 2]).unwrap_err();
+        assert!(matches!(stopped, ApiError::Cancelled), "{stopped}");
+        assert!(sleeps.lock().unwrap().len() <= 1);
     }
 
     #[test]

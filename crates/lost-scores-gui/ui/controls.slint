@@ -1,12 +1,25 @@
 import { T } from "theme.slint";
 import { State } from "state.slint";
-import { PrimaryButton } from "widgets.slint";
+import { PrimaryButton, SecondaryButton } from "widgets.slint";
 
-export component StartScan inherits PrimaryButton {
-    text: "Start Scan";
-    enabled: !State.busy;
-    clicked => {
-        State.start-scan();
+export component StartScan inherits Rectangle {
+    height: 52px;
+    if !State.busy: PrimaryButton {
+        width: parent.width;
+        height: parent.height;
+        text: "Start Scan";
+        clicked => {
+            State.start-scan();
+        }
+    }
+    if State.busy: SecondaryButton {
+        width: parent.width;
+        height: parent.height;
+        text: "Cancel scan";
+        tip: "Stops the scan after the step it is in";
+        clicked => {
+            State.cancel-scan();
+        }
     }
 }
 

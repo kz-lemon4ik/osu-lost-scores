@@ -51,6 +51,7 @@ pub enum Message {
     Refreshed(Option<Box<Finished>>),
     Failed(String),
     LoginExpired,
+    Cancelled,
 }
 
 pub trait Sink {
@@ -91,12 +92,19 @@ pub fn run(job: &Job, api: &mut dyn Api, sink: &dyn Sink) -> Outcome {
     match attempt {
         Ok(Ok(outcome)) => outcome,
         Ok(Err(error)) if expired(&error) => end(sink, Message::LoginExpired),
+        Ok(Err(error)) if cancelled(&error) => Outcome::Closed,
         Ok(Err(error)) => end(sink, Message::Failed(format!("{error:#}"))),
         Err(_) => end(
             sink,
             Message::Failed("the scan stopped unexpectedly".to_owned()),
         ),
     }
+}
+
+fn cancelled(error: &anyhow::Error) -> bool {
+    error
+        .chain()
+        .any(|cause| matches!(cause.downcast_ref::<ApiError>(), Some(ApiError::Cancelled)))
 }
 
 fn expired(error: &anyhow::Error) -> bool {

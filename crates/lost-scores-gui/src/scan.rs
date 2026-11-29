@@ -42,6 +42,7 @@ pub struct ScanState {
     pub status: String,
     pub log: Vec<String>,
     pub waiting: bool,
+    stopping: bool,
     check_missing: bool,
     maps: Option<(Step, usize, usize)>,
 }
@@ -51,6 +52,7 @@ impl ScanState {
         self.phase = Phase::Scanning;
         self.progress = 0.0;
         self.waiting = false;
+        self.stopping = false;
         self.check_missing = check_missing;
         self.maps = None;
         self.status = "Starting scan...".to_owned();
@@ -59,6 +61,7 @@ impl ScanState {
     pub fn apply(&mut self, event: &Event, clock: (u8, u8, u8)) {
         match event {
             Event::Log(text) => self.log.push(stamp(clock, text)),
+            Event::Progress { .. } if self.stopping => {}
             Event::Progress { step, done, total } => {
                 if matches!(step, Step::Catalog | Step::Refresh) {
                     self.maps = Some((*step, *done, *total));
@@ -74,7 +77,24 @@ impl ScanState {
         }
     }
 
+    pub fn cancelling(&mut self) {
+        self.stopping = true;
+        self.waiting = false;
+        self.status = "Cancelling the scan\u{2026}".to_owned();
+    }
+
+    pub fn cancelled(&mut self) {
+        self.phase = Phase::Idle;
+        self.progress = 0.0;
+        self.waiting = false;
+        self.stopping = false;
+        self.status = "Scan cancelled".to_owned();
+    }
+
     pub fn queued(&mut self, seconds: u64, left: Option<Left>) {
+        if self.stopping {
+            return;
+        }
         self.waiting = left.is_none();
         self.status = match (left, self.maps) {
             (None, _) => format!("Waiting in the shared queue: {seconds} s"),
@@ -329,6 +349,26 @@ mod tests {
         assert_eq!(state.status, "Step 4 of 10: calculating pp, 0 of 10");
         state.apply(&progress(Step::OnlineTop, 0, 1), CLOCK);
         assert_eq!(state.status, "Step 6 of 10: fetching your top plays");
+    }
+
+    #[test]
+    fn a_cancel_says_so_until_the_scan_stops_and_then_frees_the_button() {
+        let mut state = ScanState::default();
+        state.start(false);
+        state.apply(&progress(Step::Pp, 5, 10), CLOCK);
+        state.cancelling();
+        assert_eq!(state.status, "Cancelling the scan\u{2026}");
+        state.apply(&progress(Step::Pp, 6, 10), CLOCK);
+        assert_eq!(state.status, "Cancelling the scan\u{2026}");
+        assert!(!state.can_start(true));
+        state.cancelled();
+        assert_eq!(state.status, "Scan cancelled");
+        assert_eq!(state.phase, Phase::Idle);
+        assert_eq!(state.progress, 0.0);
+        assert!(state.can_start(true));
+        state.start(false);
+        state.apply(&progress(Step::Pp, 1, 10), CLOCK);
+        assert!(state.status.starts_with("Step"), "{}", state.status);
     }
 
     #[test]

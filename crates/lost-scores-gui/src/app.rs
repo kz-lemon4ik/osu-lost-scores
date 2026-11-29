@@ -75,6 +75,7 @@ struct Session {
     history_chart: RefCell<Option<crate::share::milestones::Chart>>,
     chart_width: Cell<f32>,
     closed: Arc<AtomicBool>,
+    cancel: RefCell<Arc<AtomicBool>>,
     settings: RefCell<Settings>,
     player: Cell<Option<u32>>,
     shown_player: Cell<Option<u32>>,
@@ -136,15 +137,16 @@ struct Removal {
 struct LoopSink {
     weak: Weak<MainWindow>,
     closed: Arc<AtomicBool>,
+    cancel: Arc<AtomicBool>,
 }
 
 impl Sink for LoopSink {
     fn is_open(&self) -> bool {
-        !self.closed.load(Ordering::Relaxed)
+        !self.closed.load(Ordering::Relaxed) && !self.cancel.load(Ordering::Relaxed)
     }
 
     fn send(&self, message: Message) -> bool {
-        self.is_open()
+        !self.closed.load(Ordering::Relaxed)
             && self
                 .weak
                 .upgrade_in_event_loop(move |_| {
@@ -224,6 +226,7 @@ impl Session {
             history_chart: RefCell::new(None),
             chart_width: Cell::new(900.0),
             closed: Arc::new(AtomicBool::new(false)),
+            cancel: RefCell::new(Arc::new(AtomicBool::new(false))),
             settings: RefCell::new(Settings::default()),
             player: Cell::new(None),
             shown_player: Cell::new(None),
@@ -517,6 +520,8 @@ impl Session {
         state.on_commit_scores(move |text| session.commit_scores(&text));
         let session = self.clone();
         state.on_start_scan(move || session.start_scan());
+        let session = self.clone();
+        state.on_cancel_scan(move || session.cancel_scan());
         let session = self.clone();
         state.on_set_tab(move |index| session.show_tab(Tab::from_index(index)));
         let session = self.clone();
@@ -2093,17 +2098,24 @@ impl Session {
         self.begin_scan();
         let sink = self.sink();
         let queue = self.sink();
-        thread::spawn(move || match access {
-            Access::Keys(credentials) => {
-                worker::run(&job, &mut Online::new(credentials), &sink);
+        let stop = self.cancel.borrow().clone();
+        thread::spawn(move || {
+            match access {
+                Access::Keys(credentials) => {
+                    worker::run(&job, &mut Online::new(credentials), &sink);
+                }
+                Access::Login(token) => {
+                    let mut api = Shared::new()
+                        .with_session(&token)
+                        .stop_when(stop.clone())
+                        .on_wait(move |seconds, maps| {
+                            queue.send(Message::Queue(seconds, maps));
+                        });
+                    worker::run(&job, &mut api, &sink);
+                }
             }
-            Access::Login(token) => {
-                let mut api = Shared::new()
-                    .with_session(&token)
-                    .on_wait(move |seconds, maps| {
-                        queue.send(Message::Queue(seconds, maps));
-                    });
-                worker::run(&job, &mut api, &sink);
+            if stop.load(Ordering::Relaxed) {
+                sink.send(Message::Cancelled);
             }
         });
     }
@@ -2112,10 +2124,21 @@ impl Session {
         LoopSink {
             weak: self.weak.clone(),
             closed: self.closed.clone(),
+            cancel: self.cancel.borrow().clone(),
         }
     }
 
+    fn cancel_scan(&self) {
+        if !self.busy() {
+            return;
+        }
+        self.cancel.borrow().store(true, Ordering::Relaxed);
+        self.scan.borrow_mut().cancelling();
+        self.sync();
+    }
+
     fn begin_scan(&self) {
+        *self.cancel.borrow_mut() = Arc::new(AtomicBool::new(false));
         self.scan.borrow_mut().start(false);
         self.opens_milestones.set(!self.window.get_two_columns());
         self.sync();
@@ -2250,6 +2273,12 @@ impl Session {
                 self.refreshing.set(false);
                 self.window.global::<State>().set_history_busy(false);
                 self.scan.borrow_mut().fail(&error, clock_now());
+            }
+            Message::Cancelled => {
+                self.refreshing.set(false);
+                self.window.global::<State>().set_history_busy(false);
+                self.scan.borrow_mut().cancelled();
+                self.log("Scan cancelled");
             }
             Message::LoginExpired => {
                 self.refreshing.set(false);
@@ -4546,6 +4575,23 @@ mod tests {
         assert_eq!(state.get_previews().row_count(), 3);
         open_scan(&session, &scan_folder(&root.path().join("other"), false));
         assert_eq!(state.get_previews().row_count(), 0);
+    }
+
+    #[test]
+    fn cancel_asks_the_running_scan_to_stop_and_frees_the_button_when_it_does() {
+        let (window, session, _root) = session(650.0);
+        let state = window.global::<State>();
+        begin(&session);
+        let stop = session.cancel.borrow().clone();
+        assert!(!stop.load(std::sync::atomic::Ordering::Relaxed));
+        state.invoke_cancel_scan();
+        assert!(stop.load(std::sync::atomic::Ordering::Relaxed));
+        assert!(state.get_busy());
+        assert_eq!(state.get_status(), "Cancelling the scan\u{2026}");
+        session.handle(Message::Cancelled);
+        assert!(!state.get_busy());
+        assert_eq!(state.get_status(), "Scan cancelled");
+        assert!(session.prepare_scan().is_some());
     }
 
     #[test]

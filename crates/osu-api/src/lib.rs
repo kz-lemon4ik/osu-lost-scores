@@ -72,6 +72,8 @@ pub enum ApiError {
     BusyToday,
     #[error("your osu! login has expired; log in again")]
     LoginRequired,
+    #[error("the scan was cancelled")]
+    Cancelled,
     #[error(
         "you can send five new scans an hour; try again in {} min",
         .retry_after.div_ceil(60)

@@ -1153,6 +1153,23 @@ mod tests {
     }
 
     #[test]
+    fn a_running_scan_offers_cancel_in_place_of_start() {
+        let (window, calls) = keyboard_window();
+        record_more(&window, &calls);
+        let state = window.global::<State>();
+        let cancelled = calls.clone();
+        state.on_cancel_scan(move || cancelled.borrow_mut().push("cancel-scan"));
+        settle();
+        let shown = |label: &str| ElementHandle::find_by_accessible_label(&window, label).count();
+        assert_eq!((shown("Start Scan"), shown("Cancel scan")), (1, 0));
+        state.set_busy(true);
+        settle();
+        assert_eq!((shown("Start Scan"), shown("Cancel scan")), (0, 1));
+        activate(&window, "Cancel scan");
+        assert_eq!(*calls.borrow(), ["cancel-scan"]);
+    }
+
+    #[test]
     fn a_failed_scan_shows_its_reason_with_a_way_to_the_log() {
         let (window, _calls) = keyboard_window();
         let state = window.global::<State>();
