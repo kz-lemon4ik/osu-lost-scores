@@ -32,7 +32,7 @@ use crate::dump::Dump;
 use crate::progress::{Notes, Printer};
 
 const OFFLINE_HINT: &str = "run without --offline";
-const LOGIN_HINT: &str = "run `lost-scores login` first";
+const LOGIN_HINT: &str = "run `lost-scores login --agree` first";
 
 #[derive(Parser)]
 #[command(
@@ -111,15 +111,10 @@ enum Command {
         #[command(flatten)]
         source: Source,
     },
-    #[command(about = "Scan and send the scan to your profile on the Lost Scores server")]
+    #[command(
+        about = "Scan and publish the scan, with the replays of the lost plays in your Potential Top, on the Lost Scores site"
+    )]
     Submit {
-        #[arg(long, help = "Also publish it to the Hall of Copium")]
-        publish: bool,
-        #[arg(
-            long,
-            help = "Also share the replays of the lost plays in your Potential Top"
-        )]
-        replays: bool,
         #[command(flatten)]
         source: Source,
     },
@@ -132,6 +127,11 @@ enum Command {
             help = "Save the keys of your own osu! OAuth application instead"
         )]
         keys: bool,
+        #[arg(
+            long,
+            help = "Agree to the terms: the scans you send, their pictures and lost replays are public on the Lost Scores site"
+        )]
+        agree: bool,
     },
     #[command(about = "Log out of osu! and delete the saved osu! OAuth keys")]
     Logout,
@@ -166,12 +166,12 @@ const EXAMPLES: [(&str, &str); 7] = [
         "your top 200 with the lost plays put back",
     ),
     (
-        "lost-scores login",
-        "log in with osu! to scan through the shared server",
+        "lost-scores login --agree",
+        "agree to the terms and log in with osu!",
     ),
     (
-        "lost-scores submit --publish",
-        "send the scan to your profile and the Hall of Copium",
+        "lost-scores submit",
+        "publish the scan in the Hall of Copium",
     ),
     (
         "lost-scores login --keys",
@@ -258,22 +258,18 @@ fn run(cli: Cli) -> Result<()> {
             ),
             Some(source),
         ),
-        Some(Command::Submit {
-            publish,
-            replays,
-            source,
-        }) => (
-            submit(
-                source,
-                *publish,
-                *replays,
-                &notes,
-                &mut timings,
-                &mut events,
-            ),
+        Some(Command::Submit { source }) => (
+            submit(source, &notes, &mut timings, &mut events),
             Some(source),
         ),
-        Some(Command::Login { keys }) => (if *keys { save_keys() } else { log_in() }, None),
+        Some(Command::Login { keys, agree }) => (
+            if *keys {
+                save_keys()
+            } else {
+                agree_first(*agree).and_then(|()| log_in())
+            },
+            None,
+        ),
         Some(Command::Logout) => (logout(), None),
         Some(Command::Replays { source }) => (send_waiting_replays(source), Some(source)),
         None => (
@@ -535,10 +531,33 @@ fn show_potential(
     Ok(())
 }
 
+fn agree_first(agree: bool) -> Result<()> {
+    ensure!(
+        agree,
+        "logging in with osu! needs your agreement to the terms ({}) and the privacy policy ({}): the scans you send, their pictures and lost replays are public on the Lost Scores site. Run `lost-scores login --agree` to agree",
+        login::TERMS_URL,
+        login::PRIVACY_URL
+    );
+    Ok(())
+}
+
+fn agreed(settings: &setup::Settings) -> Result<()> {
+    ensure!(
+        settings.terms_agreed.as_deref() == Some(setup::TERMS_VERSION),
+        "sending a scan needs your agreement to the new terms: run `lost-scores login --agree`"
+    );
+    Ok(())
+}
+
+fn remember_agreement() -> Result<()> {
+    let path = setup::config_file().context("cannot find a folder for the settings")?;
+    let mut settings = setup::load_settings(&path);
+    settings.terms_agreed = Some(setup::TERMS_VERSION.to_owned());
+    setup::save_settings(&path, &settings)
+}
+
 fn submit(
     source: &Source,
-    publish: bool,
-    share_replays: bool,
     notes: &Notes,
     timings: &mut Timings,
     events: &mut dyn FnMut(Event),
@@ -551,6 +570,11 @@ fn submit(
     let session = saved_session()
         .filter(|session| session.server == base.trim_end_matches('/'))
         .with_context(|| format!("sending a scan needs your osu! login: {LOGIN_HINT}"))?;
+    agreed(
+        &setup::config_file()
+            .map(|path| setup::load_settings(&path))
+            .unwrap_or_default(),
+    )?;
     let scans_dir = history::scans_dir().context("cannot find a folder for the scans")?;
     let (api, hint) = connect(source, notes);
     let mut api = api.with_context(|| format!("sending a scan needs the osu! API: {hint}"))?;
@@ -607,28 +631,24 @@ fn submit(
     let mut sent = server.submit(&submission::body(&scan)?)?;
     let mut record = Sent::new(&sent, server.base());
     history::remember(&folder, &record)?;
-    if publish {
-        let id = sent.id.clone();
-        sent = server
-            .publish(&id)
-            .with_context(|| format!("scan {id} was sent but stays private"))?;
-        record = record.answered(&sent);
-        history::remember(&folder, &record)?;
-    }
+    let id = sent.id.clone();
+    sent = server
+        .publish(&id)
+        .with_context(|| format!("scan {id} was sent but stays private"))?;
+    record = record.answered(&sent);
+    history::remember(&folder, &record)?;
     println!("sent scan {}: {}", sent.id, state(&sent));
     if let Some(reason) = scan.zero_reason() {
         eprintln!("{reason}");
     }
-    if share_replays {
-        record.queued.extend(replays::in_top(&scan));
-        let replays_dir = read.osu_dir.join("Data").join("r");
-        send_replays(&mut server, &folder, &mut record, &scan, &replays_dir)?;
-        if !record.queued.is_empty() {
-            eprintln!(
-                "{} replays wait; `lost-scores replays` or the window sends them later",
-                record.queued.len()
-            );
-        }
+    record.queued.extend(replays::in_top(&scan));
+    let replays_dir = read.osu_dir.join("Data").join("r");
+    send_replays(&mut server, &folder, &mut record, &scan, &replays_dir)?;
+    if !record.queued.is_empty() {
+        eprintln!(
+            "{} replays wait; `lost-scores replays` or the window sends them later",
+            record.queued.len()
+        );
     }
     Ok(())
 }
@@ -698,6 +718,7 @@ fn log_in() -> Result<()> {
     let server = Server::new(Http::new(USER_AGENT), &shared::server_url());
     let session = log_in_with(server, |url: &str| open::that_detached(url))?;
     session::save(&path, &session)?;
+    remember_agreement()?;
     eprintln!("logged in as {}", rows::printable(&session.username));
     Ok(())
 }
@@ -719,7 +740,7 @@ fn log_in_with<T: Transport>(
 
 fn login_prompt(url: &str) -> String {
     format!(
-        "By logging in, you accept the terms of use ({}) and the privacy policy ({}).\nLog in with osu! in the browser. If it does not open, go to:\n  {url}",
+        "You agreed to the terms ({}) and the privacy policy ({}): the scans you send, their pictures and lost replays are public on the Lost Scores site.\nLog in with osu! in the browser. If it does not open, go to:\n  {url}",
         login::TERMS_URL,
         login::PRIVACY_URL
     )
@@ -813,17 +834,24 @@ mod tests {
     }
 
     #[test]
-    fn submit_publish_parses() {
-        let cli = Cli::try_parse_from(["lost-scores", "submit", "--publish"]).unwrap();
-        assert!(matches!(
-            cli.command,
-            Some(Command::Submit { publish: true, .. })
-        ));
+    fn submit_always_publishes_and_takes_no_flags_for_it() {
+        assert!(Cli::try_parse_from(["lost-scores", "submit", "--publish"]).is_err());
+        assert!(Cli::try_parse_from(["lost-scores", "submit", "--replays"]).is_err());
         let cli = Cli::try_parse_from(["lost-scores", "submit"]).unwrap();
-        assert!(matches!(
-            cli.command,
-            Some(Command::Submit { publish: false, .. })
-        ));
+        assert!(matches!(cli.command, Some(Command::Submit { .. })));
+    }
+
+    #[test]
+    fn sending_waits_for_the_agreement_to_the_terms() {
+        let mut settings = lost_scores_app::setup::Settings::default();
+        let refused = super::agreed(&settings).unwrap_err().to_string();
+        assert!(refused.contains("lost-scores login --agree"), "{refused}");
+        settings.terms_agreed = Some(lost_scores_app::setup::TERMS_VERSION.to_owned());
+        assert!(super::agreed(&settings).is_ok());
+        let refused = super::agree_first(false).unwrap_err().to_string();
+        assert!(refused.contains("--agree"), "{refused}");
+        assert!(refused.contains("public"), "{refused}");
+        assert!(super::agree_first(true).is_ok());
     }
 
     fn keys() -> Credentials {
@@ -977,12 +1005,15 @@ mod tests {
         let parsed = Cli::try_parse_from(["lost-scores", "login", "--keys"]).unwrap();
         assert!(matches!(
             parsed.command,
-            Some(Command::Login { keys: true })
+            Some(Command::Login { keys: true, .. })
         ));
-        let parsed = Cli::try_parse_from(["lost-scores", "login"]).unwrap();
+        let parsed = Cli::try_parse_from(["lost-scores", "login", "--agree"]).unwrap();
         assert!(matches!(
             parsed.command,
-            Some(Command::Login { keys: false })
+            Some(Command::Login {
+                keys: false,
+                agree: true
+            })
         ));
     }
 }

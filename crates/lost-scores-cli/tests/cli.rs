@@ -104,7 +104,10 @@ fn without_keys_or_session_the_cli_says_to_log_in() {
     let output = potential(home.path(), &[]);
     let log = text(&output.stderr);
     assert!(!output.status.success());
-    assert!(log.contains("run `lost-scores login` first"), "{log}");
+    assert!(
+        log.contains("run `lost-scores login --agree` first"),
+        "{log}"
+    );
 }
 
 #[test]
@@ -124,7 +127,10 @@ fn a_session_from_another_server_is_not_sent() {
     let output = potential(home.path(), &[]);
     let log = text(&output.stderr);
     assert!(!output.status.success());
-    assert!(log.contains("run `lost-scores login` first"), "{log}");
+    assert!(
+        log.contains("run `lost-scores login --agree` first"),
+        "{log}"
+    );
 }
 
 fn submit(home: &Path, extra: &[&str]) -> Output {
@@ -142,7 +148,10 @@ fn submit_without_a_session_says_to_log_in() {
     let output = submit(home.path(), &[]);
     let log = text(&output.stderr);
     assert!(!output.status.success());
-    assert!(log.contains("run `lost-scores login` first"), "{log}");
+    assert!(
+        log.contains("run `lost-scores login --agree` first"),
+        "{log}"
+    );
     assert!(
         !home
             .path()
@@ -164,7 +173,10 @@ fn replays_without_a_session_says_to_log_in() {
     let output = replays(home.path());
     let log = text(&output.stderr);
     assert!(!output.status.success());
-    assert!(log.contains("run `lost-scores login` first"), "{log}");
+    assert!(
+        log.contains("run `lost-scores login --agree` first"),
+        "{log}"
+    );
 }
 
 #[test]
