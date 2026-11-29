@@ -104,6 +104,7 @@ struct Session {
     pictures_page: RefCell<Option<(PathBuf, String)>>,
     opener: RefCell<Opener>,
     revoker: RefCell<Revoker>,
+    agreer: RefCell<Agreer>,
     courier: RefCell<Courier>,
     sent_epoch: Cell<u64>,
     publish_next: Cell<bool>,
@@ -124,6 +125,7 @@ struct Session {
 
 type Opener = Arc<dyn Fn(&OsStr) -> std::io::Result<()> + Send + Sync>;
 type Revoker = Arc<dyn Fn(Login) + Send + Sync>;
+type Agreer = Arc<dyn Fn(Login) -> Result<(), ApiError> + Send + Sync>;
 
 enum Access {
     Keys(Credentials),
@@ -193,6 +195,11 @@ impl Session {
                         .with_session(&login.token)
                         .logout();
                 });
+            })),
+            agreer: RefCell::new(Arc::new(|login: Login| {
+                Server::new(Http::new(USER_AGENT), &login.server)
+                    .with_session(&login.token)
+                    .agree(setup::TERMS_VERSION)
             })),
             courier: RefCell::new(send::over_http()),
             sent_epoch: Cell::new(0),
@@ -375,6 +382,7 @@ impl Session {
         self.refresh_sent();
         self.fetch_profile(account);
         self.ask_terms_if_needed();
+        self.report_agreement();
     }
 
     fn log_in(self: &Rc<Self>) {
@@ -1168,6 +1176,26 @@ impl Session {
         state.set_terms_open(false);
         state.set_terms_ticked(false);
         self.log("Agreed to the terms: new scans, pictures and lost replays are public");
+        self.report_agreement();
+    }
+
+    fn report_agreement(&self) {
+        let reported =
+            self.settings.borrow().terms_reported.as_deref() == Some(setup::TERMS_VERSION);
+        let Some(login) = self.sending_login().filter(|_| !reported) else {
+            return;
+        };
+        let agree = self.agreer.borrow().clone();
+        let weak = self.weak.clone();
+        thread::spawn(move || {
+            if agree(login).is_ok() {
+                on_ui(&weak, |app| {
+                    app.change_settings(|settings| {
+                        settings.terms_reported = Some(setup::TERMS_VERSION.to_owned());
+                    });
+                });
+            }
+        });
     }
 
     fn publish_after_scan(self: &Rc<Self>) {
@@ -4238,6 +4266,32 @@ mod tests {
         assert!(setup::load_settings(&setup::config_file().unwrap()).strict_stars);
         state.invoke_stars_strict_picked(false);
         assert_eq!(state.get_history_star_lanes().row_count(), 2);
+    }
+
+    #[test]
+    fn the_agreement_is_told_to_the_server_until_it_is_kept() {
+        let _files = files();
+        let (_window, session, _root) = keyless(1400.0);
+        let (told, seen) = std::sync::mpsc::channel();
+        *session.agreer.borrow_mut() = std::sync::Arc::new(move |login: Login| {
+            told.send(login.token).unwrap();
+            Err(ApiError::Status {
+                status: 404,
+                url: "https://lost.test/api/v1/terms".into(),
+            })
+        });
+        let wait = std::time::Duration::from_millis(300);
+        session.agree_terms();
+        assert_eq!(seen.recv_timeout(wait).unwrap(), "tok");
+        session.report_agreement();
+        assert_eq!(seen.recv_timeout(wait).unwrap(), "tok");
+        session.settings.borrow_mut().terms_reported = Some(setup::TERMS_VERSION.to_owned());
+        session.report_agreement();
+        assert!(seen.recv_timeout(wait).is_err());
+        session.settings.borrow_mut().terms_reported = None;
+        session.settings.borrow_mut().terms_agreed = None;
+        session.report_agreement();
+        assert!(seen.recv_timeout(wait).is_err(), "nothing was agreed to");
     }
 
     #[test]

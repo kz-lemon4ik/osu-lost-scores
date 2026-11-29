@@ -719,8 +719,21 @@ fn log_in() -> Result<()> {
     let session = log_in_with(server, |url: &str| open::that_detached(url))?;
     session::save(&path, &session)?;
     remember_agreement()?;
+    report_agreement(&session);
     eprintln!("logged in as {}", rows::printable(&session.username));
     Ok(())
+}
+
+fn report_agreement(session: &Session) {
+    let mut server =
+        Server::new(Http::new(USER_AGENT), &session.server).with_session(&session.token);
+    if server.agree(setup::TERMS_VERSION).is_ok()
+        && let Some(path) = setup::config_file()
+    {
+        let mut settings = setup::load_settings(&path);
+        settings.terms_reported = Some(setup::TERMS_VERSION.to_owned());
+        let _ = setup::save_settings(&path, &settings);
+    }
 }
 
 fn log_in_with<T: Transport>(

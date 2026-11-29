@@ -505,6 +505,19 @@ impl<T: Transport> Server<T> {
         }
     }
 
+    pub fn agree(&mut self, version: &str) -> Result<(), ApiError> {
+        let url = format!("{}/api/v1/terms", self.base);
+        let body = format!("{{\"version\":\"{version}\"}}");
+        let response = self
+            .transport
+            .post_json(&url, body.as_bytes(), &self.session)
+            .map_err(unreached)?;
+        match response.status {
+            200..=299 => Ok(()),
+            status => Err(ApiError::Status { status, url }),
+        }
+    }
+
     pub fn submit(&mut self, body: &[u8]) -> Result<Submission, ApiError> {
         if body.len() > MAX_SUBMISSION {
             return Err(ApiError::TooBig { bytes: body.len() });
@@ -1185,6 +1198,21 @@ mod tests {
             ["POST https://api.test/api/auth/logout bearer=tok "]
         );
         server(Fake::default()).logout().unwrap();
+    }
+
+    #[test]
+    fn agreeing_to_the_terms_sends_their_version_with_the_session() {
+        let mut api = server(Fake::default().answer(204, "")).with_session("tok");
+        api.agree("2026-11-29").unwrap();
+        assert_eq!(
+            api.transport.requests,
+            [r#"POST https://api.test/api/v1/terms bearer=tok {"version":"2026-11-29"}"#]
+        );
+        let mut old = server(Fake::default().answer(404, "")).with_session("tok");
+        assert!(matches!(
+            old.agree("2026-11-29"),
+            Err(ApiError::Status { status: 404, .. })
+        ));
     }
 
     #[test]
