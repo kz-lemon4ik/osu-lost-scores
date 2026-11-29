@@ -30,6 +30,7 @@ pub struct Settings {
     pub pictures_confirmed: bool,
     pub update_checked_at: Option<i64>,
     pub update_leftovers: Vec<PathBuf>,
+    pub window_size: Option<(u32, u32)>,
 }
 
 impl Default for Settings {
@@ -44,6 +45,7 @@ impl Default for Settings {
             pictures_confirmed: false,
             update_checked_at: None,
             update_leftovers: Vec::new(),
+            window_size: None,
         }
     }
 }
@@ -337,6 +339,7 @@ mod tests {
             player: Some("Lemon".into()),
             include_all: true,
             scores_to_show: 25,
+            window_size: Some((1_480, 900)),
             ..Settings::default()
         };
         save_settings(&path, &settings).unwrap();

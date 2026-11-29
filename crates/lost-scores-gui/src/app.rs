@@ -19,7 +19,7 @@ use lost_scores_app::shared::{self, Shared};
 use lost_scores_app::updates::latest_release;
 use lost_scores_app::{cache, history, keys, replays, setup, submission};
 use osu_api::{ApiError, Credentials, Http, Picture, Server, UserKey};
-use slint::{ComponentHandle, Model, ModelRc, VecModel, Weak};
+use slint::{ComponentHandle, LogicalSize, Model, ModelRc, VecModel, Weak};
 
 use crate::account::{
     Account, Field, KeysError, Profile, check_fields, keys_error, lookup_failure, parse_account,
@@ -244,7 +244,9 @@ pub fn run_with(prepare: impl FnOnce(&MainWindow)) -> Result<()> {
     prepare(&window);
     let session = Session::create(&window);
     let closed = session.closed.clone();
+    let leaving = session.clone();
     window.window().on_close_requested(move || {
+        leaving.remember_size();
         closed.store(true, Ordering::Relaxed);
         slint::CloseRequestResponse::HideWindow
     });
@@ -294,6 +296,7 @@ impl Session {
             Err(_) => state.set_status(NEEDS_FOLDER.into()),
         }
         *self.settings.borrow_mut() = load_settings();
+        self.restore_size();
         {
             let settings = self.settings.borrow();
             state.set_scores_to_show(i32::from(clamped_scores(settings.scores_to_show)));
@@ -435,6 +438,25 @@ impl Session {
             return None;
         }
         setup::player(&setup::read_user_config(Path::new(&dir))).ok()
+    }
+
+    fn remember_size(&self) {
+        let window = self.window.window();
+        if window.is_maximized() || window.is_fullscreen() {
+            return;
+        }
+        let size = window.size().to_logical(window.scale_factor());
+        let kept = (size.width.round() as u32, size.height.round() as u32);
+        self.change_settings(|settings| settings.window_size = Some(kept));
+    }
+
+    fn restore_size(&self) {
+        let kept = self.settings.borrow().window_size;
+        if let Some((width, height)) = kept {
+            self.window
+                .window()
+                .set_size(LogicalSize::new(width as f32, height as f32));
+        }
     }
 
     fn change_settings(&self, change: impl FnOnce(&mut Settings)) {
@@ -3930,6 +3952,30 @@ mod tests {
         .count();
         assert_eq!(notes, 1);
         assert_eq!(find("LegendSwatch").len(), 3);
+    }
+
+    #[test]
+    fn the_window_opens_wide_and_comes_back_at_the_size_it_was_left() {
+        let (window, session, _root) = session(1100.0);
+        let fresh = MainWindow::new().unwrap();
+        fresh.show().unwrap();
+        let size = fresh
+            .window()
+            .size()
+            .to_logical(fresh.window().scale_factor());
+        assert_eq!((size.width, size.height), (1_320.0, 800.0));
+        i_slint_backend_testing::mock_elapsed_time(std::time::Duration::from_millis(50));
+        assert!(fresh.get_two_columns());
+        window.window().set_size(LogicalSize::new(1_480.0, 900.0));
+        session.remember_size();
+        assert_eq!(session.settings.borrow().window_size, Some((1_480, 900)));
+        window.window().set_size(LogicalSize::new(700.0, 700.0));
+        session.restore_size();
+        let size = window
+            .window()
+            .size()
+            .to_logical(window.window().scale_factor());
+        assert_eq!((size.width, size.height), (1_480.0, 900.0));
     }
 
     #[test]
