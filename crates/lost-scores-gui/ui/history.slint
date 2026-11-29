@@ -298,12 +298,15 @@ export component KpiRow inherits HorizontalLayout {
 }
 
 export component ReworkBars inherits VerticalLayout {
+    in property <bool> narrow;
+    property <length> name-width: root.narrow ? 200px : 250px;
+    property <length> pp-width: root.narrow ? 104px : 136px;
     property <bool> has-pp: State.rework-bars.length > 0 && State.rework-bars[0].pp != "";
     spacing: 4px;
     HorizontalLayout {
         height: 18px;
         spacing: 10px;
-        Rectangle { width: 282px; }
+        Rectangle { width: root.name-width + 12px; }
         Text {
             horizontal-stretch: 1;
             text: "change that day";
@@ -313,8 +316,8 @@ export component ReworkBars inherits VerticalLayout {
             vertical-alignment: center;
         }
         if root.has-pp: Text {
-            width: 150px;
-            text: "your pp by it today";
+            width: root.pp-width;
+            text: root.narrow ? "your pp by it" : "your pp by it today";
             color: T.meta;
             font-size: T.text-small;
             horizontal-alignment: right;
@@ -338,7 +341,7 @@ export component ReworkBars inherits VerticalLayout {
                 padding-right: 12px;
                 spacing: 10px;
                 Rectangle {
-                    width: 270px;
+                    width: root.name-width;
                     Text {
                         width: parent.width;
                         height: parent.height;
@@ -383,7 +386,7 @@ export component ReworkBars inherits VerticalLayout {
                     }
                 }
                 if root.has-pp: Text {
-                    width: 150px;
+                    width: root.pp-width;
                     text: r.pp;
                     color: r.best ? #b3ff66 : T.meta;
                     font-size: T.text-body;
@@ -582,7 +585,8 @@ component WindowLanes inherits VerticalLayout {
 }
 
 component AccountRows inherits Rectangle {
-    property <length> dates: 340px;
+    in property <bool> narrow;
+    property <length> dates: root.narrow ? 300px : 340px;
     property <length> track: root.width - 104px - root.dates - 36px;
     height: State.history-account.length * 52px + 40px;
     border-radius: 14px;
@@ -676,6 +680,7 @@ component AccountRows inherits Rectangle {
         }
     }
     for year in State.history-account-years: Text {
+        visible: !root.narrow;
         x: 104px + year.at * root.track - 24px;
         y: parent.height - 26px;
         width: 48px;
@@ -725,6 +730,7 @@ component FadeIn inherits Rectangle {
 export component HistoryPanel inherits Rectangle {
     in property <bool> show-back: false;
     property <float> shown;
+    property <bool> narrow;
     background: T.bg;
     opacity: self.shown;
     animate shown {
@@ -733,8 +739,12 @@ export component HistoryPanel inherits Rectangle {
     }
     init => {
         self.shown = 1;
+        root.narrow = root.width < 700px;
         State.chart-hover-x = -1;
         State.medal-card-show = false;
+    }
+    changed width => {
+        root.narrow = root.width < 700px;
     }
     VerticalLayout {
         padding-left: 26px;
@@ -778,8 +788,12 @@ export component HistoryPanel inherits Rectangle {
         }
         if State.history-ready: flick := Flickable {
             vertical-stretch: 1;
+            min-height: 0px;
+            max-height: 100000px;
+            content-width: self.width;
             content-height: body.preferred-height + 18px;
             body := VerticalLayout {
+                x: 0px;
                 width: flick.width;
                 spacing: 0px;
                 HorizontalLayout {
@@ -818,7 +832,8 @@ export component HistoryPanel inherits Rectangle {
                             Rectangle { height: 14px; }
                             MilestonesLegend {
                                 text-size: T.text-meta;
-                                inset: 84px;
+                                stacked: root.narrow;
+                                inset: root.narrow ? 0px : 84px;
                             }
                         }
                     }
@@ -840,7 +855,9 @@ export component HistoryPanel inherits Rectangle {
                         if State.history-account.length > 0: VerticalLayout {
                             spacing: 0px;
                             Rectangle { height: 18px; }
-                            AccountRows { }
+                            AccountRows {
+                                narrow: root.narrow;
+                            }
                             Rectangle { height: 12px; }
                             HorizontalLayout {
                                 height: 20px;
@@ -865,7 +882,9 @@ export component HistoryPanel inherits Rectangle {
                                 note: State.rework-note;
                             }
                             Rectangle { height: 8px; }
-                            ReworkBars { }
+                            ReworkBars {
+                                narrow: root.narrow;
+                            }
                         }
                     }
                 }
@@ -936,7 +955,8 @@ export component HistoryPanel inherits Rectangle {
                                 again: false;
                                 formula-of: "stars";
                                 text-size: T.text-meta;
-                                inset: 84px;
+                                stacked: root.narrow;
+                                inset: root.narrow ? 0px : 84px;
                             }
                         }
                     }

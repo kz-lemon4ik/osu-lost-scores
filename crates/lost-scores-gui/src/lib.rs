@@ -46,8 +46,8 @@ mod tests {
     };
 
     use super::{
-        BarItem, ChartMedal, FootItem, LogEntry, MainWindow, ModPill, Preview, ScoreInfo, ScoreRow,
-        ShareMilestoneLane, ShareMilestonePlay, State, choose_folder,
+        BarItem, ChartMedal, FootItem, KpiItem, LogEntry, MainWindow, ModPill, Preview, ScoreInfo,
+        ScoreRow, ShareMilestoneLane, ShareMilestonePlay, State, choose_folder,
     };
 
     fn click_start_scan(window: &MainWindow) {
@@ -1936,6 +1936,85 @@ mod tests {
             ElementHandle::find_by_accessible_label(&window, "6,656 pp").count(),
             1
         );
+    }
+
+    fn milestones_window(width: f32, height: f32) -> MainWindow {
+        let window = MainWindow::new().unwrap();
+        window.show().unwrap();
+        window.window().set_size(LogicalSize::new(width, height));
+        let state = window.global::<State>();
+        state.set_has_results(true);
+        state.set_history_ready(true);
+        state.set_feature(2);
+        settle();
+        window
+    }
+
+    #[test]
+    fn a_tall_window_shows_the_milestones_to_their_last_row() {
+        i_slint_backend_testing::init_no_event_loop();
+        let window = milestones_window(1440.0, 1800.0);
+        let state = window.global::<State>();
+        state.set_rework_title("Reworks took 597 pp from you".into());
+        state.set_rework_note(
+            "3 helped, 7 hurt \u{b7} worst: Aim and rhythm rework \u{2212}432\nYour plays score most by the Angles and streams formula (Feb 2019): 9,053 pp, 559 more than by today's. Formulas marked \u{2248} are estimates and left out.".into(),
+        );
+        state.set_rework_bars(ModelRc::new(VecModel::from(
+            (0..15)
+                .map(|index| BarItem {
+                    label: format!("rework {index}").into(),
+                    pp: "9,000 pp".into(),
+                    divider: if index == 11 { "Estimates" } else { "" }.into(),
+                    ..BarItem::default()
+                })
+                .collect::<Vec<_>>(),
+        )));
+        state.set_history_view(1);
+        settle();
+        let last = ElementHandle::find_by_accessible_label(&window, "rework 14")
+            .next()
+            .unwrap();
+        let end = last.absolute_position().y + last.size().height;
+        let panel = ElementHandle::find_by_element_type_name(&window, "HistoryPanel")
+            .next()
+            .unwrap();
+        let shown = ElementHandle::find_by_element_type_name(&window, "Flickable")
+            .map(|flick| flick.absolute_position().y + flick.size().height)
+            .fold(0.0_f32, f32::max);
+        assert!(end < panel.size().height);
+        assert!(
+            shown >= end,
+            "the list ends at {shown}, its last row at {end}"
+        );
+    }
+
+    #[test]
+    fn the_narrowest_window_keeps_the_milestones_under_their_heading() {
+        i_slint_backend_testing::init_no_event_loop();
+        let window = milestones_window(650.0, 800.0);
+        let state = window.global::<State>();
+        state.set_history_kpis(ModelRc::new(VecModel::from(vec![KpiItem {
+            label: "playing since".into(),
+            value: "2016".into(),
+            note: "".into(),
+            tone: 0,
+        }])));
+        state.set_chart_path("M 50 100 L 500 50".into());
+        state.set_history_lanes(lanes_of_cards(vec![ShareMilestonePlay::default()]));
+        settle();
+        let left = |label: &str| {
+            ElementHandle::find_by_accessible_label(&window, label)
+                .find(|element| element.accessible_role() == Some(AccessibleRole::Text))
+                .unwrap_or_else(|| panic!("no {label}"))
+                .absolute_position()
+                .x
+        };
+        assert_eq!(left("Milestones"), 26.0);
+        assert_eq!(left("2016"), 26.0);
+        let legend = ElementHandle::find_by_accessible_label(&window, "first by today's formula")
+            .next()
+            .unwrap();
+        assert!(legend.absolute_position().x + legend.size().width <= 624.0);
     }
 
     #[test]

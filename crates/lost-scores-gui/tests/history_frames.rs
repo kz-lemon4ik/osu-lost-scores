@@ -410,7 +410,8 @@ fn render_history_frames() {
     let view = timeline_view::view(&fixture(), &TimeZone::UTC).unwrap();
     state.set_has_results(true);
     state.set_scan_date("24 Nov 2026".into());
-    state.set_status("Found 338 lost plays, 238 on ranked maps".into());
+    state.set_status("Found 338 lost plays, 238 on ranked maps \u{b7} pictures ready".into());
+    state.set_status_done(true);
     state.set_progress(1.0);
     state.set_tile_lost("338".into());
     state.set_summary_lost("58".into());
@@ -478,6 +479,18 @@ fn render_history_frames() {
         &surface,
         (1400.0, 1500.0),
         &dir.join("history-wide-stars.png"),
+    );
+    draw(
+        &surface,
+        (650.0, 1200.0),
+        &dir.join("history-narrow-stars.png"),
+    );
+    state.set_history_view(1);
+    redraw(&state);
+    draw(
+        &surface,
+        (650.0, 1500.0),
+        &dir.join("history-narrow-account.png"),
     );
     state.set_history_view(0);
     state.set_feature(0);

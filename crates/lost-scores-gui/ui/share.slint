@@ -1063,57 +1063,76 @@ export component LegendFrame inherits HorizontalLayout {
     }
 }
 
-export component MilestonesLegend inherits HorizontalLayout {
+component FormulaOf inherits HorizontalLayout {
+    in property <length> text-size: 12.5px;
+    in property <string> formula-of: "pp";
+    spacing: 5px;
+    Text {
+        text: root.formula-of;
+        color: T.k;
+        font-size: root.text-size;
+        vertical-alignment: center;
+    }
+    Text {
+        text: "then";
+        color: #ffffff;
+        font-size: root.text-size;
+        font-weight: 600;
+        vertical-alignment: center;
+    }
+    Text {
+        text: "\u{2192}";
+        color: T.arrow;
+        font-size: root.text-size - 1.5px;
+        vertical-alignment: center;
+    }
+    Text {
+        text: "today";
+        color: #ffffff;
+        font-size: root.text-size;
+        font-weight: 600;
+        vertical-alignment: center;
+    }
+}
+
+export component MilestonesLegend inherits VerticalLayout {
     in property <length> text-size: 12.5px;
     in property <length> inset: 72px;
     in property <bool> again: true;
+    in property <bool> stacked;
     in property <string> formula-of: "pp";
-    height: root.text-size * 1.6;
     padding-left: root.inset;
-    spacing: 22px;
-    alignment: start;
-    LegendFrame {
-        ring: 0;
-        label: "first to reach it";
-        text-size: root.text-size;
-    }
-    if root.again: LegendFrame {
-        ring: 1;
-        label: "reached again";
-        text-size: root.text-size;
-    }
-    LegendFrame {
-        ring: 2;
-        label: "first by today's formula";
-        text-size: root.text-size;
-    }
+    spacing: 4px;
     HorizontalLayout {
-        spacing: 5px;
-        Text {
-            text: root.formula-of;
-            color: T.k;
-            font-size: root.text-size;
-            vertical-alignment: center;
+        height: root.text-size * 1.6;
+        spacing: 22px;
+        alignment: start;
+        LegendFrame {
+            ring: 0;
+            label: "first to reach it";
+            text-size: root.text-size;
         }
-        Text {
-            text: "then";
-            color: #ffffff;
-            font-size: root.text-size;
-            font-weight: 600;
-            vertical-alignment: center;
+        if root.again: LegendFrame {
+            ring: 1;
+            label: "reached again";
+            text-size: root.text-size;
         }
-        Text {
-            text: "\u{2192}";
-            color: T.arrow;
-            font-size: root.text-size - 1.5px;
-            vertical-alignment: center;
+        LegendFrame {
+            ring: 2;
+            label: "first by today's formula";
+            text-size: root.text-size;
         }
-        Text {
-            text: "today";
-            color: #ffffff;
-            font-size: root.text-size;
-            font-weight: 600;
-            vertical-alignment: center;
+        if !root.stacked: FormulaOf {
+            text-size: root.text-size;
+            formula-of: root.formula-of;
+        }
+    }
+    if root.stacked: HorizontalLayout {
+        height: root.text-size * 1.6;
+        alignment: start;
+        FormulaOf {
+            text-size: root.text-size;
+            formula-of: root.formula-of;
         }
     }
 }

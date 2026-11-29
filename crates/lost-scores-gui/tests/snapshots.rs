@@ -860,6 +860,12 @@ fn render_walkthrough_snapshots() {
         (2048.0, 1280.0),
         &dir.join("w06-two-columns-2048x1280.png"),
     );
+    state.set_score(lost_scores_gui::view::score_info(
+        &results.table.borrow().rows(Tab::Lost)[1],
+    ));
+    state.set_score_open(true);
+    draw_sized(&surface, (1440.0, 820.0), &dir.join("w19-score-sheet.png"));
+    state.set_score_open(false);
     state.set_show_results(true);
 
     let sorts = [

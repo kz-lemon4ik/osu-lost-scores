@@ -255,7 +255,7 @@ pub fn score_info(item: &Item) -> ScoreInfo {
                 .map_or_else(String::new, |kept| kept_tip(kept, kept)),
         ),
     };
-    let mark = status_mark(item.status, marked_lost(item));
+    let mark = status_mark(item.status, false);
     ScoreInfo {
         rank: rank.into(),
         rank_color: color(rank_color),
@@ -755,6 +755,10 @@ mod tests {
         );
         assert_eq!(shown.date, "3 September 2024 \u{b7} 23:39");
         assert_eq!(shown.beatmap_id, 42);
+        assert_eq!(
+            (shown.status_icon, shown.status_tip.as_str()),
+            (1, "Ranked")
+        );
         assert_eq!(shown.mods.row_count(), 2);
         assert!(shown.weight.is_empty());
     }
