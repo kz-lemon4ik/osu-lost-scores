@@ -1253,7 +1253,7 @@ mod tests {
         activate(&window, "Cancel");
         assert_eq!(*calls.borrow(), ["again", "cancel"]);
         assert_eq!(
-            ElementHandle::find_by_accessible_label(&window, "Use my own API keys").count(),
+            ElementHandle::find_by_accessible_label(&window, "Use your own API keys").count(),
             0
         );
     }
@@ -1348,6 +1348,118 @@ mod tests {
         }
     }
 
+    fn bounds(window: &MainWindow, kind: &str) -> (f32, f32) {
+        let found = ElementHandle::find_by_element_type_name(window, kind)
+            .next()
+            .unwrap_or_else(|| panic!("no {kind}"));
+        let top = found.absolute_position().y;
+        (top, top + found.size().height)
+    }
+
+    #[test]
+    fn the_login_button_ends_where_the_avatar_ends() {
+        let (window, _calls) = keyboard_window();
+        for (width, height) in [(650.0, 820.0), (650.0, 660.0), (1440.0, 820.0)] {
+            window.window().set_size(LogicalSize::new(width, height));
+            settle();
+            let avatar = bounds(&window, "Avatar").0;
+            assert_eq!(avatar % 4.0, 0.0, "the avatar is drawn off its place");
+            let found = |label: &str| {
+                let handle = ElementHandle::find_by_accessible_label(&window, label)
+                    .next()
+                    .unwrap_or_else(|| panic!("no {label}"));
+                let top = handle.absolute_position().y;
+                (top, top + handle.size().height)
+            };
+            let login = found("Log in with osu!");
+            assert!(
+                (login.1 - (avatar + 120.0)).abs() <= 1.0,
+                "{width}: {login:?} next to an avatar at {avatar}"
+            );
+            let middle = |label: &str| {
+                let (top, bottom) = found(label);
+                (top + bottom) / 2.0
+            };
+            for link in ["Terms", "Privacy policy"] {
+                let off = middle(link) - 1.5 - middle("I agree to the");
+                assert!(
+                    off.abs() <= 1.0,
+                    "{width}: {link} stands {off} off its line"
+                );
+            }
+            let keys = found("Use your own API keys");
+            let note = found("Nothing is sent to Lost Scores");
+            assert!(login.1 < keys.0 && keys.1 <= note.0, "{keys:?} {note:?}");
+        }
+    }
+
+    #[test]
+    fn the_login_asks_for_the_tick_without_more_warnings() {
+        let (window, _calls) = keyboard_window();
+        let state = window.global::<State>();
+        let shown = |text: &str| ElementHandle::find_by_accessible_label(&window, text).count();
+        let warning =
+            "Your scans, pictures and lost replays become public on the Lost Scores site.";
+        settle();
+        assert_eq!(shown(warning), 0);
+        state.set_terms_open(true);
+        settle();
+        assert_eq!(shown(warning), 0);
+        assert_eq!(
+            shown("New scans, their pictures and lost replays are now public."),
+            1
+        );
+    }
+
+    #[test]
+    fn the_space_over_start_scan_equals_the_space_under_it() {
+        let (window, _calls) = keyboard_window();
+        let state = window.global::<State>();
+        for (width, height) in [(650.0, 820.0), (650.0, 660.0), (1440.0, 820.0)] {
+            window.window().set_size(LogicalSize::new(width, height));
+            for connected in [false, true] {
+                state.set_connected(connected);
+                for failed in [false, true] {
+                    state.set_status("The browser did not finish the login in time".into());
+                    state.set_status_failed(failed);
+                    settle();
+                    let start = bounds(&window, "StartScan");
+                    let over = start.0 - bounds(&window, "AccountCard").1;
+                    let under = bounds(&window, "StatusLine").0 - start.1;
+                    let lines = if failed { 40.0 } else { 19.0 };
+                    let tiles = bounds(&window, "Roster").0 - bounds(&window, "StatusLine").0;
+                    assert!(
+                        tiles - lines <= 24.0,
+                        "{width}x{height} connected {connected} failed {failed}: {tiles} to the tiles"
+                    );
+                    assert!(
+                        (over - under).abs() <= 1.0,
+                        "{width}x{height} connected {connected} failed {failed}: {over} over, {under} under"
+                    );
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn the_clear_cache_question_opens_over_about() {
+        let (window, calls) = keyboard_window();
+        let state = window.global::<State>();
+        state.set_about_open(true);
+        state.set_cache_confirm_open(true);
+        settle();
+        click_label(&window, "Cancel");
+        assert_eq!(
+            *calls.borrow(),
+            ["cancel-cache"],
+            "a click goes to the question"
+        );
+        press(&window, Key::Escape);
+        assert_eq!(calls.borrow()[1..], ["cancel-cache"]);
+        press(&window, Key::Return);
+        assert_eq!(calls.borrow()[2..], ["confirm-cache"]);
+    }
+
     #[test]
     fn logging_in_waits_for_the_ticked_terms() {
         let (window, calls) = keyboard_window();
@@ -1379,7 +1491,7 @@ mod tests {
         settle();
         window.global::<State>().set_terms_ticked(true);
         settle();
-        for label in ["Log in with osu!", "Use my own API keys", "About"] {
+        for label in ["Log in with osu!", "Use your own API keys", "About"] {
             activate(&window, label);
         }
         assert_eq!(*calls.borrow(), ["log-in", "open-keys", "open-about"]);

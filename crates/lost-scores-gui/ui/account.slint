@@ -56,32 +56,33 @@ component Avatar inherits VerticalLayout {
     }
 }
 
-export component AgreeLine inherits VerticalLayout {
+export component AgreeLine inherits HorizontalLayout {
     in property <bool> centered;
     in property <bool> sheet;
-    spacing: 3px;
-    HorizontalLayout {
-        alignment: root.centered ? center : start;
-        spacing: 8px;
-        VerticalLayout {
-            alignment: center;
-            TickBox {
-                checked: State.terms-ticked;
-                label: "I agree to the Terms and Privacy policy";
-                sheet: root.sheet;
-                toggled(on) => {
-                    State.terms-ticked = on;
-                }
+    alignment: root.centered ? center : start;
+    spacing: 8px;
+    VerticalLayout {
+        alignment: center;
+        TickBox {
+            checked: State.terms-ticked;
+            label: "I agree to the Terms and Privacy policy";
+            sheet: root.sheet;
+            toggled(on) => {
+                State.terms-ticked = on;
             }
         }
-        HorizontalLayout {
-            spacing: 4px;
-            Text {
-                text: "I agree to the";
-                color: T.lbl;
-                font-size: T.text-body;
-                vertical-alignment: center;
-            }
+    }
+    HorizontalLayout {
+        spacing: 4px;
+        Text {
+            text: "I agree to the";
+            color: T.lbl;
+            font-size: T.text-body;
+            vertical-alignment: center;
+        }
+        VerticalLayout {
+            alignment: center;
+            padding-top: 3px;
             Link {
                 text: "Terms";
                 sheet: root.sheet;
@@ -89,12 +90,16 @@ export component AgreeLine inherits VerticalLayout {
                     State.open-terms();
                 }
             }
-            Text {
-                text: "and";
-                color: T.lbl;
-                font-size: T.text-body;
-                vertical-alignment: center;
-            }
+        }
+        Text {
+            text: "and";
+            color: T.lbl;
+            font-size: T.text-body;
+            vertical-alignment: center;
+        }
+        VerticalLayout {
+            alignment: center;
+            padding-top: 3px;
             Link {
                 text: "Privacy policy";
                 sheet: root.sheet;
@@ -103,13 +108,6 @@ export component AgreeLine inherits VerticalLayout {
                 }
             }
         }
-    }
-    Text {
-        text: "Your scans, pictures and lost replays become public on the Lost Scores site.";
-        color: T.k;
-        font-size: T.text-small;
-        horizontal-alignment: root.centered ? center : left;
-        wrap: word-wrap;
     }
 }
 
@@ -121,19 +119,22 @@ component Connect inherits HorizontalLayout {
     spacing: 20px;
     Avatar { }
     VerticalLayout {
-        alignment: center;
-        spacing: 10px;
+        alignment: start;
         Text {
+            height: 28px;
             text: "Log in to scan";
             color: #ffffff;
             font-size: T.text-panel;
             font-weight: 600;
             horizontal-alignment: center;
+            vertical-alignment: center;
         }
-        Rectangle { height: 4px; }
+        Rectangle { height: 8px; }
         AgreeLine {
+            height: 22px;
             centered: true;
         }
+        Rectangle { height: 10px; }
         PrimaryButton {
             text: State.logging-in ? "Finish logging in in your browser…" : "Log in with osu!";
             enabled: !State.busy && State.terms-ticked && !State.logging-in;
@@ -142,6 +143,7 @@ component Connect inherits HorizontalLayout {
                 State.log-in();
             }
         }
+        Rectangle { height: 10px; }
         if State.logging-in: HorizontalLayout {
             alignment: center;
             spacing: 18px;
@@ -159,18 +161,28 @@ component Connect inherits HorizontalLayout {
             }
         }
         if !State.logging-in: Text {
+            height: 17px;
             text: "or";
             color: T.k;
             font-size: T.text-body;
             horizontal-alignment: center;
+            vertical-alignment: center;
         }
+        if !State.logging-in: Rectangle { height: 10px; }
         if !State.logging-in: SecondaryButton {
-            text: "Use my own API keys";
+            text: "Use your own API keys";
             enabled: !State.busy;
             tip: "If you made your own osu! OAuth app";
             clicked => {
                 State.open-keys();
             }
+        }
+        if !State.logging-in: Rectangle { height: 6px; }
+        if !State.logging-in: Text {
+            text: "Nothing is sent to Lost Scores";
+            color: T.k;
+            font-size: T.text-small;
+            horizontal-alignment: center;
         }
     }
 }

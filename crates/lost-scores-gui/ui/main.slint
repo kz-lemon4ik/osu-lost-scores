@@ -99,10 +99,10 @@ export component MainWindow inherits Window {
                     State.picture-menu-index = -1;
                 } else if (State.scans-open) {
                     State.scans-open = false;
-                } else if (State.about-open) {
-                    State.close-about();
                 } else if (State.cache-confirm-open) {
                     State.cancel-clear-cache();
+                } else if (State.about-open) {
+                    State.close-about();
                 } else if (State.delete-confirm-open) {
                     State.cancel-delete();
                 } else if (State.confirm-open) {
@@ -129,10 +129,10 @@ export component MainWindow inherits Window {
                     if (State.terms-ticked) {
                         State.agree-terms();
                     }
-                } else if (State.about-open) {
-                    State.close-about();
                 } else if (State.cache-confirm-open) {
                     State.confirm-clear-cache();
+                } else if (State.about-open) {
+                    State.close-about();
                 } else if (State.delete-confirm-open) {
                     State.confirm-delete();
                 } else if (State.confirm-open) {
@@ -270,20 +270,22 @@ export component MainWindow inherits Window {
                         }
                     }
                 }
-                Rectangle { height: 18px; }
+                Rectangle { height: 20px; }
                 AccountCard {
                     two-columns: root.two-columns;
                 }
-                Rectangle { height: root.compact ? 16px : 20px; }
+                Rectangle { height: root.compact ? 16px : 22px; }
                 StartScan { }
-                Rectangle { height: 14px; }
+                Rectangle { height: root.compact ? 4px : 7px; }
                 ProgressBar { }
-                Rectangle { height: root.compact ? 6px : 10px; }
-                HorizontalLayout {
-                    Rectangle { width: 32px; }
-                    VerticalLayout {
-                        horizontal-stretch: 1;
-                        alignment: center;
+                Rectangle { height: root.compact ? 4px : 7px; }
+                Rectangle {
+                    preferred-height: status.preferred-height;
+                    max-height: status.preferred-height;
+                    status := VerticalLayout {
+                        x: 32px;
+                        width: parent.width - 64px;
+                        alignment: start;
                         spacing: 2px;
                         StatusLine { }
                         if State.status-failed: HorizontalLayout {
@@ -297,6 +299,8 @@ export component MainWindow inherits Window {
                         }
                     }
                     GhostIconButton {
+                        x: parent.width - self.width;
+                        y: (19px - self.height) / 2;
                         height: root.compact ? 24px : 32px;
                         icon: @image-url("../assets/i-list.svg");
                         tip: "Log";
@@ -305,7 +309,7 @@ export component MainWindow inherits Window {
                         }
                     }
                 }
-                Rectangle { height: root.compact ? 6px : 18px; }
+                Rectangle { height: root.compact ? 10px : 22px; }
                 Roster {
                     size: root.tile-size;
                     two-columns: root.two-columns;
@@ -451,6 +455,10 @@ export component MainWindow inherits Window {
                 State.confirm-delete();
             }
         }
+        if State.about-open: AboutSheet {
+            width: root.width;
+            height: root.height;
+        }
         if State.cache-confirm-open: ConfirmSheet {
             width: root.width;
             height: root.height;
@@ -463,10 +471,6 @@ export component MainWindow inherits Window {
             ok => {
                 State.confirm-clear-cache();
             }
-        }
-        if State.about-open: AboutSheet {
-            width: root.width;
-            height: root.height;
         }
         Timer {
             running: Tip.text != "";

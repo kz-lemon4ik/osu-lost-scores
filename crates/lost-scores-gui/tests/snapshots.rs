@@ -195,6 +195,9 @@ fn render_snapshots() {
     state.set_logging_in(true);
     draw(&surface, &dir.join("1-main-logging-in.png"));
     state.set_logging_in(false);
+    state.set_terms_open(true);
+    draw(&surface, &dir.join("1-new-terms.png"));
+    state.set_terms_open(false);
 
     state.set_keys_open(true);
     state.set_keys_user("".into());
@@ -681,9 +684,9 @@ fn render_results_snapshots() {
     state.set_version("0.1.0".into());
     state.set_about_open(true);
     draw(&surface, &dir.join("20-about-sheet.png"));
-    state.set_about_open(false);
     state.set_cache_confirm_open(true);
     draw(&surface, &dir.join("21-clear-cache-confirm.png"));
+    state.set_about_open(false);
 
     state.set_cache_confirm_open(false);
     state.set_show_results(true);
