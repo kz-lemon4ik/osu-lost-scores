@@ -895,6 +895,38 @@ mod tests {
     }
 
     #[test]
+    fn the_next_features_wait_as_locked_tiles_between_the_open_ones() {
+        let (window, _calls) = keyboard_window();
+        let state = window.global::<State>();
+        state.set_has_results(true);
+        settle();
+        let order: Vec<f32> = ["Milestones", "Unranked PP", "Lost scores", "Restore maps"]
+            .iter()
+            .map(|label| {
+                ElementHandle::find_by_accessible_label(&window, label)
+                    .next()
+                    .unwrap_or_else(|| panic!("no {label} tile"))
+                    .absolute_position()
+                    .x
+            })
+            .collect();
+        assert!(order.windows(2).all(|pair| pair[0] < pair[1]), "{order:?}");
+        assert_eq!(
+            ElementHandle::find_by_accessible_label(&window, "soon").count(),
+            2
+        );
+        for label in ["Unranked PP", "Restore maps"] {
+            let tile = ElementHandle::find_by_accessible_label(&window, label)
+                .next()
+                .unwrap();
+            tile.invoke_accessible_default_action();
+            settle();
+            assert_eq!(state.get_feature(), 1, "{label}");
+            assert!(!state.get_show_results(), "{label}");
+        }
+    }
+
+    #[test]
     fn empty_panels_say_what_is_missing_and_offer_a_scan() {
         let (window, _calls) = keyboard_window();
         let state = window.global::<State>();

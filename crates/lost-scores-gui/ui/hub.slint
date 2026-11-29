@@ -9,29 +9,33 @@ component Tile inherits Rectangle {
     in property <string> spark;
     in property <bool> selected;
     in property <bool> ready: true;
+    in property <bool> locked;
     in property <bool> compact;
+    property <bool> open: root.ready && !root.locked;
     callback clicked;
     height: root.compact ? 50px : 140px;
     min-width: 0px;
     preferred-width: 100px;
     horizontal-stretch: 1;
     border-radius: root.compact ? 12px : 14px;
-    background: ta.has-hover && root.ready ? #332f3b : T.card;
+    background: ta.has-hover && root.open ? #332f3b : T.card;
     border-width: 2px;
-    border-color: root.selected ? #967edd : (ta.has-hover && root.ready ? #4a4556 : transparent);
-    opacity: root.ready ? 1 : 0.55;
+    border-color: root.selected ? #967edd : (ta.has-hover && root.open ? #4a4556 : transparent);
+    opacity: root.locked ? 0.42 : root.ready ? 1 : 0.55;
     animate background, border-color { duration: 150ms; }
     ta := TouchArea {
         accessible-role: button;
         accessible-label: root.title;
-        mouse-cursor: root.ready ? MouseCursor.pointer : MouseCursor.default;
+        accessible-enabled: root.open;
+        accessible-description: root.locked ? "Comes in a next update" : "";
+        mouse-cursor: root.open ? MouseCursor.pointer : MouseCursor.default;
         accessible-action-default => {
-            if (root.ready) {
+            if (root.open) {
                 root.clicked();
             }
         }
         clicked => {
-            if (root.ready) {
+            if (root.open) {
                 root.clicked();
             }
         }
@@ -147,6 +151,13 @@ export component Roster inherits HorizontalLayout {
     }
     Tile {
         compact: root.compact;
+        icon: @image-url("../assets/i-heart.svg");
+        title: "Unranked PP";
+        locked: true;
+        caption: "soon";
+    }
+    Tile {
+        compact: root.compact;
         icon: @image-url("../assets/i-trend-down.svg");
         title: "Lost scores";
         ready: State.has-results;
@@ -160,6 +171,13 @@ export component Roster inherits HorizontalLayout {
                 State.see-full-results();
             }
         }
+    }
+    Tile {
+        compact: root.compact;
+        icon: @image-url("../assets/i-cloud-down.svg");
+        title: "Restore maps";
+        locked: true;
+        caption: "soon";
     }
 }
 

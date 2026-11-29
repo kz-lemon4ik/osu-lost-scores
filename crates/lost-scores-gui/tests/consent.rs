@@ -88,7 +88,7 @@ fn the_tiles_stay_inside_the_shortest_window_before_login() {
         });
     }
 
-    for label in ["Milestones", "Lost scores"] {
+    for label in ["Milestones", "Unranked PP", "Lost scores", "Restore maps"] {
         let tile = element(&window, label);
         let bottom = tile.absolute_position().y + tile.size().height;
         assert!(
