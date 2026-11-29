@@ -619,6 +619,15 @@ export component ScanSelector inherits Rectangle {
 }
 
 component SearchField inherits Rectangle {
+    property <float> shown;
+    animate shown {
+        duration: 150ms;
+        easing: ease-out;
+    }
+    init => {
+        self.shown = 1;
+    }
+    opacity: root.shown;
     height: 40px;
     border-radius: 8px;
     background: T.field;

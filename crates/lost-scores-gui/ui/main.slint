@@ -360,20 +360,29 @@ export component MainWindow inherits Window {
             width: root.width;
             height: root.height;
         }
-        if State.log-open: Rectangle {
+        if State.log-open: log-sheet := Rectangle {
+            property <float> shown;
+            animate shown {
+                duration: 180ms;
+                easing: ease-out;
+            }
+            init => {
+                self.shown = 1;
+            }
             x: 0px;
             y: 0px;
             width: root.width;
             height: root.height;
-            background: #0b0a0ecc;
+            background: #0b0a0e.with-alpha(0.8 * self.shown);
             TouchArea {
                 clicked => {
                     State.log-open = false;
                 }
             }
             Rectangle {
+                opacity: log-sheet.shown;
                 x: (parent.width - self.width) / 2;
-                y: (parent.height - self.height) / 2;
+                y: (parent.height - self.height) / 2 + 12px * (1 - log-sheet.shown);
                 width: min(parent.width - 60px, 720px);
                 height: min(parent.height - 80px, 520px);
                 border-radius: 14px;
