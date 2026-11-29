@@ -1,6 +1,7 @@
 import { T } from "theme.slint";
 import { State } from "state.slint";
 import { GhostIconButton, HintArea, SecondaryButton } from "widgets.slint";
+import { GradeArt, StatusMark } from "marks.slint";
 
 component Figure inherits VerticalLayout {
     in property <string> label;
@@ -91,17 +92,11 @@ export component ScoreSheet inherits Rectangle {
                 spacing: 16px;
                 VerticalLayout {
                     alignment: center;
-                    Rectangle {
-                        width: 56px;
-                        height: 30px;
-                        border-radius: 15px;
-                        background: State.score.rank-color;
-                        Text {
-                            text: State.score.rank;
-                            color: T.ink;
-                            font-size: T.text-heading;
-                            font-weight: 600;
-                        }
+                    GradeArt {
+                        width: 64px;
+                        height: 32px;
+                        grade: State.score.grade;
+                        name: State.score.rank;
                     }
                 }
                 VerticalLayout {
@@ -228,13 +223,7 @@ export component ScoreSheet inherits Rectangle {
                     spacing: 6px;
                     VerticalLayout {
                         alignment: center;
-                        Image {
-                            width: 16px;
-                            height: 16px;
-                            source: State.score.status-icon == 1 ? @image-url("../assets/i-chevrons-up.svg") : State.score.status-icon == 2 ? @image-url("../assets/i-heart.svg") : State.score.status-icon == 3 ? @image-url("../assets/i-trend-down.svg") : @image-url("../assets/i-circle-help.svg");
-                            colorize: State.score.status-icon == 1 ? #66ccff : State.score.status-icon == 2 ? #ff66ab : State.score.status-icon == 3 ? T.down : T.meta;
-                            image-fit: contain;
-                        }
+                        StatusMark { icon: State.score.status-icon; }
                     }
                     Text {
                         max-width: 180px;

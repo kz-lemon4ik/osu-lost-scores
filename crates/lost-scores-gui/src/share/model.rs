@@ -7,7 +7,7 @@ use lost_scores_core::maps::MapStatus;
 
 use crate::share::rasters::CoverKey;
 use crate::table::tenths;
-use crate::view::{lost_text, weighted_text};
+use crate::view::{lost_text, status_mark};
 
 pub const MAX_IMAGE_ROWS: usize = 250;
 pub const MOD_ICON_WIDTH: f32 = 30.0;
@@ -34,10 +34,9 @@ pub struct ShareRow {
     pub mods: Vec<String>,
     pub accuracy: String,
     pub pp: String,
-    pub sub: String,
     pub sub_red: String,
     pub lost: bool,
-    pub status: Option<MapStatus>,
+    pub mark: i32,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -87,7 +86,7 @@ pub fn lost_rows(scan: &SavedScan, options: &ShareOptions) -> Vec<ShareRow> {
         .map(|(position, index)| {
             let row = &scan.lost[index];
             ShareRow {
-                place: format!("#{}", position + 1),
+                place: (position + 1).to_string(),
                 cover: CoverKey::of(row.beatmapset_id, &row.beatmap_md5),
                 grade: row.grade,
                 title: row.title.clone(),
@@ -98,10 +97,9 @@ pub fn lost_rows(scan: &SavedScan, options: &ShareOptions) -> Vec<ShareRow> {
                 mods: mod_acronyms(&row.mods),
                 accuracy: format!("{:.2}%", row.accuracy),
                 pp: format!("{:.0}", row.pp),
-                sub: String::new(),
                 sub_red: lost_text(row.pp, row.counted()),
                 lost: false,
-                status: Some(row.status),
+                mark: status_mark(Some(row.status), row.status == MapStatus::Loved).0,
             }
         })
         .collect()
@@ -122,7 +120,7 @@ pub fn potential_rows(scan: &SavedScan, options: &ShareOptions) -> Vec<ShareRow>
         .iter()
         .take(shown)
         .map(|row| ShareRow {
-            place: format!("#{}", row.place),
+            place: row.place.to_string(),
             cover: row.beatmapset_id.map(CoverKey::Set),
             grade: row.grade,
             title: row.title.clone(),
@@ -133,10 +131,9 @@ pub fn potential_rows(scan: &SavedScan, options: &ShareOptions) -> Vec<ShareRow>
             mods: mod_acronyms(&row.mods),
             accuracy: format!("{:.2}%", row.accuracy),
             pp: format!("{:.0}", row.pp),
-            sub: weighted_text(row.weight, row.weighted),
             sub_red: String::new(),
             lost: row.lost,
-            status: None,
+            mark: status_mark(Some(row.status), row.lost).0,
         })
         .collect()
 }
@@ -149,16 +146,23 @@ pub fn mods_width(rows: &[ShareRow]) -> f32 {
     longest as f32 * MOD_ICON_WIDTH + (longest - 1) as f32 * MOD_ICON_GAP
 }
 
+fn signed(value: f64, places: usize) -> String {
+    format!("{value:+.places$}").replace('-', "\u{2212}")
+}
+
 pub fn stats(potential: &PotentialResult) -> Stats {
     Stats {
         pp_from: thousands(potential.current_pp),
         pp_to: format!("{} pp", thousands(potential.potential_pp)),
-        pp_delta: format!("({:+.1})", potential.potential_pp - potential.current_pp),
+        pp_delta: format!(
+            "({})",
+            signed(potential.potential_pp - potential.current_pp, 1)
+        ),
         accuracy_from: format!("{:.2}%", potential.current_accuracy),
         accuracy_to: format!("{:.2}%", potential.potential_accuracy),
         accuracy_delta: format!(
-            "({:+.2}%)",
-            potential.potential_accuracy - potential.current_accuracy
+            "({}%)",
+            signed(potential.potential_accuracy - potential.current_accuracy, 2)
         ),
         accuracy_rises: potential.potential_accuracy >= potential.current_accuracy,
         lost_in_top: potential.lost_in_top.to_string(),
@@ -355,7 +359,7 @@ mod tests {
         let titles: Vec<&str> = ranked.iter().map(|row| row.title.as_str()).collect();
         assert_eq!(titles, ["Title 200", "Title 100"]);
         let places: Vec<&str> = ranked.iter().map(|row| row.place.as_str()).collect();
-        assert_eq!(places, ["#1", "#2"]);
+        assert_eq!(places, ["1", "2"]);
         assert!(ranked.iter().all(|row| !row.lost));
         assert_eq!(
             subtitle(&scan, &options(10, false, false)),
@@ -365,7 +369,7 @@ mod tests {
         let all = lost_rows(&scan, &options(10, true, false));
         let titles: Vec<&str> = all.iter().map(|row| row.title.as_str()).collect();
         assert_eq!(titles, ["Title 300", "Title 250", "Title 200", "Title 100"]);
-        assert_eq!(all[0].status, Some(MapStatus::Loved));
+        assert_eq!(all[0].mark, 2);
         assert_eq!(
             subtitle(&scan, &options(10, true, false)),
             "peppy scammed me for 4 of them!"
@@ -381,7 +385,7 @@ mod tests {
         let shown = lost_rows(&many, &options(999, false, false));
         assert_eq!(shown.len(), MAX_IMAGE_ROWS);
         assert_eq!(shown.len(), 250);
-        assert_eq!(shown[249].place, "#250");
+        assert_eq!(shown[249].place, "250");
 
         let tall = (1..=300)
             .map(|place| weighted(place, place == 280, ""))
@@ -419,7 +423,7 @@ mod tests {
         assert_eq!(potential_rows(&far, &options(10, false, false)).len(), 10);
         let shown = potential_rows(&far, &options(10, false, true));
         assert!(shown[13].lost && !shown[12].lost);
-        assert_eq!(shown[13].place, "#14");
+        assert_eq!(shown[13].place, "14");
 
         let near = scan(Vec::new(), Some(potential(rows(Some(4)), Some(1))));
         assert_eq!(potential_rows(&near, &options(10, false, true)).len(), 10);
@@ -432,6 +436,31 @@ mod tests {
 
         let missing = scan(Vec::new(), None);
         assert!(potential_rows(&missing, &options(10, false, true)).is_empty());
+    }
+
+    #[test]
+    fn rows_of_a_picture_carry_the_marks_of_the_window() {
+        let shown = scan(
+            vec![
+                lost(300.0, MapStatus::Ranked, ""),
+                lost(200.0, MapStatus::Loved, ""),
+                lost(100.0, MapStatus::Graveyard, ""),
+            ],
+            Some(potential(
+                vec![weighted(1, true, ""), weighted(2, false, "")],
+                Some(1),
+            )),
+        );
+        let marks =
+            |rows: Vec<super::ShareRow>| rows.iter().map(|row| row.mark).collect::<Vec<_>>();
+        assert_eq!(
+            marks(lost_rows(&shown, &options(10, true, false))),
+            [1, 2, 0]
+        );
+        assert_eq!(
+            marks(potential_rows(&shown, &options(10, true, false))),
+            [3, 1]
+        );
     }
 
     #[test]
@@ -512,7 +541,7 @@ mod tests {
         assert_eq!(card.pp_delta, "(+12.5)");
         assert_eq!(card.accuracy_from, "98.10%");
         assert_eq!(card.accuracy_to, "98.07%");
-        assert_eq!(card.accuracy_delta, "(-0.03%)");
+        assert_eq!(card.accuracy_delta, "(\u{2212}0.03%)");
         assert_eq!(card.lost_in_top, "3");
     }
 

@@ -11,16 +11,16 @@ use crate::{FootItem, ModPill, ScoreInfo, ScoreRow};
 
 const MOD_FALLBACK: u32 = 0x9aa0aa;
 
-pub fn rank_style(grade: Grade) -> (&'static str, u32) {
+pub fn grade_mark(grade: Grade) -> (i32, &'static str) {
     match grade {
-        Grade::XH => ("SS", 0xdfe6ee),
-        Grade::X => ("SS", 0xde31ae),
-        Grade::SH => ("S", 0xc8d3dd),
-        Grade::S => ("S", 0x02b5c3),
-        Grade::A => ("A", 0x88da20),
-        Grade::B => ("B", 0xe3b130),
-        Grade::C => ("C", 0xff8e5d),
-        Grade::D => ("D", 0xff5a5a),
+        Grade::XH => (0, "Grade SS with Hidden"),
+        Grade::X => (1, "Grade SS"),
+        Grade::SH => (2, "Grade S with Hidden"),
+        Grade::S => (3, "Grade S"),
+        Grade::A => (4, "Grade A"),
+        Grade::B => (5, "Grade B"),
+        Grade::C => (6, "Grade C"),
+        Grade::D => (7, "Grade D"),
     }
 }
 
@@ -54,33 +54,8 @@ pub fn mod_name(acronym: &str) -> &str {
     }
 }
 
-pub struct Chip {
-    pub text: &'static str,
-    pub background: u32,
-    pub ink: u32,
-}
-
-pub fn status_chip(status: Option<MapStatus>) -> Option<Chip> {
-    let (text, background, ink) = match status? {
-        MapStatus::Loved => ("loved", 0xff66ab, 0x1b1825),
-        MapStatus::Qualified => ("qualified", 0x66ccff, 0x1b1825),
-        MapStatus::Graveyard => ("graveyard", 0x55535c, 0xe5e2ec),
-        MapStatus::Unknown => ("unknown", 0x3a3743, 0x9f9aac),
-        _ => return None,
-    };
-    Some(Chip {
-        text,
-        background,
-        ink,
-    })
-}
-
 pub fn beatmap_link(id: Option<u32>) -> String {
     id.map_or_else(String::new, |id| format!("b/{id}"))
-}
-
-pub fn weighted_text(weight: f64, weighted: f64) -> String {
-    format!("{} · {weighted:.1}", weight_percent(weight))
 }
 
 pub fn lost_text(pp: f64, kept: f64) -> String {
@@ -175,7 +150,7 @@ fn marked_lost(item: &Item) -> bool {
 }
 
 pub fn row(item: &Item) -> ScoreRow {
-    let (rank, rank_color) = rank_style(item.grade);
+    let (grade, rank) = grade_mark(item.grade);
     let (place, sub_red, pp_tip, lost) = match &item.detail {
         Detail::Lost {
             kept_pp,
@@ -201,7 +176,7 @@ pub fn row(item: &Item) -> ScoreRow {
     let mark = status_mark(item.status, marked_lost(item));
     ScoreRow {
         rank: rank.into(),
-        rank_color: color(rank_color),
+        grade,
         place: place.into(),
         title: item.title.as_str().into(),
         artist: item.artist.as_str().into(),
@@ -214,7 +189,6 @@ pub fn row(item: &Item) -> ScoreRow {
         mods: mod_pills(&item.mods),
         acc: format!("{:.2}%", item.accuracy).into(),
         pp: format!("{:.0}", item.pp).into(),
-        sub: "".into(),
         sub_red: sub_red.into(),
         pp_tip: pp_tip.into(),
         lost,
@@ -226,7 +200,7 @@ pub fn row(item: &Item) -> ScoreRow {
 }
 
 pub fn score_info(item: &Item) -> ScoreInfo {
-    let (rank, rank_color) = rank_style(item.grade);
+    let (grade, rank) = grade_mark(item.grade);
     let by = (!item.artist.is_empty()).then(|| format!("by {}", item.artist));
     let mapper = (!item.creator.is_empty()).then(|| format!("mapped by {}", item.creator));
     let byline: Vec<String> = [by, mapper].into_iter().flatten().collect();
@@ -258,7 +232,7 @@ pub fn score_info(item: &Item) -> ScoreInfo {
     let mark = status_mark(item.status, false);
     ScoreInfo {
         rank: rank.into(),
-        rank_color: color(rank_color),
+        grade,
         title: item.title.as_str().into(),
         byline: byline.join(" \u{b7} ").into(),
         version: item.version.as_str().into(),
@@ -383,8 +357,8 @@ mod tests {
     use slint::Model;
 
     use super::{
-        beatmap_link, foot, lost_text, mod_acronyms, mod_color, mods_width, rank_style, row,
-        score_info, status_chip, weighted_text,
+        beatmap_link, foot, grade_mark, lost_text, mod_acronyms, mod_color, mods_width, row,
+        score_info, weight_tip,
     };
     use crate::table::{Tab, Table};
 
@@ -440,16 +414,33 @@ mod tests {
     }
 
     #[test]
-    fn grades_use_the_osu_colours() {
-        assert_eq!(rank_style(Grade::X), ("SS", 0xde31ae));
-        assert_eq!(rank_style(Grade::S), ("S", 0x02b5c3));
-        assert_eq!(rank_style(Grade::A), ("A", 0x88da20));
-        assert_eq!(rank_style(Grade::B), ("B", 0xe3b130));
-        assert_eq!(rank_style(Grade::C), ("C", 0xff8e5d));
-        assert_eq!(rank_style(Grade::D), ("D", 0xff5a5a));
-        assert_eq!(rank_style(Grade::XH).0, "SS");
-        assert_eq!(rank_style(Grade::SH).0, "S");
-        assert_ne!(rank_style(Grade::SH).1, rank_style(Grade::S).1);
+    fn every_grade_has_its_own_art_and_a_name() {
+        let shown: Vec<(i32, &str)> = [
+            Grade::XH,
+            Grade::X,
+            Grade::SH,
+            Grade::S,
+            Grade::A,
+            Grade::B,
+            Grade::C,
+            Grade::D,
+        ]
+        .into_iter()
+        .map(grade_mark)
+        .collect();
+        assert_eq!(
+            shown,
+            [
+                (0, "Grade SS with Hidden"),
+                (1, "Grade SS"),
+                (2, "Grade S with Hidden"),
+                (3, "Grade S"),
+                (4, "Grade A"),
+                (5, "Grade B"),
+                (6, "Grade C"),
+                (7, "Grade D"),
+            ]
+        );
     }
 
     #[test]
@@ -463,32 +454,15 @@ mod tests {
     }
 
     #[test]
-    fn only_special_statuses_get_a_chip() {
-        assert_eq!(
-            status_chip(Some(MapStatus::Loved)).unwrap().background,
-            0xff66ab
-        );
-        assert_eq!(
-            status_chip(Some(MapStatus::Qualified)).unwrap().background,
-            0x66ccff
-        );
-        assert_eq!(
-            status_chip(Some(MapStatus::Graveyard)).unwrap().text,
-            "graveyard"
-        );
-        assert_eq!(
-            status_chip(Some(MapStatus::Unknown)).unwrap().text,
-            "unknown"
-        );
-        assert!(status_chip(Some(MapStatus::Ranked)).is_none());
-        assert!(status_chip(None).is_none());
-    }
-
-    #[test]
     fn sub_texts_follow_the_spec() {
-        assert_eq!(weighted_text(0.95, 440.84), "95% · 440.8");
-        assert_eq!(weighted_text(0.95_f64.powi(104), 1.9), "0.48% · 1.9");
-        assert_eq!(weighted_text(0.95_f64.powi(199), 0.0), "<0.01% · 0.0");
+        assert_eq!(
+            weight_tip(0.95_f64.powi(104), 1.9),
+            "weighted 0.48% \u{2192} 1.9 pp"
+        );
+        assert_eq!(
+            weight_tip(0.95_f64.powi(199), 0.0),
+            "weighted <0.01% \u{2192} 0.0 pp"
+        );
         assert_eq!(lost_text(411.87, 400.0), "\u{2212}11.9 pp");
         assert_eq!(beatmap_link(Some(77)), "b/77");
         assert_eq!(beatmap_link(None), "");
@@ -769,7 +743,6 @@ mod tests {
         let shown = score_info(&item);
         assert_eq!(shown.weight, "weighted 95% \u{2192} 418.0 pp");
         assert_eq!(row(&item).pp_tip, "weighted 95% \u{2192} 418.0 pp");
-        assert!(row(&item).sub.is_empty());
         assert!(shown.combo.is_empty());
         assert!(shown.kept.is_empty());
         assert!(shown.loss.is_empty());

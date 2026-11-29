@@ -1,4 +1,5 @@
 import { T } from "theme.slint";
+import { StatusMark } from "marks.slint";
 
 export struct ShareMod {
     icon: image,
@@ -15,16 +16,13 @@ export struct ShareItem {
     ago: string,
     accuracy: string,
     pp: string,
-    sub: string,
     sub-red: string,
     lost: bool,
     grade: image,
     cover: image,
     has-cover: bool,
     mods: [ShareMod],
-    status: string,
-    status-color: color,
-    status-text: color,
+    status-icon: int,
 }
 
 export struct ShareArt {
@@ -73,6 +71,10 @@ component ShareRow inherits Rectangle {
         }
         VerticalLayout {
             alignment: center;
+            StatusMark { icon: root.item.status-icon; }
+        }
+        VerticalLayout {
+            alignment: center;
             Image {
                 width: 48px;
                 height: 24px;
@@ -86,21 +88,6 @@ component ShareRow inherits Rectangle {
             min-width: 140px;
             HorizontalLayout {
                 spacing: 8px;
-                if root.item.lost: VerticalLayout {
-                    alignment: center;
-                    Rectangle {
-                        width: 38px;
-                        height: 17px;
-                        border-radius: 5px;
-                        background: T.lost;
-                        Text {
-                            text: "LOST";
-                            color: #2b1218;
-                            font-size: 10.5px;
-                            font-weight: 600;
-                        }
-                    }
-                }
                 Text {
                     text: root.item.title;
                     color: #ffffff;
@@ -165,21 +152,6 @@ component ShareRow inherits Rectangle {
                         color: T.meta;
                         font-size: 12.5px;
                         vertical-alignment: center;
-                    }
-                }
-                if root.item.status != "": VerticalLayout {
-                    alignment: center;
-                    Rectangle {
-                        width: status.preferred-width + 12px;
-                        height: 16px;
-                        border-radius: 4px;
-                        background: root.item.status-color;
-                        status := Text {
-                            text: root.item.status;
-                            color: root.item.status-text;
-                            font-size: 11px;
-                            font-weight: 600;
-                        }
                     }
                 }
                 Rectangle { horizontal-stretch: 1; }
@@ -248,11 +220,6 @@ component ShareRow inherits Rectangle {
                 HorizontalLayout {
                     alignment: center;
                     spacing: 4px;
-                    if root.item.sub != "": Text {
-                        text: root.item.sub;
-                        color: T.k;
-                        font-size: 11.5px;
-                    }
                     if root.item.sub-red != "": VerticalLayout {
                         alignment: center;
                         Image {
@@ -458,7 +425,7 @@ export component ShareLost inherits Window {
             x: 24px;
             y: 22px;
             width: 932px;
-            title: "Lost Scores";
+            title: "Lost scores";
             subtitle: root.subtitle;
             nick: root.nick;
             date: root.date;
@@ -542,7 +509,7 @@ export component SharePotential inherits Window {
                 VerticalLayout {
                     alignment: center;
                     BigStat {
-                        label: "Performance";
+                        label: "Now \u{2192} with lost plays";
                         from: root.pp-from;
                         to: root.pp-to;
                         delta: root.pp-delta;
@@ -562,7 +529,7 @@ export component SharePotential inherits Window {
                 VerticalLayout {
                     alignment: center;
                     BigStat {
-                        label: "Lost plays in your top 200";
+                        label: "Lost plays in your top";
                         from: root.lost-in-top;
                     }
                 }

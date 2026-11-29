@@ -33,7 +33,6 @@ use crate::share::model::{
 use crate::share::rasters::{self, CachedCovers, CoverKey, Fetch, HttpFetch};
 use crate::share::stars::stars_card;
 use crate::table::{when_day, when_short};
-use crate::view::{color, status_chip};
 use crate::{
     ShareAccount, ShareAccountRow, ShareArt, ShareBadge, ShareItem, ShareLost, ShareMark,
     ShareMilestoneLane, ShareMilestonePlay, ShareMilestones, ShareMod, SharePotential,
@@ -72,7 +71,7 @@ pub struct ShareImage {
     pub path: PathBuf,
 }
 
-pub const PICTURES_VERSION: u32 = 2;
+pub const PICTURES_VERSION: u32 = 3;
 const VERSION_FILE: &str = "pictures.version";
 
 pub fn drawn_version(folder: &Path) -> u32 {
@@ -221,7 +220,6 @@ fn draw<C: ComponentHandle>(
 }
 
 fn item(row: &ShareRow, prepared: &Prepared, art: &Art) -> ShareItem {
-    let chip = status_chip(row.status);
     let cover = row
         .cover
         .as_ref()
@@ -248,16 +246,13 @@ fn item(row: &ShareRow, prepared: &Prepared, art: &Art) -> ShareItem {
         ago: row.ago.as_str().into(),
         accuracy: row.accuracy.as_str().into(),
         pp: row.pp.as_str().into(),
-        sub: row.sub.as_str().into(),
         sub_red: row.sub_red.as_str().into(),
         lost: row.lost,
         grade: art.grade(row.grade),
         has_cover: cover.is_some(),
         cover: cover.unwrap_or_default(),
         mods: ModelRc::new(VecModel::from(mods)),
-        status: chip.as_ref().map_or("", |chip| chip.text).into(),
-        status_color: color(chip.as_ref().map_or(0, |chip| chip.background)),
-        status_text: color(chip.as_ref().map_or(0, |chip| chip.ink)),
+        status_icon: row.mark,
     }
 }
 

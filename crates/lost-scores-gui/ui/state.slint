@@ -15,7 +15,7 @@ export struct ModPill {
 
 export struct ScoreRow {
     rank: string,
-    rank-color: color,
+    grade: int,
     place: string,
     title: string,
     artist: string,
@@ -28,7 +28,6 @@ export struct ScoreRow {
     mods: [ModPill],
     acc: string,
     pp: string,
-    sub: string,
     sub-red: string,
     pp-tip: string,
     lost: bool,
@@ -40,7 +39,7 @@ export struct ScoreRow {
 
 export struct ScoreInfo {
     rank: string,
-    rank-color: color,
+    grade: int,
     title: string,
     byline: string,
     version: string,

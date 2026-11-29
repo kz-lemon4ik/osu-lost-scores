@@ -1442,7 +1442,8 @@ mod tests {
     fn score_row(title: &str, version: &str, mods: &[&str], date: &str, short: &str) -> ScoreRow {
         ScoreRow {
             place: "1".into(),
-            rank: "A".into(),
+            rank: "Grade A".into(),
+            grade: 4,
             title: title.into(),
             artist: "Artist".into(),
             version: version.into(),
@@ -1499,6 +1500,50 @@ mod tests {
                     "{width} {mods:?}: the pp ends at {right}"
                 );
             }
+        }
+    }
+
+    #[test]
+    fn a_row_and_its_score_show_the_grade_art_of_osu() {
+        i_slint_backend_testing::init_no_event_loop();
+        let window = table_window(1440.0, vec![score_row("Title", "Insane", &["HD"], "", "")]);
+        let state = window.global::<State>();
+        state.set_score(ScoreInfo {
+            grade: 4,
+            rank: "Grade A".into(),
+            ..ScoreInfo::default()
+        });
+        let arts = || {
+            ElementHandle::find_by_element_type_name(&window, "GradeArt")
+                .map(|art| {
+                    (
+                        art.accessible_label().unwrap().to_string(),
+                        art.size().width,
+                        art.size().height,
+                    )
+                })
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(arts(), [("Grade A".to_owned(), 48.0, 24.0)]);
+        state.set_score_open(true);
+        settle();
+        assert_eq!(arts()[1], ("Grade A".to_owned(), 64.0, 32.0));
+    }
+
+    #[test]
+    fn the_beatmap_header_stands_over_the_titles() {
+        i_slint_backend_testing::init_no_event_loop();
+        for width in [650.0, 1440.0, 2560.0] {
+            let row = score_row("A title", "Insane", &["HD"], "", "");
+            let window = table_window(width, vec![row]);
+            let x = |label: &str| {
+                ElementHandle::find_by_accessible_label(&window, label)
+                    .next()
+                    .unwrap_or_else(|| panic!("no {label} at {width}"))
+                    .absolute_position()
+                    .x
+            };
+            assert_eq!(x("Sort by Beatmap"), x("A title"), "{width}");
         }
     }
 

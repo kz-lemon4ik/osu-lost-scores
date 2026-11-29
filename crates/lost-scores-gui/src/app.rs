@@ -4331,10 +4331,11 @@ mod tests {
         session.redraw_old_pictures();
         assert!(!redrawn(), "only the running program redraws");
         session.redraws.set(true);
-        std::fs::write(folder.join("pictures.version"), "2").unwrap();
+        let version = folder.join("pictures.version");
+        std::fs::write(&version, super::PICTURES_VERSION.to_string()).unwrap();
         session.redraw_old_pictures();
         assert!(!redrawn(), "these pictures are new enough");
-        std::fs::remove_file(folder.join("pictures.version")).unwrap();
+        std::fs::remove_file(version).unwrap();
         session.redraw_old_pictures();
         assert!(redrawn());
     }
