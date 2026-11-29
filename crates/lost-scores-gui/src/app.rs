@@ -796,6 +796,16 @@ impl Session {
         self.relist(index);
         state.set_scan_date(when_short(scan.made_at, &zone).into());
         state.set_has_results(true);
+        state.set_summary_lost(
+            scan.potential
+                .as_ref()
+                .map_or_else(Default::default, |top| {
+                    thousands((top.potential_pp - top.current_pp).max(0.0)).into()
+                }),
+        );
+        if let Some(rank) = scan.potential.as_ref().and_then(|top| top.global_rank) {
+            state.set_rank(format!("#{}", thousands(f64::from(rank))).into());
+        }
         self.show_history(scan);
         self.refresh_shared();
         self.show_tab(self.tab.get());
@@ -2461,6 +2471,25 @@ impl Session {
     fn show_history(&self, scan: &history::SavedScan) {
         *self.timeline.borrow_mut() = scan.timeline.clone();
         let state = self.window.global::<State>();
+        let stats = scan
+            .timeline
+            .as_ref()
+            .and_then(crate::share::milestones::stats);
+        state.set_summary_peak(
+            stats
+                .as_ref()
+                .map_or_else(Default::default, |stats| stats.peak.as_str().into()),
+        );
+        state.set_summary_reworks(
+            stats
+                .as_ref()
+                .map_or_else(Default::default, |stats| stats.reworks.as_str().into()),
+        );
+        state.set_summary_reworks_tone(stats.map_or(0, |stats| match stats.reworks_tone {
+            crate::share::milestones::Tone::Plain => 0,
+            crate::share::milestones::Tone::Up => 1,
+            crate::share::milestones::Tone::Down => 3,
+        }));
         self.redraw_history();
         state.set_history_busy(false);
     }
@@ -3901,6 +3930,82 @@ mod tests {
         .count();
         assert_eq!(notes, 1);
         assert_eq!(find("LegendSwatch").len(), 3);
+    }
+
+    #[test]
+    fn the_player_card_sums_up_the_player_in_one_line_of_numbers() {
+        use lost_scores_app::pipeline::PotentialResult;
+        use lost_scores_core::timeline::ReworkChange;
+
+        let (window, session, _root) = session(1400.0);
+        let state = window.global::<State>();
+        session.bind_extras(&state);
+        let mut timeline = small_timeline();
+        timeline
+            .systems
+            .push(lost_scores_app::timeline::SavedSystem {
+                start: 1_600_000_000,
+                name: "Rework".into(),
+                approximate: false,
+            });
+        timeline.reworks = vec![ReworkChange {
+            system: 1,
+            time: 1_600_000_000,
+            before: 900.0,
+            after: 820.0,
+            moved: Vec::new(),
+        }];
+        let mut scan = saved_scan();
+        scan.timeline = Some(timeline);
+        scan.potential = Some(PotentialResult {
+            current_pp: 1_200.0,
+            potential_pp: 1_258.4,
+            current_accuracy: 98.0,
+            potential_accuracy: 97.9,
+            global_rank: Some(14_856),
+            lost_in_top: 3,
+            rows: Vec::new(),
+            online: Vec::new(),
+            unranked: None,
+        });
+        session.show_scan(0, None, &scan);
+        state.set_feature(1);
+        state.set_logged_in(true);
+        assert_eq!(
+            (
+                state.get_summary_lost().to_string(),
+                state.get_summary_reworks().to_string(),
+                state.get_summary_reworks_tone(),
+                state.get_summary_peak().to_string(),
+            ),
+            (
+                "58".to_owned(),
+                "\u{2212}80".to_owned(),
+                3,
+                "1,200".to_owned()
+            )
+        );
+        let shown = |label: &str| {
+            i_slint_backend_testing::ElementHandle::find_by_accessible_label(&window, label).count()
+        };
+        for label in [
+            "lost pp",
+            "pp from reworks",
+            "peak pp",
+            "#14,856",
+            "Pictures",
+            "My page",
+        ] {
+            assert_eq!(shown(label), 1, "{label}");
+        }
+        for label in ["Performance", "Accuracy", "Hall of Copium", "Clear cache"] {
+            assert_eq!(shown(label), 0, "{label}");
+        }
+        let pictures: Vec<_> =
+            i_slint_backend_testing::ElementHandle::find_by_accessible_label(&window, "Pictures")
+                .collect();
+        pictures[0].invoke_accessible_default_action();
+        assert_eq!(state.get_feature(), 4);
     }
 
     #[test]

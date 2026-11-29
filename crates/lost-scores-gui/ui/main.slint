@@ -8,7 +8,7 @@ import { KeysSheet } from "keys.slint";
 import { ConfirmSheet } from "confirm.slint";
 import { UploadSheet } from "upload.slint";
 import { ResultsPanel } from "results.slint";
-import { Roster, PicturesBanner, HallBanner } from "hub.slint";
+import { Roster } from "hub.slint";
 import { PicturesPanel } from "pictures.slint";
 import { HistoryPanel } from "history.slint";
 import { AboutSheet } from "about.slint";
@@ -257,7 +257,9 @@ export component MainWindow inherits Window {
                     }
                 }
                 Rectangle { height: 18px; }
-                AccountCard { }
+                AccountCard {
+                    two-columns: root.two-columns;
+                }
                 Rectangle { height: 22px; }
                 StartScan { }
                 Rectangle { height: 14px; }
@@ -286,15 +288,6 @@ export component MainWindow inherits Window {
                 Roster {
                     compact: root.compact;
                     two-columns: root.two-columns;
-                }
-                Rectangle { height: root.compact ? 6px : 10px; }
-                if State.has-results: PicturesBanner {
-                    compact: root.compact;
-                    two-columns: root.two-columns;
-                }
-                if State.has-results: Rectangle { height: root.compact ? 6px : 10px; }
-                HallBanner {
-                    compact: root.compact;
                 }
                 Rectangle { vertical-stretch: 1; }
             }

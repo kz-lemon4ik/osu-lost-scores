@@ -158,15 +158,87 @@ component Connect inherits HorizontalLayout {
     }
 }
 
+component SummaryStat inherits VerticalLayout {
+    in property <string> value;
+    in property <string> label;
+    in property <color> tone: #ffffff;
+    spacing: 0px;
+    Text {
+        text: root.value;
+        color: root.tone;
+        font-size: 20px;
+        font-weight: 600;
+    }
+    Text {
+        text: root.label;
+        color: T.k;
+        font-size: T.text-small;
+    }
+}
+
+component CardButton inherits Rectangle {
+    in property <string> text;
+    in property <image> icon;
+    in property <bool> enabled: true;
+    callback clicked;
+    height: 34px;
+    width: row.preferred-width + 26px;
+    border-radius: 9px;
+    background: T.btn;
+    opacity: root.enabled ? 1 : 0.45;
+    border-width: 2px;
+    border-color: root.enabled && ta.has-hover ? T.acc : transparent;
+    animate border-color, opacity { duration: 150ms; }
+    row := HorizontalLayout {
+        x: 13px;
+        spacing: 7px;
+        alignment: center;
+        VerticalLayout {
+            alignment: center;
+            Image {
+                source: root.icon;
+                width: 16px;
+                height: 16px;
+                image-fit: contain;
+                colorize: T.ibicon;
+            }
+        }
+        Text {
+            accessible-role: none;
+            text: root.text;
+            color: #ffffff;
+            font-size: T.text-body;
+            font-weight: 600;
+            vertical-alignment: center;
+        }
+    }
+    ta := TouchArea {
+        accessible-role: button;
+        accessible-label: root.text;
+        accessible-action-default => {
+            if (root.enabled) {
+                root.clicked();
+            }
+        }
+        mouse-cursor: root.enabled ? MouseCursor.pointer : MouseCursor.default;
+        clicked => {
+            if (root.enabled) {
+                root.clicked();
+            }
+        }
+    }
+}
+
 component Profile inherits HorizontalLayout {
+    in property <bool> two-columns;
     padding-left: 20px;
-    padding-right: 26px;
+    padding-right: 20px;
     padding-top: 20px;
     padding-bottom: 20px;
     spacing: 20px;
     Avatar { }
     VerticalLayout {
-        spacing: 12px;
+        spacing: 10px;
         HorizontalLayout {
             spacing: 8px;
             Rectangle {
@@ -196,64 +268,12 @@ component Profile inherits HorizontalLayout {
                     State.editing-name = !State.editing-name;
                 }
             }
-            if State.logged-in: IconButton {
-                icon: @image-url("../assets/i-user.svg");
-                tip: "My profile";
-                clicked => {
-                    State.open-profile();
-                }
-            }
             IconButton {
                 icon: @image-url("../assets/i-door.svg");
                 tip: "Log out";
                 enabled: !State.busy;
                 clicked => {
                     State.ask-logout();
-                }
-            }
-        }
-        if !State.stats-ready: Text {
-            text: "Fetching initial stats...";
-            color: T.k;
-            font-size: 14px;
-            font-italic: true;
-            vertical-alignment: center;
-            min-height: 38px;
-        }
-        if State.stats-ready: HorizontalLayout {
-            spacing: 20px;
-            alignment: start;
-            Stat {
-                label: "Performance";
-                StatValue {
-                    now: State.perf-now;
-                    potential: State.perf-potential;
-                    tone: State.perf-tone;
-                    unit: "pp";
-                }
-            }
-            Stat {
-                label: "Accuracy";
-                StatValue {
-                    now: State.acc-now;
-                    potential: State.acc-potential;
-                    tone: State.acc-tone;
-                }
-            }
-            Stat {
-                label: "Global rank";
-                StatValue { now: State.rank; }
-            }
-        }
-        HorizontalLayout {
-            spacing: 8px;
-            Rectangle { horizontal-stretch: 1; }
-            IconButton {
-                icon: @image-url("../assets/i-trash.svg");
-                tip: "Clear cache";
-                enabled: !State.busy;
-                clicked => {
-                    State.ask-clear-cache();
                 }
             }
             IconButton {
@@ -264,10 +284,80 @@ component Profile inherits HorizontalLayout {
                 }
             }
         }
+        if !State.stats-ready && !State.has-results: Text {
+            text: "Fetching your stats…";
+            color: T.k;
+            font-size: T.text-body;
+            font-italic: true;
+        }
+        if State.stats-ready || State.has-results: HorizontalLayout {
+            spacing: 8px;
+            alignment: start;
+            if State.rank != "": Text {
+                text: State.rank;
+                color: #ffffff;
+                font-size: T.text-number;
+                font-weight: 600;
+            }
+            if State.rank != "" && State.perf-now != "": Text {
+                text: "\u{b7}";
+                color: T.arrow;
+                font-size: T.text-number;
+            }
+            if State.perf-now != "": Text {
+                text: State.perf-now + " pp";
+                color: #ffffff;
+                font-size: T.text-number;
+                font-weight: 600;
+            }
+        }
+        if State.has-results && (State.summary-lost != "" || State.summary-peak != ""): HorizontalLayout {
+            spacing: 26px;
+            alignment: start;
+            if State.summary-lost != "": SummaryStat {
+                value: State.summary-lost;
+                label: "lost pp";
+                tone: T.lost;
+            }
+            if State.summary-reworks != "": SummaryStat {
+                value: State.summary-reworks;
+                label: "pp from reworks";
+                tone: State.summary-reworks-tone == 1 ? T.up : State.summary-reworks-tone == 3 ? T.down : #ffffff;
+            }
+            if State.summary-peak != "": SummaryStat {
+                value: State.summary-peak;
+                label: "peak pp";
+                tone: T.up;
+            }
+        }
+        HorizontalLayout {
+            spacing: 8px;
+            alignment: start;
+            CardButton {
+                text: "Pictures";
+                icon: @image-url("../assets/i-image.svg");
+                enabled: State.has-results;
+                clicked => {
+                    if (root.two-columns) {
+                        State.feature = 4;
+                    } else {
+                        State.see-pictures();
+                    }
+                }
+            }
+            if State.logged-in: CardButton {
+                text: "My page";
+                icon: @image-url("../assets/i-user.svg");
+                clicked => {
+                    State.open-profile();
+                }
+            }
+        }
     }
 }
 
-export component AccountCard inherits HoverBox {
+export component AccountCard inherits Rectangle {
+    in property <bool> two-columns;
     preferred-height: inner.preferred-height;
     max-height: inner.preferred-height;
     vertical-stretch: 0;
@@ -305,7 +395,9 @@ export component AccountCard inherits HoverBox {
                 self.shown = 1;
             }
             opacity: self.shown;
-            Profile { }
+            Profile {
+                two-columns: root.two-columns;
+            }
         }
     }
 }

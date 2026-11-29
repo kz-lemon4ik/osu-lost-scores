@@ -69,7 +69,7 @@ fn the_login_panel_links_the_terms_and_the_privacy_policy_inside_the_narrowest_w
 }
 
 #[test]
-fn the_bottom_link_stays_inside_the_shortest_window_before_login() {
+fn the_tiles_stay_inside_the_shortest_window_before_login() {
     let surface = MinimalSoftwareWindow::new(RepaintBufferType::NewBuffer);
     slint::platform::set_platform(Box::new(Offscreen(surface.clone()))).unwrap();
     let window = MainWindow::new().unwrap();
@@ -88,10 +88,12 @@ fn the_bottom_link_stays_inside_the_shortest_window_before_login() {
         });
     }
 
-    let link = element(&window, "Hall of Copium");
-    let bottom = link.absolute_position().y + link.size().height;
-    assert!(
-        bottom <= height as f32,
-        "the Hall of Copium link ends at {bottom}, below the {height} px window"
-    );
+    for label in ["Milestones", "Lost scores"] {
+        let tile = element(&window, label);
+        let bottom = tile.absolute_position().y + tile.size().height;
+        assert!(
+            bottom <= height as f32,
+            "the {label} tile ends at {bottom}, below the {height} px window"
+        );
+    }
 }

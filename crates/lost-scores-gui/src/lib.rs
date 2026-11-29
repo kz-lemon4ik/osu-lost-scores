@@ -661,25 +661,28 @@ mod tests {
     }
 
     #[test]
-    fn the_pictures_banner_comes_with_results_and_opens_the_pictures() {
+    fn the_pictures_button_of_the_card_waits_for_results_and_opens_the_pictures() {
         i_slint_backend_testing::init_no_event_loop();
         for (width, two_columns) in [(1400.0, true), (650.0, false)] {
             let window = MainWindow::new().unwrap();
             window.show().unwrap();
             window.window().set_size(LogicalSize::new(width, 800.0));
             let state = window.global::<State>();
+            state.set_connected(true);
             let asked = Rc::new(Cell::new(0));
             let seen = asked.clone();
             state.on_see_pictures(move || seen.set(seen.get() + 1));
             settle();
-            let banners = || ElementHandle::find_by_accessible_label(&window, "Pictures");
-            assert_eq!(banners().count(), 0, "{width}");
+            let button = || {
+                ElementHandle::find_by_accessible_label(&window, "Pictures")
+                    .next()
+                    .unwrap()
+            };
+            button().invoke_accessible_default_action();
+            assert_eq!((state.get_feature(), asked.get()), (1, 0), "{width}");
             state.set_has_results(true);
             settle();
-            banners()
-                .next()
-                .unwrap()
-                .mock_single_click(PointerEventButton::Left);
+            button().invoke_accessible_default_action();
             if two_columns {
                 assert_eq!((state.get_feature(), asked.get()), (4, 0), "{width}");
             } else {
@@ -694,9 +697,11 @@ mod tests {
         let state = window.global::<State>();
         show_pictures(&state, true);
         i_slint_backend_testing::mock_elapsed_time(std::time::Duration::from_millis(250));
+        assert!(!state.get_connected());
         assert_eq!(
             ElementHandle::find_by_accessible_label(&window, "Pictures").count(),
-            1
+            0,
+            "no title in the panel and no card button before login"
         );
         let middle =
             |element: ElementHandle| element.absolute_position().y + element.size().height / 2.0;
@@ -1135,31 +1140,23 @@ mod tests {
         let (window, calls) = keyboard_window();
         record_more(&window, &calls);
         settle();
-        for label in [
-            "Log in with osu!",
-            "Use Custom API Keys",
-            "Hall of Copium",
-            "About",
-        ] {
+        for label in ["Log in with osu!", "Use Custom API Keys", "About"] {
             activate(&window, label);
         }
-        assert_eq!(
-            *calls.borrow(),
-            ["log-in", "open-keys", "open-hall", "open-about"]
-        );
+        assert_eq!(*calls.borrow(), ["log-in", "open-keys", "open-about"]);
         let state = window.global::<State>();
         state.set_connected(true);
         settle();
         assert!(
-            ElementHandle::find_by_accessible_label(&window, "My profile")
+            ElementHandle::find_by_accessible_label(&window, "My page")
                 .next()
                 .is_none()
         );
         activate(&window, "About");
         state.set_logged_in(true);
         settle();
-        activate(&window, "My profile");
-        assert_eq!(calls.borrow()[4..], ["open-about", "open-profile"]);
+        activate(&window, "My page");
+        assert_eq!(calls.borrow()[3..], ["open-about", "open-profile"]);
     }
 
     #[test]
