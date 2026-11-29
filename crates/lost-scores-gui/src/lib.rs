@@ -1899,6 +1899,45 @@ mod tests {
     }
 
     #[test]
+    fn the_window_says_things_in_the_plain_words_of_the_audit() {
+        i_slint_backend_testing::init_no_event_loop();
+        let shown = |window: &MainWindow, label: &str| {
+            ElementHandle::find_by_accessible_label(window, label).count()
+        };
+        let window = MainWindow::new().unwrap();
+        window.show().unwrap();
+        window.window().set_size(LogicalSize::new(650.0, 800.0));
+        let state = window.global::<State>();
+        settle();
+        assert_eq!(shown(&window, "Log in to scan"), 1);
+        state.set_connected(true);
+        settle();
+        assert_eq!(shown(&window, "Loading your profile\u{2026}"), 1);
+
+        let mut waiting = score_row("Waiting", "Insane", &[], "", "");
+        waiting.replay = 3;
+        let mut sent = score_row("Sent", "Insane", &[], "", "");
+        sent.replay = 4;
+        let table = table_window(1440.0, vec![waiting, sent]);
+        let state = table.global::<State>();
+        assert_eq!(shown(&table, "replay uploading"), 1);
+        assert_eq!(shown(&table, "replay"), 1);
+        state.set_search_open(true);
+        settle();
+        assert_eq!(shown(&table, "Search maps\u{2026}"), 1);
+
+        let lanes = milestones_window(1440.0, 900.0);
+        lanes
+            .global::<State>()
+            .set_history_lanes(lanes_of_cards(vec![ShareMilestonePlay {
+                ring: 3,
+                ..Default::default()
+            }]));
+        settle();
+        assert_eq!(shown(&lanes, "no play worth it today"), 1);
+    }
+
+    #[test]
     fn the_history_switch_maps_and_medals_work_without_a_mouse() {
         let (window, calls) = keyboard_window();
         let state = window.global::<State>();

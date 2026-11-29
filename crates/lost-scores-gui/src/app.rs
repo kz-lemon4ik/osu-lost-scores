@@ -3125,6 +3125,7 @@ mod tests {
         state.set_connected(false);
         assert!(session.prepare_scan().is_none());
         assert_eq!(state.get_status(), NEEDS_ACCOUNT);
+        assert_eq!(NEEDS_ACCOUNT, "Log in first, or add your own API keys");
     }
 
     #[test]
