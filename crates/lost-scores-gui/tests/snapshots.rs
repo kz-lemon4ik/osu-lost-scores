@@ -960,7 +960,7 @@ fn preview_from(state: &State<'_>, folder: &std::path::Path, room: f32) {
 
     let files = [
         ("Badge", "summary_badge.png"),
-        ("Lost Scores", "lost_scores.png"),
+        ("Lost scores", "lost_scores.png"),
         ("Potential Top", "potential_top.png"),
     ];
     let items: Vec<Preview> = files
@@ -972,7 +972,7 @@ fn preview_from(state: &State<'_>, folder: &std::path::Path, room: f32) {
             let buffer = render_preview(&path, pixels).unwrap();
             Preview {
                 label: (*label).into(),
-                section: if index == 0 { "Lost Scores" } else { "" }.into(),
+                section: if index == 0 { "Lost scores" } else { "" }.into(),
                 width: buffer.width() as f32 / SCALE,
                 height: buffer.height() as f32 / SCALE,
                 image: slint::Image::from_rgba8(buffer),

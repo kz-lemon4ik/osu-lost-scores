@@ -4730,7 +4730,7 @@ mod tests {
                     .to_string()
             })
             .collect();
-        assert_eq!(labels, ["Badge", "Lost Scores", "Potential Top"]);
+        assert_eq!(labels, ["Badge", "Lost scores", "Potential Top"]);
     }
 
     #[test]

@@ -30,6 +30,8 @@ component ChartKey inherits HorizontalLayout {
 component HistoryChart inherits Rectangle {
     property <length> plot-height: State.chart-plot-height * 1px;
     property <int> keys: 1;
+    property <int> plays-key: State.chart-plays != "" ? 1 : 0;
+    property <int> firsts-key: State.chart-firsts.length > 0 ? 1 : 0;
     border-radius: 12px;
     background: T.row;
     height: card.preferred-height;
@@ -63,15 +65,15 @@ component HistoryChart inherits Rectangle {
                 kind: 0;
                 text: "pp of that day";
             }
-            if State.chart-plays != "" && root.keys >= 2: ChartKey {
+            if root.plays-key == 1 && root.keys >= 2: ChartKey {
                 kind: 1;
                 text: "plays a month";
             }
-            if State.chart-firsts.length > 0 && root.keys >= 3: ChartKey {
+            if root.firsts-key == 1 && root.keys >= 2 + root.plays-key: ChartKey {
                 kind: 2;
                 text: "first play worth that pp";
             }
-            if State.chart-again.length > 0 && root.keys >= 4: ChartKey {
+            if State.chart-again.length > 0 && root.keys >= 2 + root.plays-key + root.firsts-key: ChartKey {
                 kind: 3;
                 text: "reached again";
             }

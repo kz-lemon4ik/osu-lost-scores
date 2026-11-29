@@ -59,7 +59,7 @@ const IMAGES: [(&str, &str, &str, &str); 6] = [
     (MILESTONES_FILE, "Plays", "milestones", MILESTONES_SECTION),
     (ACCOUNT_FILE, "Account", "account", MILESTONES_SECTION),
     (STARS_FILE, "Stars", "stars", MILESTONES_SECTION),
-    (LOST_FILE, "Lost Scores", "lost", LOST_SECTION),
+    (LOST_FILE, "Lost scores", "lost", LOST_SECTION),
     (POTENTIAL_FILE, "Potential Top", "potential", LOST_SECTION),
 ];
 
@@ -847,7 +847,7 @@ mod tests {
         std::fs::write(dir.path().join("scan.json"), b"{}").unwrap();
         let found = images_in(dir.path());
         let labels: Vec<_> = found.iter().map(|image| image.label).collect();
-        assert_eq!(labels, ["Badge", "Lost Scores"]);
+        assert_eq!(labels, ["Badge", "Lost scores"]);
         assert_eq!(found[1].path, dir.path().join(LOST_FILE));
         std::fs::write(dir.path().join(POTENTIAL_FILE), b"x").unwrap();
         std::fs::write(dir.path().join(MILESTONES_FILE), b"x").unwrap();
@@ -862,7 +862,7 @@ mod tests {
                 "Plays",
                 "Account",
                 "Stars",
-                "Lost Scores",
+                "Lost scores",
                 "Potential Top"
             ]
         );

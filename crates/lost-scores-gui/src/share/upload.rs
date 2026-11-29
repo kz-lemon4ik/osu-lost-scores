@@ -153,7 +153,7 @@ mod tests {
         let failed = || Err("timeout".to_owned());
         let all = pictures_summary(&[
             ("Badge", picture("badge")),
-            ("Lost Scores", picture("lost")),
+            ("Lost scores", picture("lost")),
             ("Potential Top", picture("potential")),
         ]);
         assert_eq!(all.link, PAGE);
@@ -162,13 +162,13 @@ mod tests {
         assert_eq!(all.first_error, "");
         let some = pictures_summary(&[
             ("Badge", picture("badge")),
-            ("Lost Scores", failed()),
+            ("Lost scores", failed()),
             ("Potential Top", Err("the server is busy".to_owned())),
         ]);
         assert_eq!(some.link, PAGE);
         assert_eq!(some.message, "Shared 1 of 3: see the log");
         assert_eq!((some.label.as_str(), some.tone), ("Shared 1 of 3", -1));
-        assert_eq!(some.first_error, "Lost Scores: timeout");
+        assert_eq!(some.first_error, "Lost scores: timeout");
         let none = pictures_summary(&[("Badge", failed())]);
         assert_eq!(none.link, "");
         assert_eq!(none.message, "Could not share: see the log");

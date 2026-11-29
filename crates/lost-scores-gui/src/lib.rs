@@ -1996,6 +1996,25 @@ mod tests {
     }
 
     #[test]
+    fn the_chart_names_as_many_marks_as_fit() {
+        i_slint_backend_testing::init_no_event_loop();
+        let shown = |width: f32, plays: &str| {
+            let window = milestones_window(width, 900.0);
+            let state = window.global::<State>();
+            let mark = || ModelRc::new(VecModel::from(vec![super::ShareMark::default()]));
+            state.set_chart_firsts(mark());
+            state.set_chart_again(mark());
+            state.set_chart_plays(plays.into());
+            settle();
+            ElementHandle::find_by_element_type_name(&window, "ChartKey").count()
+        };
+        assert_eq!(shown(1440.0, ""), 3);
+        assert_eq!(shown(1440.0, "M 0 0"), 3);
+        assert_eq!(shown(2048.0, "M 0 0"), 4);
+        assert_eq!(shown(650.0, ""), 2);
+    }
+
+    #[test]
     fn a_tall_window_shows_the_milestones_to_their_last_row() {
         i_slint_backend_testing::init_no_event_loop();
         let window = milestones_window(1440.0, 1800.0);
