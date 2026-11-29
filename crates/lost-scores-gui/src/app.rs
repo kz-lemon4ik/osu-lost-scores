@@ -94,7 +94,7 @@ struct Session {
     choices: RefCell<Choices>,
     uploading: Cell<bool>,
     pending_delete: RefCell<Option<Removal>>,
-    opens_pictures: Cell<bool>,
+    opens_milestones: Cell<bool>,
     opener: RefCell<Opener>,
     revoker: RefCell<Revoker>,
     courier: RefCell<Courier>,
@@ -179,7 +179,7 @@ impl Session {
             choices: RefCell::new(Choices::default()),
             uploading: Cell::new(false),
             pending_delete: RefCell::new(None),
-            opens_pictures: Cell::new(false),
+            opens_milestones: Cell::new(false),
             opener: RefCell::new(Arc::new(|target| open::that(target))),
             revoker: RefCell::new(Arc::new(|login: Login| {
                 thread::spawn(move || {
@@ -2189,7 +2189,7 @@ impl Session {
 
     fn begin_scan(&self) {
         self.scan.borrow_mut().start(false);
-        self.opens_pictures.set(!self.window.get_two_columns());
+        self.opens_milestones.set(!self.window.get_two_columns());
         self.sync();
     }
 
@@ -2315,7 +2315,7 @@ impl Session {
                 self.scan
                     .borrow_mut()
                     .finish(total, ranked, images, reason.as_deref());
-                self.open_pictures_after_scan();
+                self.open_milestones_after_scan();
                 self.save_privately();
             }
             Message::Failed(error) => {
@@ -2332,10 +2332,10 @@ impl Session {
         self.sync();
     }
 
-    fn open_pictures_after_scan(&self) {
+    fn open_milestones_after_scan(&self) {
         let narrow = !self.window.get_two_columns();
-        if self.opens_pictures.replace(false) || !narrow {
-            self.window.global::<State>().set_feature(4);
+        if self.opens_milestones.replace(false) || !narrow {
+            self.window.global::<State>().set_feature(2);
         }
     }
 
@@ -3348,13 +3348,13 @@ mod tests {
     }
 
     #[test]
-    fn a_scan_started_in_one_column_opens_the_pictures_when_it_ends() {
+    fn a_scan_started_in_one_column_opens_milestones_when_it_ends() {
         let (window, session, _root) = session(650.0);
         assert!(!window.get_two_columns());
         begin(&session);
         assert_eq!(window.global::<State>().get_feature(), 1);
         finish(&session);
-        assert_eq!(window.global::<State>().get_feature(), 4);
+        assert_eq!(window.global::<State>().get_feature(), 2);
         assert!(!window.window().is_maximized());
     }
 
@@ -3727,26 +3727,26 @@ mod tests {
     }
 
     #[test]
-    fn a_scan_started_in_one_column_opens_the_pictures() {
+    fn a_scan_started_in_one_column_opens_milestones() {
         let (window, session, root) = session(650.0);
         let state = window.global::<State>();
         open_scan(&session, &scan_folder(root.path(), true));
         begin(&session);
         finish(&session);
-        assert_eq!(state.get_feature(), 4);
+        assert_eq!(state.get_feature(), 2);
         assert!(!state.get_show_results());
     }
 
     #[test]
-    fn a_scan_in_two_columns_switches_the_right_panel_to_the_pictures() {
+    fn a_scan_in_two_columns_switches_the_right_panel_to_milestones() {
         let (window, session, root) = session(1600.0);
         let state = window.global::<State>();
-        state.set_feature(2);
+        state.set_feature(4);
         open_scan(&session, &scan_folder(root.path(), true));
         begin(&session);
         finish(&session);
         assert!(!state.get_show_results());
-        assert_eq!(state.get_feature(), 4);
+        assert_eq!(state.get_feature(), 2);
     }
 
     #[test]
@@ -4277,34 +4277,34 @@ mod tests {
     }
 
     #[test]
-    fn a_scan_that_ends_in_one_column_opens_the_pictures_from_any_table() {
+    fn a_scan_that_ends_in_one_column_opens_milestones_from_any_table() {
         let (window, session, root) = session(650.0);
         let state = window.global::<State>();
         session.show_tab(Tab::Top);
         begin(&session);
         scan_ends(&session, &scan_folder(root.path(), true));
-        assert_eq!(state.get_feature(), 4);
+        assert_eq!(state.get_feature(), 2);
     }
 
     #[test]
-    fn a_scan_that_ends_with_the_table_open_puts_the_pictures_over_it() {
+    fn a_scan_that_ends_with_the_table_open_puts_milestones_over_it() {
         let (window, session, root) = session(650.0);
         let state = window.global::<State>();
         session.show_tab(Tab::Top);
         state.set_show_results(true);
         begin(&session);
         scan_ends(&session, &scan_folder(root.path(), true));
-        assert_eq!(state.get_feature(), 4);
+        assert_eq!(state.get_feature(), 2);
     }
 
     #[test]
-    fn a_scan_that_ends_without_pictures_still_opens_the_pictures() {
+    fn a_scan_that_ends_without_pictures_still_opens_milestones() {
         let (window, session, root) = session(650.0);
         let state = window.global::<State>();
         session.show_tab(Tab::Lost);
         begin(&session);
         scan_ends(&session, &scan_folder(root.path(), false));
-        assert_eq!(state.get_feature(), 4);
+        assert_eq!(state.get_feature(), 2);
         assert!(!state.get_has_images());
     }
 
