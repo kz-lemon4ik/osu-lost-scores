@@ -91,7 +91,7 @@ pub fn pictures_summary(results: &[(&str, Result<Picture, String>)]) -> Summary 
 
 pub fn progress_label(done: usize, total: usize) -> String {
     if total == 1 {
-        "Uploading...".to_owned()
+        "Uploading\u{2026}".to_owned()
     } else {
         format!("Uploading {done} of {total}")
     }
@@ -178,6 +178,6 @@ mod tests {
     #[test]
     fn the_button_counts_the_pictures_while_uploading() {
         assert_eq!(progress_label(1, 3), "Uploading 1 of 3");
-        assert_eq!(progress_label(1, 1), "Uploading...");
+        assert_eq!(progress_label(1, 1), "Uploading\u{2026}");
     }
 }

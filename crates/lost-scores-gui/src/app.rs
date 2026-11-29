@@ -1656,7 +1656,7 @@ impl Session {
             1 => "1 picture".to_owned(),
             many => format!("{many} pictures"),
         };
-        self.log(&format!("Sharing {count} on {}...", login.server));
+        self.log(&format!("Sharing {count} on {}\u{2026}", login.server));
         self.pictures_reset.stop();
         self.pictures_progress(&upload::progress_label(1, total));
         let courier = self.courier.borrow().clone();
@@ -2019,7 +2019,7 @@ impl Session {
         let account = parse_account(&user);
         let (_, shown) = account_key(&account);
         state.set_keys_busy(true);
-        state.set_status(format!("Validating user '{shown}' and API keys...").into());
+        state.set_status(format!("Validating user '{shown}' and API keys\u{2026}").into());
         let credentials = Credentials {
             client_id: id,
             client_secret: secret,
@@ -2067,7 +2067,7 @@ impl Session {
         let account = parse_account(wanted);
         let (_, shown) = account_key(&account);
         state.set_name_busy(true);
-        state.set_status(format!("Looking up the player '{shown}'...").into());
+        state.set_status(format!("Looking up the player '{shown}'\u{2026}").into());
         let credentials = self.credentials.borrow().clone();
         let token = self
             .login

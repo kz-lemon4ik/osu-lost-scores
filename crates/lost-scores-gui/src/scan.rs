@@ -119,7 +119,7 @@ impl ScanState {
     }
 
     pub fn saving(&mut self) {
-        self.status = "Saving results...".to_owned();
+        self.status = "Saving results\u{2026}".to_owned();
         self.progress = self.progress.max(self.span(Step::Covers).0);
     }
 

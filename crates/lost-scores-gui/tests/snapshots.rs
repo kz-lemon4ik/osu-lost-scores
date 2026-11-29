@@ -810,7 +810,7 @@ fn connect_sample(state: &State<'_>) {
     state.set_stats_ready(true);
     state.set_perf_now("8,557".into());
     state.set_rank("#14,856".into());
-    state.set_status("Scan finished: 9 lost plays, 6 on ranked maps".into());
+    state.set_status("Found 9 lost plays, 6 on ranked maps".into());
     state.set_progress(1.0);
     show_log(
         state,
@@ -1012,7 +1012,7 @@ fn render_switch_snapshots() {
         });
     state.set_osu_dir("/home/player/games/osu!".into());
     connect_sample(&state);
-    state.set_status("Scan finished: 9 lost plays, 6 on ranked maps \u{b7} pictures ready".into());
+    state.set_status("Found 9 lost plays, 6 on ranked maps \u{b7} pictures ready".into());
     let scan = mods_scan();
     let results = Results::new(&scan);
     state.set_mods_width(lost_scores_gui::view::mods_width(
