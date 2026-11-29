@@ -1,7 +1,7 @@
 import { T } from "theme.slint";
 import { State } from "state.slint";
 import { BackButton, ScanSelector, ScansMenu } from "results.slint";
-import { HintArea } from "widgets.slint";
+import { EmptyState, HintArea } from "widgets.slint";
 import { MilestoneFrame, MilestonesChart, MilestonesLegend, ShareMilestoneLane, ShareMilestonePlay } from "share.slint";
 
 component ChartKey inherits HorizontalLayout {
@@ -753,15 +753,29 @@ export component HistoryPanel inherits Rectangle {
             Rectangle { horizontal-stretch: 1; }
         }
         Rectangle { height: 22px; }
-        if !State.history-ready: Text {
+        if !State.history-ready && State.history-busy: EmptyState {
             vertical-stretch: 1;
-            text: State.history-busy ? "Counting your milestones…" : (State.has-results ? "Scan again to see your milestones" : "Run a scan to see your milestones");
-            color: T.k;
-            font-size: T.text-number;
-            font-italic: true;
-            horizontal-alignment: center;
-            vertical-alignment: center;
-            wrap: word-wrap;
+            title: "Counting your milestones…";
+        }
+        if !State.history-ready && !State.history-busy && !State.has-results: EmptyState {
+            vertical-stretch: 1;
+            title: "No scan yet";
+            text: "A scan builds your milestones from your replays and osu! profile.";
+            action: "Scan now";
+            action-enabled: !State.busy;
+            act => {
+                State.start-scan();
+            }
+        }
+        if !State.history-ready && !State.history-busy && State.has-results: EmptyState {
+            vertical-stretch: 1;
+            title: "No milestones in this scan";
+            text: "A new scan builds them from your osu! stable replays and profile. Lazer support is next.";
+            action: "Scan again";
+            action-enabled: !State.busy;
+            act => {
+                State.start-scan();
+            }
         }
         if State.history-ready: flick := Flickable {
             vertical-stretch: 1;
@@ -804,6 +818,15 @@ export component HistoryPanel inherits Rectangle {
                         inset: 84px;
                     }
                 }
+                if State.history-view == 1 && State.history-account.length == 0: VerticalLayout {
+                    spacing: 0px;
+                    Rectangle { height: 18px; }
+                    Text {
+                        text: "Your total has not reached 1,000 pp yet";
+                        color: T.k;
+                        font-size: T.text-body;
+                    }
+                }
                 if State.history-view == 1 && State.history-account.length > 0: VerticalLayout {
                     spacing: 0px;
                     Rectangle { height: 18px; }
@@ -824,13 +847,15 @@ export component HistoryPanel inherits Rectangle {
                         }
                     }
                 }
-                if State.history-view == 2 && State.history-star-kinds.length == 0: Text {
-                    height: 80px;
-                    text: "Scan again to see your star milestones";
-                    color: T.k;
-                    font-size: T.text-body;
-                    font-italic: true;
-                    vertical-alignment: center;
+                if State.history-view == 2 && State.history-star-kinds.length == 0: EmptyState {
+                    height: 220px;
+                    title: "No star milestones in this scan";
+                    text: "Scans made before star milestones have none. A new scan adds them.";
+                    action: "Scan again";
+                    action-enabled: !State.busy;
+                    act => {
+                        State.start-scan();
+                    }
                 }
                 if State.history-view == 2 && State.history-star-kinds.length > 0: VerticalLayout {
                     spacing: 0px;

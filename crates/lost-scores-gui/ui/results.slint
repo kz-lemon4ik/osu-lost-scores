@@ -1,7 +1,7 @@
 import { ListView } from "std-widgets.slint";
 import { T } from "theme.slint";
 import { State, ScoreRow, FootItem } from "state.slint";
-import { IconButton, PrimaryButton, SecondaryButton, TipArea, HintArea } from "widgets.slint";
+import { EmptyState, IconButton, PrimaryButton, SecondaryButton, TipArea, HintArea } from "widgets.slint";
 
 component TitleLine inherits Rectangle {
     in property <string> title;
@@ -1175,15 +1175,15 @@ export component ResultsPanel inherits Rectangle {
                 }
             }
         }
-        if !State.has-results: Text {
+        if !State.has-results: EmptyState {
             vertical-stretch: 1;
-            text: "No analysis results found. Please run a scan first.";
-            color: T.k;
-            font-size: 16px;
-            font-italic: true;
-            horizontal-alignment: center;
-            vertical-alignment: center;
-            wrap: word-wrap;
+            title: "No scan yet";
+            text: "A scan finds the plays osu! no longer counts.";
+            action: "Scan now";
+            action-enabled: !State.busy;
+            act => {
+                State.start-scan();
+            }
         }
         if State.has-results: VerticalLayout {
             spacing: 0px;

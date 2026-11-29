@@ -232,6 +232,44 @@ export component SecondaryButton inherits Rectangle {
     }
 }
 
+export component EmptyState inherits VerticalLayout {
+    in property <string> title;
+    in property <string> text;
+    in property <string> action;
+    in property <bool> action-enabled: true;
+    callback act();
+    alignment: center;
+    spacing: 8px;
+    Text {
+        text: root.title;
+        color: #ffffff;
+        font-size: T.text-heading;
+        font-weight: 600;
+        horizontal-alignment: center;
+        wrap: word-wrap;
+    }
+    if root.text != "": Text {
+        text: root.text;
+        color: T.k;
+        font-size: T.text-body;
+        horizontal-alignment: center;
+        wrap: word-wrap;
+    }
+    if root.action != "": HorizontalLayout {
+        alignment: center;
+        padding-top: 10px;
+        SecondaryButton {
+            width: 180px;
+            text: root.action;
+            text-size: 15px;
+            enabled: root.action-enabled;
+            clicked => {
+                root.act();
+            }
+        }
+    }
+}
+
 export component HoverBox inherits Rectangle {
     in property <MouseCursor> cursor: default;
     in property <bool> enabled: true;

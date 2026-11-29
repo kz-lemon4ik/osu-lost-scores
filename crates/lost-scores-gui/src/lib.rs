@@ -638,13 +638,16 @@ mod tests {
     }
 
     #[test]
-    fn a_scan_without_images_shows_one_muted_line() {
+    fn a_scan_without_images_says_so_and_offers_to_draw_them() {
         let window = images_window(650.0, &[]);
         show_pictures(&window.global::<State>(), true);
         i_slint_backend_testing::mock_elapsed_time(std::time::Duration::from_millis(250));
-        let line = "This scan has no images. Images are made after every scan from now on.";
         assert_eq!(
-            ElementHandle::find_by_accessible_label(&window, line).count(),
+            ElementHandle::find_by_accessible_label(&window, "No pictures for this scan").count(),
+            1
+        );
+        assert_eq!(
+            ElementHandle::find_by_accessible_label(&window, "Draw pictures").count(),
             1
         );
         assert_eq!(
@@ -884,6 +887,38 @@ mod tests {
 
     fn settle() {
         i_slint_backend_testing::mock_elapsed_time(std::time::Duration::from_millis(250));
+    }
+
+    #[test]
+    fn empty_panels_say_what_is_missing_and_offer_a_scan() {
+        let (window, _calls) = keyboard_window();
+        let state = window.global::<State>();
+        let scans = Rc::new(Cell::new(0));
+        let started = scans.clone();
+        state.on_start_scan(move || started.set(started.get() + 1));
+        let shown = |text: &str| ElementHandle::find_by_accessible_label(&window, text).count();
+        for (feature, lost_scores) in [(2, false), (0, true), (4, false)] {
+            state.set_has_results(false);
+            state.set_feature(feature);
+            state.set_show_results(lost_scores);
+            settle();
+            assert_eq!(shown("No scan yet"), 1, "{feature}");
+            activate(&window, "Scan now");
+        }
+        state.set_show_results(false);
+        assert_eq!(scans.get(), 3);
+        state.set_has_results(true);
+        state.set_feature(2);
+        settle();
+        assert_eq!(shown("No milestones in this scan"), 1);
+        activate(&window, "Scan again");
+        assert_eq!(scans.get(), 4);
+        state.set_busy(true);
+        settle();
+        let again: Vec<_> =
+            ElementHandle::find_by_accessible_label(&window, "Scan again").collect();
+        again[0].invoke_accessible_default_action();
+        assert_eq!(scans.get(), 4, "no second scan while one runs");
     }
 
     #[test]

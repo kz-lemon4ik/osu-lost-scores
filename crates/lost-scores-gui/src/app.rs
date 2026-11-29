@@ -3904,6 +3904,49 @@ mod tests {
     }
 
     #[test]
+    fn a_player_under_a_thousand_pp_still_sees_the_reworks_in_account() {
+        use lost_scores_core::timeline::ReworkChange;
+
+        let (window, session, _root) = session(1400.0);
+        let state = window.global::<State>();
+        session.bind_extras(&state);
+        let mut timeline = small_timeline();
+        timeline.points[1].kept = 900.0;
+        timeline
+            .systems
+            .push(lost_scores_app::timeline::SavedSystem {
+                start: 1_600_000_000,
+                name: "Rework".into(),
+                approximate: false,
+            });
+        timeline.reworks = vec![ReworkChange {
+            system: 1,
+            time: 1_600_000_000,
+            before: 600.0,
+            after: 640.0,
+            moved: Vec::new(),
+        }];
+        let mut scan = saved_scan();
+        scan.timeline = Some(timeline);
+        session.show_scan(0, None, &scan);
+        state.set_feature(2);
+        state.invoke_history_view_picked(1);
+        let shown = |text: &str| {
+            i_slint_backend_testing::ElementHandle::find_by_accessible_label(&window, text).count()
+        };
+        assert_eq!(shown("Your total has not reached 1,000 pp yet"), 1);
+        assert!(state.get_rework_bars().row_count() > 0);
+        assert_eq!(
+            i_slint_backend_testing::ElementHandle::find_by_element_type_name(
+                &window,
+                "ReworkBars"
+            )
+            .count(),
+            1
+        );
+    }
+
+    #[test]
     fn only_the_plays_view_of_milestones_has_the_chart() {
         let (window, session, _root) = session(1400.0);
         let state = window.global::<State>();

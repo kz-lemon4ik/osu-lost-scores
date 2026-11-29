@@ -1,7 +1,7 @@
 import { ScrollView } from "std-widgets.slint";
 import { T } from "theme.slint";
 import { State, Preview } from "state.slint";
-import { IconButton, SecondaryButton, TipArea, ScoresBox } from "widgets.slint";
+import { EmptyState, IconButton, SecondaryButton, TipArea, ScoresBox } from "widgets.slint";
 import { BackButton, ScanSelector, ScansMenu } from "results.slint";
 
 component PlaysPicker inherits HorizontalLayout {
@@ -268,42 +268,26 @@ export component PicturesPanel inherits Rectangle {
                     }
                 }
             }
-            if !State.has-results: Text {
+            if !State.has-results: EmptyState {
                 width: parent.width;
                 height: parent.height;
-                text: "No analysis results found. Please run a scan first.";
-                color: T.k;
-                font-size: 16px;
-                font-italic: true;
-                horizontal-alignment: center;
-                vertical-alignment: center;
-                wrap: word-wrap;
-            }
-            if State.has-results && !State.has-images: VerticalLayout {
-                x: 0px;
-                y: 6px;
-                width: parent.width;
-                spacing: 12px;
-                alignment: start;
-                Text {
-                    text: "This scan has no images. Images are made after every scan from now on.";
-                    color: T.k;
-                    font-size: 14px;
-                    font-italic: true;
-                    wrap: word-wrap;
+                title: "No scan yet";
+                text: "Pictures are drawn after every scan.";
+                action: "Scan now";
+                action-enabled: !State.busy;
+                act => {
+                    State.start-scan();
                 }
-                HorizontalLayout {
-                    alignment: start;
-                    SecondaryButton {
-                        width: 200px;
-                        text: State.drawing-images ? "Drawing pictures…" : "Draw pictures";
-                        tip: "Draw the share pictures of this scan again";
-                        text-size: 15px;
-                        enabled: !State.drawing-images && !State.busy;
-                        clicked => {
-                            State.draw-images();
-                        }
-                    }
+            }
+            if State.has-results && !State.has-images: EmptyState {
+                width: parent.width;
+                height: parent.height;
+                title: "No pictures for this scan";
+                text: "Scans made before pictures have none.";
+                action: State.drawing-images ? "Drawing pictures…" : "Draw pictures";
+                action-enabled: !State.drawing-images && !State.busy;
+                act => {
+                    State.draw-images();
                 }
             }
             if State.has-results && State.has-images: PictureArrows {
