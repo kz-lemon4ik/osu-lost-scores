@@ -25,7 +25,7 @@
   <a href="https://lost.lemon4ik.kz/terms">Terms</a>
 </p>
 
-<p align="center"><img src="docs/images/window.webp" width="900" alt="The window after a scan: the account card with the pp the lost plays would add, and the lost plays with the pp each one lost"></p>
+<p align="center"><img src="docs/images/window.webp" width="900" alt="The window after a scan: the player card, the tiles of the program and the lost plays with the pp each one lost"></p>
 
 Until October 2024 the osu!stable server kept one play per beatmap and mod combination: the one with the highest score. A new play with a higher score replaced the old one even when the old play was worth more pp, and a play that scored less than your record was not kept at all. That pp disappeared from your profile. Your local replays still have those plays, and this tool reads them back.
 
@@ -80,8 +80,8 @@ After every scan the window saves these pictures into the scan's folder:
 - `milestones_stars.png` (Stars), when the scan has star milestones: your first pass, full combo and perfect play at each star rating.
 
 <p align="center">
-  <img src="docs/images/summary-badge.webp" width="520" alt="The summary badge: the pp and accuracy now and with the lost plays kept"><br>
-  <img src="docs/images/potential-top.webp" width="700" alt="The Potential Top picture: the top plays with the lost ones kept, each with its weight">
+  <img src="docs/images/summary-badge.webp" width="520" alt="The badge picture: rank and pp now, lost pp, pp from reworks and peak pp"><br>
+  <img src="docs/images/potential-top.webp" width="700" alt="The Potential Top picture: the top plays with the lost ones kept">
 </p>
 
 "Plays on pictures", next to the pictures, sets how many plays the Lost Scores and Potential Top pictures list, from 1 to 100; a new number draws the pictures again. Pictures drawn by an earlier version are drawn again when their scan is opened. The pictures are drawn at twice their size from images prepared at exactly that size, so they stay sharp when a chat shows them in full.
