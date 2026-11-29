@@ -1,41 +1,6 @@
 import { T } from "theme.slint";
 import { State } from "state.slint";
-import { HoverBox, IconButton, Link, PrimaryButton, SecondaryButton, Stat, Toggle, HintArea } from "widgets.slint";
-
-component StatValue inherits HorizontalLayout {
-    in property <string> now;
-    in property <string> potential;
-    in property <string> unit;
-    in property <int> tone;
-    spacing: 4px;
-    Text {
-        text: root.now;
-        color: #ffffff;
-        font-size: 16px;
-        font-weight: 600;
-        vertical-alignment: bottom;
-    }
-    if root.potential != "": Text {
-        text: "→";
-        color: T.arrow;
-        font-size: 16px;
-        vertical-alignment: bottom;
-    }
-    if root.potential != "": Text {
-        text: root.potential;
-        color: root.tone > 0 ? T.up : (root.tone < 0 ? T.down : #ffffff);
-        font-size: 16px;
-        font-weight: 600;
-        vertical-alignment: bottom;
-    }
-    if root.unit != "": Text {
-        text: root.unit;
-        color: #ffffff;
-        font-size: 12px;
-        font-weight: 600;
-        vertical-alignment: bottom;
-    }
-}
+import { IconButton, Link, PrimaryButton, SecondaryButton, Toggle, HintArea } from "widgets.slint";
 
 component NameField inherits Rectangle {
     height: 44px;

@@ -1,5 +1,5 @@
 import { T } from "theme.slint";
-import { PrimaryButton, SecondaryButton } from "widgets.slint";
+import { SecondaryButton } from "widgets.slint";
 
 export component ConfirmSheet inherits Rectangle {
     in property <string> message;
@@ -51,9 +51,11 @@ export component ConfirmSheet inherits Rectangle {
                         root.cancel();
                     }
                 }
-                PrimaryButton {
+                SecondaryButton {
                     height: 40px;
                     text: root.ok-text;
+                    text-size: 16px;
+                    danger: true;
                     clicked => {
                         root.ok();
                     }

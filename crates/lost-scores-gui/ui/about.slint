@@ -1,6 +1,6 @@
 import { T } from "theme.slint";
 import { State } from "state.slint";
-import { Link, PrimaryButton } from "widgets.slint";
+import { Link, PrimaryButton, SecondaryButton } from "widgets.slint";
 
 component Credit inherits HorizontalLayout {
     in property <string> name;
@@ -90,6 +90,22 @@ export component AboutSheet inherits Rectangle {
                 }
             }
             Rectangle { height: 16px; }
+            HorizontalLayout {
+                alignment: start;
+                SecondaryButton {
+                    width: 150px;
+                    height: 36px;
+                    text: "Clear cache";
+                    text-size: 14px;
+                    tip: "Remove downloaded avatars and covers";
+                    danger: true;
+                    enabled: !State.busy;
+                    clicked => {
+                        State.ask-clear-cache();
+                    }
+                }
+            }
+            Rectangle { height: 14px; }
             PrimaryButton {
                 height: 44px;
                 text: "Close";

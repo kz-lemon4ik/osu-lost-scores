@@ -895,6 +895,26 @@ mod tests {
     }
 
     #[test]
+    fn a_dangerous_answer_is_a_plain_button_not_the_big_purple_one() {
+        let (window, _calls) = keyboard_window();
+        let state = window.global::<State>();
+        let primary = || ElementHandle::find_by_element_type_name(&window, "PrimaryButton").count();
+        settle();
+        let before = primary();
+        for open in [
+            State::set_confirm_open,
+            State::set_delete_confirm_open,
+            State::set_unsend_confirm_open,
+            State::set_cache_confirm_open,
+        ] {
+            open(&state, true);
+            settle();
+            assert_eq!(primary(), before);
+            open(&state, false);
+        }
+    }
+
+    #[test]
     fn the_next_features_wait_as_locked_tiles_between_the_open_ones() {
         let (window, _calls) = keyboard_window();
         let state = window.global::<State>();
@@ -1195,12 +1215,19 @@ mod tests {
     fn the_about_links_work_without_a_mouse() {
         let (window, calls) = keyboard_window();
         record_more(&window, &calls);
+        let asked = calls.clone();
+        window
+            .global::<State>()
+            .on_ask_clear_cache(move || asked.borrow_mut().push("ask-cache"));
         window.global::<State>().set_about_open(true);
         settle();
-        for label in ["Made by KZ_Lemon4ik", "Check for updates"] {
+        for label in ["Made by KZ_Lemon4ik", "Check for updates", "Clear cache"] {
             activate(&window, label);
         }
-        assert_eq!(*calls.borrow(), ["open-developer-site", "check-updates"]);
+        assert_eq!(
+            *calls.borrow(),
+            ["open-developer-site", "check-updates", "ask-cache"]
+        );
     }
 
     #[test]

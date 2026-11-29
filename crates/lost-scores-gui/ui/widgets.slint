@@ -201,6 +201,7 @@ export component SecondaryButton inherits Rectangle {
     in property <string> text;
     in property <string> tip;
     in property <bool> enabled: true;
+    in property <bool> danger;
     in property <length> text-size: 18px;
     callback clicked;
     height: 44px;
@@ -208,12 +209,12 @@ export component SecondaryButton inherits Rectangle {
     background: T.btn;
     opacity: root.enabled ? 1 : 0.45;
     border-width: 2px;
-    border-color: root.enabled && ta.has-hover ? T.acc : transparent;
+    border-color: root.enabled && ta.has-hover ? (root.danger ? T.down : T.acc) : transparent;
     animate border-color { duration: 150ms; }
     Text {
         accessible-role: none;
         text: root.text;
-        color: #ffffff;
+        color: root.danger ? T.down : #ffffff;
         font-size: root.text-size;
         font-weight: 600;
     }
