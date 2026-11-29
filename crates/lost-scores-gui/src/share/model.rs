@@ -6,6 +6,7 @@ use lost_scores_core::grade::Grade;
 use lost_scores_core::maps::MapStatus;
 
 use crate::share::rasters::CoverKey;
+use crate::table::tenths;
 use crate::view::{lost_text, weighted_text};
 
 pub const MAX_IMAGE_ROWS: usize = 250;
@@ -200,7 +201,7 @@ pub fn player_summary(scan: &SavedScan) -> PlayerSummary {
             }),
         pp: top.map_or_else(String::new, |top| thousands(top.current_pp)),
         lost: top.map_or_else(String::new, |top| {
-            thousands((top.potential_pp - top.current_pp).max(0.0))
+            tenths((top.potential_pp - top.current_pp).max(0.0))
         }),
         reworks: stats
             .as_ref()
@@ -334,7 +335,7 @@ mod tests {
         row.kept_pp = 240.0;
         row.counted_pp = Some(320.0);
         let rows = lost_rows(&scan(vec![row], None), &options(10, false, false));
-        assert_eq!(rows[0].sub_red, "-36.0pp");
+        assert_eq!(rows[0].sub_red, "\u{2212}36.0 pp");
     }
 
     #[test]
@@ -400,7 +401,7 @@ mod tests {
         assert_eq!(shown.len(), 3);
         assert_eq!(shown[0].pp, "107");
         assert_eq!(lost_count(&scan, &options(3, false, false)), 8);
-        assert_eq!(shown[0].sub_red, "-10.0pp");
+        assert_eq!(shown[0].sub_red, "\u{2212}10.0 pp");
         assert_eq!(shown[0].ago, "3 days ago");
     }
 
@@ -522,7 +523,7 @@ mod tests {
         let empty = super::player_summary(&shown);
         assert_eq!(
             (empty.rank.as_str(), empty.pp.as_str(), empty.lost.as_str()),
-            ("#14,856", "5,000", "13")
+            ("#14,856", "5,000", "12.5")
         );
         assert_eq!((empty.reworks.as_str(), empty.peak.as_str()), ("", ""));
         let point = |time: i64, kept: f64| TimelinePoint {

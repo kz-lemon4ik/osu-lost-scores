@@ -1,6 +1,6 @@
 import { T } from "theme.slint";
 import { State } from "state.slint";
-import { IconButton, Link, PrimaryButton, SecondaryButton, TickBox, Toggle, HintArea } from "widgets.slint";
+import { IconButton, KeyFocus, Link, PrimaryButton, SecondaryButton, TickBox, HintArea } from "widgets.slint";
 
 component NameField inherits Rectangle {
     height: 44px;
@@ -14,7 +14,9 @@ component NameField inherits Rectangle {
         height: parent.height;
         text: State.user-name;
         color: #ffffff;
-        font-size: 26px;
+        selection-background-color: T.acc.with-alpha(0.45);
+        selection-foreground-color: #ffffff;
+        font-size: T.text-name;
         font-weight: 600;
         vertical-alignment: center;
         single-line: true;
@@ -56,6 +58,7 @@ component Avatar inherits VerticalLayout {
 
 export component AgreeLine inherits VerticalLayout {
     in property <bool> centered;
+    in property <bool> sheet;
     spacing: 3px;
     HorizontalLayout {
         alignment: root.centered ? center : start;
@@ -65,6 +68,7 @@ export component AgreeLine inherits VerticalLayout {
             TickBox {
                 checked: State.terms-ticked;
                 label: "I agree to the Terms and Privacy policy";
+                sheet: root.sheet;
                 toggled(on) => {
                     State.terms-ticked = on;
                 }
@@ -75,11 +79,12 @@ export component AgreeLine inherits VerticalLayout {
             Text {
                 text: "I agree to the";
                 color: T.lbl;
-                font-size: 13.5px;
+                font-size: T.text-body;
                 vertical-alignment: center;
             }
             Link {
                 text: "Terms";
+                sheet: root.sheet;
                 clicked => {
                     State.open-terms();
                 }
@@ -87,11 +92,12 @@ export component AgreeLine inherits VerticalLayout {
             Text {
                 text: "and";
                 color: T.lbl;
-                font-size: 13.5px;
+                font-size: T.text-body;
                 vertical-alignment: center;
             }
             Link {
                 text: "Privacy policy";
+                sheet: root.sheet;
                 clicked => {
                     State.open-privacy();
                 }
@@ -120,7 +126,7 @@ component Connect inherits HorizontalLayout {
         Text {
             text: "Log in to scan";
             color: #ffffff;
-            font-size: 22px;
+            font-size: T.text-panel;
             font-weight: 600;
             horizontal-alignment: center;
         }
@@ -130,19 +136,35 @@ component Connect inherits HorizontalLayout {
         }
         PrimaryButton {
             text: State.logging-in ? "Finish logging in in your browser…" : "Log in with osu!";
-            enabled: !State.busy && State.terms-ticked;
-            tip: State.logging-in ? "Finish the login in the browser, or click to open it again" : (State.terms-ticked ? "Log in with your osu! account in the browser" : "Tick the box above to log in");
+            enabled: !State.busy && State.terms-ticked && !State.logging-in;
+            tip: State.logging-in ? "" : (State.terms-ticked ? "Log in with your osu! account in the browser" : "Tick the box above to log in");
             clicked => {
                 State.log-in();
             }
         }
-        Text {
+        if State.logging-in: HorizontalLayout {
+            alignment: center;
+            spacing: 18px;
+            Link {
+                text: "Open the browser again";
+                clicked => {
+                    State.log-in();
+                }
+            }
+            Link {
+                text: "Cancel";
+                clicked => {
+                    State.cancel-login();
+                }
+            }
+        }
+        if !State.logging-in: Text {
             text: "or";
             color: T.k;
-            font-size: 14px;
+            font-size: T.text-body;
             horizontal-alignment: center;
         }
-        SecondaryButton {
+        if !State.logging-in: SecondaryButton {
             text: "Use my own API keys";
             enabled: !State.busy;
             tip: "If you made your own osu! OAuth app";
@@ -161,7 +183,7 @@ component SummaryStat inherits VerticalLayout {
     Text {
         text: root.value;
         color: root.tone;
-        font-size: 20px;
+        font-size: T.text-panel;
         font-weight: 600;
     }
     Text {
@@ -179,15 +201,20 @@ component CardButton inherits Rectangle {
     height: 34px;
     width: row.preferred-width + 26px;
     border-radius: 9px;
-    background: T.btn;
+    background: root.enabled && ta.pressed ? T.btn-down : root.enabled && ta.has-hover ? T.btn-hover : T.btn;
     opacity: root.enabled ? 1 : 0.45;
-    border-width: 2px;
-    border-color: root.enabled && ta.has-hover ? T.acc : transparent;
-    animate border-color, opacity { duration: 150ms; }
+    animate background, opacity { duration: 120ms; }
+    KeyFocus {
+        active: root.enabled;
+        radius: 9px;
+        press => {
+            root.clicked();
+        }
+    }
     row := HorizontalLayout {
         x: 13px;
         spacing: 7px;
-        alignment: center;
+        alignment: start;
         VerticalLayout {
             alignment: center;
             Image {
@@ -243,7 +270,7 @@ component Profile inherits HorizontalLayout {
                     width: parent.width;
                     text: State.user-name;
                     color: #ffffff;
-                    font-size: 30px;
+                    font-size: T.text-name;
                     font-weight: 600;
                     vertical-alignment: center;
                     overflow: elide;

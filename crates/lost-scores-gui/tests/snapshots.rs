@@ -13,7 +13,7 @@ use lost_scores_app::rows::{Hits, LostRow, OnlineRow, PotentialRow};
 use lost_scores_core::grade::Grade;
 use lost_scores_core::maps::MapStatus;
 use lost_scores_gui::avatar::{GUEST, render_avatar};
-use lost_scores_gui::share::upload::{LINK_IN_THE_LOG, pictures_summary, progress_label};
+use lost_scores_gui::share::upload::{LINK_OPENED, pictures_summary, progress_label};
 use lost_scores_gui::table::{Column, Tab, Table, when_short};
 use lost_scores_gui::view::{RowsModel, foot};
 use lost_scores_gui::{LogEntry, MainWindow, State};
@@ -83,7 +83,7 @@ fn the_pictures_header_fits_one_row_in_the_narrowest_window() {
         progress_label(2, 3),
         partly.label,
         failed.label,
-        LINK_IN_THE_LOG.to_owned(),
+        LINK_OPENED.to_owned(),
     ];
     for (sent, public) in [("Private", false), ("Published \u{b7} checking", true)] {
         state.set_sent_state(sent.into());
@@ -225,9 +225,6 @@ fn render_snapshots() {
     state.set_has_avatar(true);
     state.set_stats_ready(true);
     state.set_perf_now("8,557".into());
-    state.set_perf_potential("8,668".into());
-    state.set_acc_now("98.38%".into());
-    state.set_acc_potential("97.95%".into());
     state.set_rank("#14,856".into());
     state.set_status("Found 340 lost plays, 238 on ranked maps".into());
     state.set_progress(1.0);
@@ -263,7 +260,7 @@ fn render_snapshots() {
     draw(&surface, &dir.join("6-main-queue.png"));
 
     state.set_progress(0.42);
-    state.set_status("Calculating pp: 1,798 of 14,982".into());
+    state.set_status("Step 3 of 9: calculating pp, 1,798 of 14,982".into());
     show_log(
         &state,
         &[
@@ -283,7 +280,8 @@ fn render_snapshots() {
 
     state.set_busy(false);
     state.set_progress(0.0);
-    state.set_status("Operation failed".into());
+    state.set_status("Scan failed: the osu! folder has no Songs".into());
+    state.set_status_failed(true);
     show_log(
         &state,
         &[
@@ -564,6 +562,9 @@ impl Results {
         state.set_tab(tab.index() as i32);
         state.set_foot(foot(&self.table.borrow(), tab));
         state.set_lost_count(self.table.borrow().rows(Tab::Lost).len() as i32);
+        state.set_mods_width(lost_scores_gui::view::mods_width(
+            self.table.borrow().rows(tab),
+        ));
         self.rows.show(tab);
         let (column, descending) = self.table.borrow().sorting(tab);
         state.set_sort_column(column.index());
@@ -654,11 +655,9 @@ fn render_results_snapshots() {
     state.set_has_avatar(true);
     state.set_stats_ready(true);
     state.set_perf_now("8,557".into());
-    state.set_perf_potential("8,668".into());
-    state.set_acc_now("98.38%".into());
-    state.set_acc_potential("97.95%".into());
     state.set_rank("#14,856".into());
-    state.set_status("Scan finished: 7 lost plays, 4 on ranked maps".into());
+    state.set_status("Found 7 lost plays, 3 on ranked maps \u{b7} pictures ready".into());
+    state.set_status_done(true);
     state.set_progress(1.0);
     show_log(
         &state,
@@ -810,11 +809,6 @@ fn connect_sample(state: &State<'_>) {
     state.set_has_avatar(true);
     state.set_stats_ready(true);
     state.set_perf_now("8,557".into());
-    state.set_perf_potential("8,668".into());
-    state.set_perf_tone(1);
-    state.set_acc_now("98.38%".into());
-    state.set_acc_potential("97.95%".into());
-    state.set_acc_tone(-1);
     state.set_rank("#14,856".into());
     state.set_status("Scan finished: 9 lost plays, 6 on ranked maps".into());
     state.set_progress(1.0);

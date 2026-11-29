@@ -1,13 +1,13 @@
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 
-use lost_scores_app::rows::weight_percent;
+use lost_scores_app::rows::{thousands, weight_percent};
 use lost_scores_core::grade::Grade;
 use lost_scores_core::maps::MapStatus;
 use slint::{Color, Model, ModelNotify, ModelRc, ModelTracker, VecModel};
 
 use crate::table::{Detail, Item, Tab, Table, mod_acronyms};
-use crate::{FootItem, ModPill, ScoreRow};
+use crate::{FootItem, ModPill, ScoreInfo, ScoreRow};
 
 const MOD_FALLBACK: u32 = 0x9aa0aa;
 
@@ -31,6 +31,26 @@ pub fn mod_color(acronym: &str) -> u32 {
         "SO" | "AP" | "RX" => 0x66ccff,
         "TD" => 0xffcc22,
         _ => MOD_FALLBACK,
+    }
+}
+
+pub fn mod_name(acronym: &str) -> &str {
+    match acronym {
+        "HD" => "Hidden",
+        "DT" => "Double Time",
+        "NC" => "Nightcore",
+        "HR" => "Hard Rock",
+        "FL" => "Flashlight",
+        "SD" => "Sudden Death",
+        "PF" => "Perfect",
+        "EZ" => "Easy",
+        "NF" => "No Fail",
+        "HT" => "Half Time",
+        "SO" => "Spun Out",
+        "AP" => "Autopilot",
+        "RX" => "Relax",
+        "TD" => "Touch Device",
+        other => other,
     }
 }
 
@@ -64,15 +84,26 @@ pub fn weighted_text(weight: f64, weighted: f64) -> String {
 }
 
 pub fn lost_text(pp: f64, kept: f64) -> String {
-    format!("-{:.1}pp", (pp - kept).max(0.0))
+    format!("\u{2212}{:.1} pp", (pp - kept).max(0.0))
+}
+
+fn counts_today(kept: f64, counted: f64) -> String {
+    if counted - kept >= 0.05 {
+        format!(" \u{b7} counts {counted:.1} pp today")
+    } else {
+        String::new()
+    }
 }
 
 fn kept_tip(kept: f64, counted: f64) -> String {
-    if counted - kept >= 0.005 {
-        format!("osu! kept {kept:.2} pp \u{b7} counts {counted:.2} pp today")
-    } else {
-        format!("osu! kept {kept:.2} pp")
-    }
+    format!("osu! kept {kept:.1} pp{}", counts_today(kept, counted))
+}
+
+fn weight_tip(weight: f64, weighted: f64) -> String {
+    format!(
+        "weighted {} \u{2192} {weighted:.1} pp",
+        weight_percent(weight)
+    )
 }
 
 pub const MOD_PILL_WIDTH: f32 = 30.0;
@@ -119,26 +150,37 @@ pub(crate) fn color(rgb: u32) -> Color {
     Color::from_rgb_u8((rgb >> 16) as u8, (rgb >> 8) as u8, rgb as u8)
 }
 
-pub fn row(item: &Item) -> ScoreRow {
-    let (rank, rank_color) = rank_style(item.grade);
-    let mods: Vec<ModPill> = mod_acronyms(&item.mods)
+fn mod_pills(mods: &str) -> ModelRc<ModPill> {
+    let pills: Vec<ModPill> = mod_acronyms(mods)
         .into_iter()
         .map(|acronym| {
             let icon = MOD_ICONS.with(|icons| icons.get(acronym).cloned());
             ModPill {
                 text: acronym.into(),
+                name: mod_name(acronym).into(),
                 color: color(mod_color(acronym)),
                 has_icon: icon.is_some(),
                 icon: icon.unwrap_or_default(),
             }
         })
         .collect();
-    let (place, sub, sub_red, kept_tip, lost) = match &item.detail {
+    ModelRc::new(VecModel::from(pills))
+}
+
+fn marked_lost(item: &Item) -> bool {
+    match &item.detail {
+        Detail::Lost { .. } => item.status == Some(MapStatus::Loved),
+        Detail::Weighted { lost, .. } => *lost,
+    }
+}
+
+pub fn row(item: &Item) -> ScoreRow {
+    let (rank, rank_color) = rank_style(item.grade);
+    let (place, sub_red, pp_tip, lost) = match &item.detail {
         Detail::Lost {
             kept_pp,
             counted_pp,
         } => (
-            String::new(),
             String::new(),
             lost_text(item.pp, *counted_pp),
             kept_tip(*kept_pp, *counted_pp),
@@ -151,17 +193,12 @@ pub fn row(item: &Item) -> ScoreRow {
             lost,
         } => (
             place.to_string(),
-            weighted_text(*weight, *weighted),
             String::new(),
-            String::new(),
+            weight_tip(*weight, *weighted),
             *lost,
         ),
     };
-    let shown_lost = match &item.detail {
-        Detail::Lost { .. } => item.status == Some(MapStatus::Loved),
-        Detail::Weighted { lost, .. } => *lost,
-    };
-    let mark = status_mark(item.status, shown_lost);
+    let mark = status_mark(item.status, marked_lost(item));
     ScoreRow {
         rank: rank.into(),
         rank_color: color(rank_color),
@@ -174,17 +211,77 @@ pub fn row(item: &Item) -> ScoreRow {
         date_short: item.date_short.as_str().into(),
         link: beatmap_link(item.beatmap_id).into(),
         beatmap_id: item.beatmap_id.map_or(0, |id| id as i32),
-        mods: ModelRc::new(VecModel::from(mods)),
+        mods: mod_pills(&item.mods),
         acc: format!("{:.2}%", item.accuracy).into(),
         pp: format!("{:.0}", item.pp).into(),
-        sub: sub.into(),
+        sub: "".into(),
         sub_red: sub_red.into(),
-        kept_tip: kept_tip.into(),
+        pp_tip: pp_tip.into(),
         lost,
         fresh: item.fresh,
         replay: item.replay,
         status_icon: mark.0,
         status_tip: mark.1.into(),
+    }
+}
+
+pub fn score_info(item: &Item) -> ScoreInfo {
+    let (rank, rank_color) = rank_style(item.grade);
+    let by = (!item.artist.is_empty()).then(|| format!("by {}", item.artist));
+    let mapper = (!item.creator.is_empty()).then(|| format!("mapped by {}", item.creator));
+    let byline: Vec<String> = [by, mapper].into_iter().flatten().collect();
+    let (loss, weight, kept) = match &item.detail {
+        Detail::Lost {
+            kept_pp,
+            counted_pp,
+        } => (
+            lost_text(item.pp, *counted_pp),
+            String::new(),
+            match item.kept_score {
+                Some(score) => format!(
+                    "osu! kept a play with a score of {} and {kept_pp:.1} pp{}",
+                    thousands(f64::from(score)),
+                    counts_today(*kept_pp, *counted_pp)
+                ),
+                None => kept_tip(*kept_pp, *counted_pp),
+            },
+        ),
+        Detail::Weighted {
+            weight, weighted, ..
+        } => (
+            String::new(),
+            weight_tip(*weight, *weighted),
+            item.kept_pp
+                .map_or_else(String::new, |kept| kept_tip(kept, kept)),
+        ),
+    };
+    let mark = status_mark(item.status, marked_lost(item));
+    ScoreInfo {
+        rank: rank.into(),
+        rank_color: color(rank_color),
+        title: item.title.as_str().into(),
+        byline: byline.join(" \u{b7} ").into(),
+        version: item.version.as_str().into(),
+        mods: mod_pills(&item.mods),
+        score: thousands(item.score as f64).into(),
+        accuracy: format!("{:.2}%", item.accuracy).into(),
+        combo: item
+            .combo
+            .map_or_else(String::new, |combo| {
+                format!("{}x", thousands(f64::from(combo)))
+            })
+            .into(),
+        n100: item.hits.n100.to_string().into(),
+        n50: item.hits.n50.to_string().into(),
+        misses: item.hits.misses.to_string().into(),
+        pp: format!("{:.0}", item.pp).into(),
+        loss: loss.into(),
+        weight: weight.into(),
+        kept: kept.into(),
+        date: item.date.as_str().into(),
+        status_icon: mark.0,
+        status_tip: mark.1.into(),
+        beatmap_id: item.beatmap_id.map_or(0, |id| id as i32),
     }
 }
 
@@ -287,7 +384,7 @@ mod tests {
 
     use super::{
         beatmap_link, foot, lost_text, mod_acronyms, mod_color, mods_width, rank_style, row,
-        status_chip, weighted_text,
+        score_info, status_chip, weighted_text,
     };
     use crate::table::{Tab, Table};
 
@@ -337,7 +434,7 @@ mod tests {
     #[test]
     fn the_lost_plays_number_in_the_top_is_red() {
         let items = potential_foot();
-        assert_eq!(items[4].label, "lost plays in your top");
+        assert_eq!(items[4].label, "Lost plays in your top");
         assert_eq!(items[4].value, "2");
         assert_eq!(items[4].tone, -1);
     }
@@ -392,7 +489,7 @@ mod tests {
         assert_eq!(weighted_text(0.95, 440.84), "95% · 440.8");
         assert_eq!(weighted_text(0.95_f64.powi(104), 1.9), "0.48% · 1.9");
         assert_eq!(weighted_text(0.95_f64.powi(199), 0.0), "<0.01% · 0.0");
-        assert_eq!(lost_text(411.87, 400.0), "-11.9pp");
+        assert_eq!(lost_text(411.87, 400.0), "\u{2212}11.9 pp");
         assert_eq!(beatmap_link(Some(77)), "b/77");
         assert_eq!(beatmap_link(None), "");
     }
@@ -445,8 +542,8 @@ mod tests {
         let shown = row(&table.rows(Tab::Lost)[0]);
         assert_eq!(shown.artist, "Кино");
         assert_eq!(shown.title, "ようこそジャパリパークへ");
-        assert_eq!(shown.sub_red, "-11.9pp");
-        assert_eq!(shown.kept_tip, "osu! kept 100.00 pp");
+        assert_eq!(shown.sub_red, "\u{2212}11.9 pp");
+        assert_eq!(shown.pp_tip, "osu! kept 100.0 pp");
         assert_eq!(shown.status_icon, 2);
         assert_eq!(shown.link, "b/5");
         assert_eq!(shown.mods.row_count(), 2);
@@ -589,16 +686,101 @@ mod tests {
         };
         let table = Table::in_zone(&scan, &TimeZone::UTC);
         let shown = row(&table.rows(Tab::Lost)[0]);
-        assert_eq!(shown.sub_red, "-36.0pp");
+        assert_eq!(shown.sub_red, "\u{2212}36.0 pp");
         assert_eq!(
-            shown.kept_tip,
-            "osu! kept 240.00 pp \u{b7} counts 320.00 pp today"
+            shown.pp_tip,
+            "osu! kept 240.0 pp \u{b7} counts 320.0 pp today"
         );
         assert!(
             table
                 .footer(Tab::Lost)
-                .contains(&("Average loss".to_owned(), "36.00".to_owned()))
+                .contains(&("Average loss".to_owned(), "36.0 pp".to_owned()))
         );
+    }
+
+    fn one_row_table(lost: LostRow) -> Table {
+        let scan = SavedScan {
+            version: VERSION,
+            made_at: 1_725_406_740,
+            player_id: 1,
+            player_name: "Player".into(),
+            include_all: true,
+            check_missing: false,
+            lost: vec![lost],
+            lost_total: 1,
+            lost_ranked: 1,
+            before_cutoff: None,
+            timeline: None,
+            potential: None,
+        };
+        Table::in_zone(&scan, &TimeZone::UTC)
+    }
+
+    #[test]
+    fn the_score_of_a_lost_play_tells_everything_about_it() {
+        let table = one_row_table(LostRow {
+            pp: 415.04,
+            kept_pp: 331.8,
+            counted_pp: Some(340.0),
+            score: 871_349,
+            kept_score: 942_801,
+            mods: "HDDT".into(),
+            unix_time: 1_725_406_740,
+            beatmap_id: Some(42),
+            accuracy: 98.654,
+            max_combo: 774,
+            hits: Hits {
+                n300: 500,
+                n100: 12,
+                n50: 3,
+                misses: 1,
+            },
+            ..lost_row()
+        });
+        let shown = score_info(&table.rows(Tab::Lost)[0]);
+        assert_eq!(shown.title, "T");
+        assert_eq!(shown.byline, "by A \u{b7} mapped by C");
+        assert_eq!(shown.version, "V");
+        assert_eq!(shown.score, "871,349");
+        assert_eq!(shown.accuracy, "98.65%");
+        assert_eq!(shown.combo, "774x");
+        assert_eq!(shown.n100, "12");
+        assert_eq!(shown.n50, "3");
+        assert_eq!(shown.misses, "1");
+        assert_eq!(shown.pp, "415");
+        assert_eq!(shown.loss, "\u{2212}75.0 pp");
+        assert_eq!(
+            shown.kept,
+            "osu! kept a play with a score of 942,801 and 331.8 pp \u{b7} counts 340.0 pp today"
+        );
+        assert_eq!(shown.date, "3 September 2024 \u{b7} 23:39");
+        assert_eq!(shown.beatmap_id, 42);
+        assert_eq!(shown.mods.row_count(), 2);
+        assert!(shown.weight.is_empty());
+    }
+
+    #[test]
+    fn the_score_of_a_top_play_tells_its_weight_and_hides_what_is_not_known() {
+        let item = crate::table::Item::weighted_for_tests(1, 440.0, 0.95, 418.0);
+        let shown = score_info(&item);
+        assert_eq!(shown.weight, "weighted 95% \u{2192} 418.0 pp");
+        assert_eq!(row(&item).pp_tip, "weighted 95% \u{2192} 418.0 pp");
+        assert!(row(&item).sub.is_empty());
+        assert!(shown.combo.is_empty());
+        assert!(shown.kept.is_empty());
+        assert!(shown.loss.is_empty());
+    }
+
+    #[test]
+    fn mods_are_named_in_full() {
+        let table = one_row_table(LostRow {
+            mods: "EZHDDTFL".into(),
+            ..lost_row()
+        });
+        let shown = row(&table.rows(Tab::Lost)[0]);
+        let names: Vec<_> = shown.mods.iter().map(|one| one.name.to_string()).collect();
+        assert_eq!(names, ["Easy", "Hidden", "Double Time", "Flashlight"]);
+        assert_eq!(super::mod_name("XX"), "XX");
     }
 
     #[test]

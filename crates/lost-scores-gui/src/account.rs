@@ -25,6 +25,7 @@ impl Field {
 pub enum KeysError {
     Missing(Field),
     Rejected,
+    NoPlayer,
     Busy,
     Unreachable,
 }
@@ -33,7 +34,9 @@ impl fmt::Display for KeysError {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             KeysError::Missing(field) => write!(formatter, "{} is required", field.label()),
-            KeysError::Rejected => formatter.write_str("User not found or API keys are invalid"),
+            KeysError::Rejected => formatter
+                .write_str("osu! does not accept these keys: check the Client ID and Secret"),
+            KeysError::NoPlayer => formatter.write_str("No player with this name or ID on osu!"),
             KeysError::Busy => formatter.write_str("The osu! API is busy, try again in a minute"),
             KeysError::Unreachable => formatter.write_str("Could not reach the osu! API"),
         }
@@ -66,6 +69,7 @@ pub fn check_fields(
 pub fn keys_error(error: &ApiError) -> KeysError {
     match error {
         ApiError::Status { status: 429, .. } => KeysError::Busy,
+        ApiError::Status { status: 404, .. } => KeysError::NoPlayer,
         ApiError::Status { status, .. } if *status < 500 => KeysError::Rejected,
         _ => KeysError::Unreachable,
     }
@@ -289,7 +293,8 @@ mod tests {
         assert_eq!(keys_error(&status(503)), KeysError::Unreachable);
         assert_eq!(keys_error(&status(500)), KeysError::Unreachable);
         assert_eq!(keys_error(&status(401)), KeysError::Rejected);
-        assert_eq!(keys_error(&status(404)), KeysError::Rejected);
+        assert_eq!(keys_error(&status(404)), KeysError::NoPlayer);
+        assert_eq!(keys_error(&status(403)), KeysError::Rejected);
         assert_eq!(keys_error(&status(429)), KeysError::Busy);
         assert_eq!(
             KeysError::Busy.to_string(),
@@ -326,7 +331,11 @@ mod tests {
     fn a_rejected_login_has_the_message_the_sheet_shows() {
         assert_eq!(
             KeysError::Rejected.to_string(),
-            "User not found or API keys are invalid"
+            "osu! does not accept these keys: check the Client ID and Secret"
+        );
+        assert_eq!(
+            KeysError::NoPlayer.to_string(),
+            "No player with this name or ID on osu!"
         );
         assert_eq!(
             KeysError::Missing(Field::ClientId).to_string(),

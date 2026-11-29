@@ -397,9 +397,6 @@ fn render_history_frames() {
     state.set_has_avatar(true);
     state.set_stats_ready(true);
     state.set_perf_now("8,436".into());
-    state.set_perf_potential("8,494".into());
-    state.set_acc_now("98.38%".into());
-    state.set_acc_potential("97.95%".into());
     state.set_rank("#14,856".into());
     draw(
         &surface,

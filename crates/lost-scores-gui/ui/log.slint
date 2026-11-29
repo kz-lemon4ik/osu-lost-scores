@@ -1,8 +1,7 @@
 import { T } from "theme.slint";
 import { State } from "state.slint";
-import { HoverBox } from "widgets.slint";
 
-export component LogBox inherits HoverBox {
+export component LogBox inherits Rectangle {
     min-height: 64px;
     preferred-height: 112px;
     vertical-stretch: 1;
@@ -11,6 +10,11 @@ export component LogBox inherits HoverBox {
     property <length> content: lines.preferred-height + 16px;
     changed content => {
         flick.content-y = Math.min(0px, flick.height - root.content);
+    }
+    if State.log-text == "": Text {
+        text: "Nothing here yet. Messages of scans and logins appear here.";
+        color: T.k;
+        font-size: T.text-body;
     }
     flick := Flickable {
         x: 2px;
@@ -28,7 +32,7 @@ export component LogBox inherits HoverBox {
             single-line: false;
             wrap: word-wrap;
             color: T.logt;
-            font-size: 12.5px;
+            font-size: T.text-small;
             font-italic: true;
             selection-background-color: T.acc.with-alpha(0.45);
             selection-foreground-color: #ffffff;

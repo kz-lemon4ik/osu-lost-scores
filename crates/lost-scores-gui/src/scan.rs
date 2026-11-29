@@ -41,6 +41,7 @@ pub struct ScanState {
     pub status: String,
     pub log: Vec<String>,
     pub waiting: bool,
+    pub done: bool,
     stopping: bool,
     check_missing: bool,
     maps: Option<(Step, usize, usize)>,
@@ -51,10 +52,11 @@ impl ScanState {
         self.phase = Phase::Scanning;
         self.progress = 0.0;
         self.waiting = false;
+        self.done = false;
         self.stopping = false;
         self.check_missing = check_missing;
         self.maps = None;
-        self.status = "Starting scan...".to_owned();
+        self.status = "Starting the scan\u{2026}".to_owned();
     }
 
     pub fn apply(&mut self, event: &Event, clock: (u8, u8, u8)) {
@@ -130,6 +132,7 @@ impl ScanState {
     ) {
         self.phase = Phase::Idle;
         self.progress = 1.0;
+        self.done = true;
         self.status = match reason {
             Some(reason) => format!("Scan finished. {reason}"),
             None => format!("Found {lost_total} lost plays, {lost_ranked} on ranked maps"),
@@ -328,6 +331,22 @@ mod tests {
             step_text(Step::Potential, 0, 1),
             "building the potential top"
         );
+    }
+
+    #[test]
+    fn only_a_finished_scan_is_marked_done() {
+        let mut state = ScanState::default();
+        state.start(false);
+        assert!(!state.done);
+        state.finish(3, 2, true, None);
+        assert!(state.done);
+        state.start(false);
+        assert!(!state.done);
+        state.fail("no Songs folder", CLOCK);
+        assert!(!state.done);
+        state.start(false);
+        state.cancelled();
+        assert!(!state.done);
     }
 
     #[test]
@@ -552,7 +571,7 @@ mod tests {
         assert!(!state.can_start(false));
         assert!(state.can_start(true));
         state.start(false);
-        assert_eq!(state.status, "Starting scan...");
+        assert_eq!(state.status, "Starting the scan\u{2026}");
         assert!(!state.can_start(true));
     }
 

@@ -11,6 +11,8 @@ export global T {
     out property <color> row-lost: #452f38;
     out property <color> divider: #2a2830;
     out property <color> btn: #3a3743;
+    out property <color> btn-hover: #474353;
+    out property <color> btn-down: #312e39;
     out property <color> tog: #24222a;
     out property <color> tog-on: #2f2a3f;
     out property <color> togb: #413e4c;
@@ -41,14 +43,16 @@ export global T {
     out property <color> meta: #9c97a8;
     out property <color> bid: #d1c9e8;
     out property <color> warn: #f6d860;
+    out property <length> text-micro: 11px;
     out property <length> text-small: 12.5px;
     out property <length> text-meta: 13px;
     out property <length> text-body: 14px;
     out property <length> text-title: 15px;
     out property <length> text-number: 16px;
-    out property <length> text-heading: 17px;
-    out property <length> text-panel: 22px;
-    out property <length> text-stat: 26px;
+    out property <length> text-heading: 18px;
+    out property <length> text-panel: 20px;
+    out property <length> text-stat: 24px;
+    out property <length> text-name: 28px;
 }
 
 export global Tip {
@@ -57,4 +61,9 @@ export global Tip {
     in-out property <int> seen;
     in-out property <length> x;
     in-out property <length> y;
+    in-out property <length> top;
+}
+
+export global Focus {
+    in-out property <bool> sheet;
 }

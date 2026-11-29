@@ -1,5 +1,6 @@
 import { T } from "theme.slint";
 import { State } from "state.slint";
+import { KeyFocus } from "widgets.slint";
 
 component Tile inherits Rectangle {
     in property <image> icon;
@@ -10,24 +11,32 @@ component Tile inherits Rectangle {
     in property <bool> selected;
     in property <bool> ready: true;
     in property <bool> locked;
-    in property <bool> compact;
+    in property <int> size: 2;
+    property <bool> compact: root.size == 0;
     property <bool> open: root.ready && !root.locked;
     callback clicked;
-    height: root.compact ? 50px : 140px;
+    height: root.size == 2 ? 140px : root.size == 1 ? 100px : 50px;
     min-width: 0px;
     preferred-width: 100px;
     horizontal-stretch: 1;
     border-radius: root.compact ? 12px : 14px;
-    background: ta.has-hover && root.open ? #332f3b : T.card;
+    background: ta.pressed && root.open ? T.btn-down : ta.has-hover && root.open ? #353140 : T.card;
     border-width: 2px;
-    border-color: root.selected ? #967edd : (ta.has-hover && root.open ? #4a4556 : transparent);
+    border-color: root.selected ? #967edd : #967edd00;
     opacity: root.locked ? 0.42 : root.ready ? 1 : 0.55;
-    animate background, border-color { duration: 150ms; }
+    animate background, border-color, opacity { duration: 150ms; }
+    KeyFocus {
+        active: root.open;
+        radius: root.border-radius;
+        press => {
+            root.clicked();
+        }
+    }
     ta := TouchArea {
         accessible-role: button;
         accessible-label: root.title;
         accessible-enabled: root.open;
-        accessible-description: root.locked ? "Comes in a next update" : "";
+        accessible-description: root.locked ? "Comes in the next versions" : "";
         mouse-cursor: root.open ? MouseCursor.pointer : MouseCursor.default;
         accessible-action-default => {
             if (root.open) {
@@ -49,23 +58,23 @@ component Tile inherits Rectangle {
             alignment: center;
             Image {
                 source: root.icon;
-                width: 30px;
-                height: 30px;
+                width: root.size == 1 ? 24px : 30px;
+                height: self.width;
                 image-fit: contain;
                 colorize: root.selected ? #967edd : T.ibicon;
             }
         }
-        Rectangle { height: 10px; }
+        Rectangle { height: root.size == 1 ? 6px : 10px; }
         Text {
             accessible-role: none;
             text: root.title;
             color: #ffffff;
-            font-size: 16px;
+            font-size: T.text-number;
             font-weight: 600;
             horizontal-alignment: center;
         }
-        if root.spark != "": Rectangle { height: 8px; }
-        if root.spark != "": HorizontalLayout {
+        if root.spark != "" && root.size == 2: Rectangle { height: 8px; }
+        if root.spark != "" && root.size == 2: HorizontalLayout {
             alignment: center;
             Path {
                 width: 84px;
@@ -78,20 +87,21 @@ component Tile inherits Rectangle {
                 fill: transparent;
             }
         }
-        if root.spark == "" && root.value != "": Rectangle { height: 6px; }
-        if root.spark == "" && root.value != "": Text {
+        if root.spark == "" && root.value != "" && root.size == 2: Rectangle { height: 6px; }
+        if root.spark == "" && root.value != "" && root.size == 2: Text {
             text: root.value;
             color: #ffffff;
-            font-size: 24px;
+            font-size: T.text-stat;
             font-weight: 600;
             horizontal-alignment: center;
         }
         if root.caption != "": Rectangle { height: 2px; }
         if root.caption != "": Text {
-            text: root.caption;
+            text: root.size == 1 && root.spark == "" && root.value != "" ? root.value + " " + root.caption : root.caption;
             color: T.k;
-            font-size: 12px;
+            font-size: T.text-small;
             horizontal-alignment: center;
+            overflow: elide;
         }
     }
     if root.compact: HorizontalLayout {
@@ -115,14 +125,14 @@ component Tile inherits Rectangle {
                 accessible-role: none;
                 text: root.title;
                 color: #ffffff;
-                font-size: 13px;
+                font-size: T.text-meta;
                 font-weight: 600;
                 overflow: elide;
             }
             Text {
                 text: root.value != "" ? root.value + " " + root.caption : root.caption;
                 color: T.k;
-                font-size: 12px;
+                font-size: T.text-small;
                 overflow: elide;
             }
         }
@@ -130,16 +140,16 @@ component Tile inherits Rectangle {
 }
 
 export component Roster inherits HorizontalLayout {
-    in property <bool> compact;
+    in property <int> size: 2;
     in property <bool> two-columns;
     spacing: 10px;
     Tile {
-        compact: root.compact;
+        size: root.size;
         icon: @image-url("../assets/i-chart.svg");
         title: "Milestones";
         ready: State.has-results;
         spark: State.has-results && State.history-ready ? State.tile-spark : "";
-        caption: !State.has-results ? "scan first" : (State.history-ready ? State.tile-spark-caption : (State.history-busy ? "counting…" : ""));
+        caption: !State.has-results ? "scan first" : (State.history-ready ? State.tile-spark-caption : (State.history-busy ? "counting…" : "scan again"));
         selected: root.two-columns && State.feature == 2;
         clicked => {
             if (root.two-columns) {
@@ -150,14 +160,14 @@ export component Roster inherits HorizontalLayout {
         }
     }
     Tile {
-        compact: root.compact;
+        size: root.size;
         icon: @image-url("../assets/i-heart.svg");
         title: "Unranked PP";
         locked: true;
         caption: "soon";
     }
     Tile {
-        compact: root.compact;
+        size: root.size;
         icon: @image-url("../assets/i-trend-down.svg");
         title: "Lost scores";
         ready: State.has-results;
@@ -173,7 +183,7 @@ export component Roster inherits HorizontalLayout {
         }
     }
     Tile {
-        compact: root.compact;
+        size: root.size;
         icon: @image-url("../assets/i-cloud-down.svg");
         title: "Restore maps";
         locked: true;

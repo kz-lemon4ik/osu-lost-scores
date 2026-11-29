@@ -1,62 +1,63 @@
 import { ListView } from "std-widgets.slint";
 import { T } from "theme.slint";
 import { State, ScoreRow, FootItem } from "state.slint";
-import { EmptyState, IconButton, PrimaryButton, SecondaryButton, TipArea, HintArea } from "widgets.slint";
+import { EmptyState, IconButton, KeyFocus, Segments, TipArea, HintArea } from "widgets.slint";
 
 component TitleLine inherits Rectangle {
     in property <string> title;
     in property <string> artist;
-    in property <bool> lost;
     height: 20px;
     property <length> gap: 8px;
-    property <length> lead: root.lost ? 46px : 0px;
-    property <length> room: root.width - root.lead;
+    property <length> room: root.width;
     property <length> t-pref: min(ttl.preferred-width, 420px);
     property <length> a-pref: art.preferred-width;
     property <bool> show-artist: root.artist != "" && root.room - root.gap - min(root.a-pref, 90px) >= 140px;
     property <length> a-w: root.show-artist ? min(root.a-pref, max(90px, root.room - root.gap - root.t-pref)) : 0px;
     property <length> t-w: max(0px, min(root.t-pref, root.room - (root.show-artist ? root.a-w + root.gap : 0px)));
-    if root.lost: Rectangle {
-        x: 0px;
-        y: 1px;
-        width: 38px;
-        height: 17px;
-        border-radius: 5px;
-        background: T.lost;
-        Text {
-            text: "LOST";
-            color: #2b1218;
-            font-size: 10.5px;
-            font-weight: 600;
-        }
-    }
     ttl := Text {
-        x: root.lead;
+        x: 0px;
         width: root.t-w;
         height: root.height;
         text: root.title;
         color: #ffffff;
-        font-size: 15px;
+        font-size: T.text-title;
         font-weight: 500;
         overflow: elide;
         vertical-alignment: center;
     }
     art := Text {
-        x: root.lead + root.t-w + root.gap;
+        x: root.t-w + root.gap;
         width: root.a-w;
         height: root.height;
         visible: root.show-artist;
         text: "by " + root.artist;
         color: T.by;
-        font-size: 13px;
+        font-size: T.text-meta;
         overflow: elide;
         vertical-alignment: bottom;
     }
 }
 
+component RowHint inherits HintArea {
+    callback open();
+    callback copy();
+    mouse-cursor: pointer;
+    clicked => {
+        root.open();
+    }
+    pointer-event(event) => {
+        if (event.button == PointerEventButton.right && event.kind == PointerEventKind.up) {
+            root.copy();
+        }
+    }
+}
+
 component DetailLine inherits Rectangle {
     in property <ScoreRow> item;
+    in property <bool> full-dates;
     callback open-link();
+    callback open();
+    callback copy();
     height: 17px;
     property <length> gap: 12px;
     property <length> link-w: root.item.link != "" ? lprobe.preferred-width : 0px;
@@ -64,16 +65,15 @@ component DetailLine inherits Rectangle {
     property <length> rchip-w: root.replay-text != "" ? rprobe.preferred-width + 12px : 0px;
     property <length> chip-part: root.rchip-w > 0px ? root.rchip-w + root.gap : 0px;
     property <length> v-pref: min(ver.preferred-width, 260px);
-    property <length> v-min: min(root.v-pref, 110px);
+    property <length> v-min: min(root.v-pref, 80px);
     property <length> m-pref: root.item.creator != "" ? map.preferred-width : 0px;
     property <length> d-full: full.preferred-width;
     property <length> d-short: short.preferred-width;
     property <bool> show-link: root.link-w > 0px && root.width - root.chip-part - root.link-w - root.gap >= root.v-min + root.gap + root.d-short;
     property <length> link-part: root.show-link ? root.link-w + root.gap : 0px;
     property <length> room: root.width - root.chip-part - root.link-part;
-    property <bool> full-date: root.room >= root.v-pref + root.gap + root.d-full;
-    property <bool> short-fits: root.room >= root.v-min + root.gap + root.d-short;
-    property <length> d-w: root.full-date ? root.d-full : (root.short-fits ? root.d-short : 0px);
+    property <length> d-form: root.full-dates ? root.d-full : root.d-short;
+    property <length> d-w: root.room >= root.v-min + root.gap + root.d-form ? root.d-form : 0px;
     property <bool> show-date: root.d-w > 0px;
     property <length> left: root.room - (root.show-date ? root.d-w + root.gap : 0px);
     property <length> m-avail: root.left - root.v-pref - root.gap;
@@ -88,7 +88,7 @@ component DetailLine inherits Rectangle {
         height: root.height;
         text: root.item.version;
         color: T.acc;
-        font-size: 12.5px;
+        font-size: T.text-small;
         overflow: elide;
         vertical-alignment: center;
     }
@@ -99,29 +99,44 @@ component DetailLine inherits Rectangle {
         visible: root.show-map;
         text: "mapped by " + root.item.creator;
         color: T.meta;
-        font-size: 12.5px;
+        font-size: T.text-small;
         overflow: elide;
         vertical-alignment: center;
     }
     full := Text {
+        accessible-role: none;
         visible: false;
         text: root.item.date;
-        font-size: 12.5px;
+        font-size: T.text-small;
     }
     short := Text {
+        accessible-role: none;
         visible: false;
         text: root.item.date-short;
-        font-size: 12.5px;
+        font-size: T.text-small;
     }
     if root.show-date: Text {
         x: root.d-x;
         width: root.d-w;
         height: root.height;
-        text: root.full-date ? root.item.date : root.item.date-short;
+        text: root.full-dates ? root.item.date : root.item.date-short;
         color: T.meta;
-        font-size: 12.5px;
+        font-size: T.text-small;
         overflow: elide;
         vertical-alignment: center;
+    }
+    if root.show-date && !root.full-dates: RowHint {
+        x: root.d-x;
+        width: root.d-w;
+        tip: root.item.date;
+        anchor: { x: root.absolute-position.x + root.d-x, y: root.absolute-position.y };
+        anchor-height: root.height;
+        open => {
+            root.open();
+        }
+        copy => {
+            root.copy();
+        }
     }
     if root.show-link: Rectangle {
         x: root.end-x + root.gap;
@@ -132,7 +147,7 @@ component DetailLine inherits Rectangle {
             y: 0;
             text: root.item.link;
             color: T.bid;
-            font-size: 12.5px;
+            font-size: T.text-small;
         }
         Rectangle {
             y: bid.preferred-height;
@@ -154,12 +169,12 @@ component DetailLine inherits Rectangle {
     lprobe := Text {
         visible: false;
         text: root.item.link;
-        font-size: 12.5px;
+        font-size: T.text-small;
     }
     rprobe := Text {
         visible: false;
         text: root.replay-text;
-        font-size: 11px;
+        font-size: T.text-micro;
         font-weight: 600;
     }
     if root.replay-text != "": Rectangle {
@@ -172,7 +187,7 @@ component DetailLine inherits Rectangle {
         Text {
             text: root.replay-text;
             color: T.up;
-            font-size: 11px;
+            font-size: T.text-micro;
             font-weight: 600;
         }
     }
@@ -180,8 +195,11 @@ component DetailLine inherits Rectangle {
 
 component RowView inherits Rectangle {
     in property <ScoreRow> item;
-    in property <bool> narrow;
-    in property <bool> highlighted;
+    in property <length> pp-width;
+    in property <length> mods-width;
+    in property <bool> show-accuracy: true;
+    in property <bool> full-dates;
+    callback open();
     callback copy();
     callback open-link();
     height: 58px;
@@ -202,6 +220,16 @@ component RowView inherits Rectangle {
     }
     background: root.item.lost ? T.row-lost : T.row;
     ta := TouchArea {
+        accessible-role: button;
+        accessible-label: root.item.title + " [" + root.item.version + "]";
+        accessible-description: "Opens the whole score, a right click copies it";
+        accessible-action-default => {
+            root.open();
+        }
+        mouse-cursor: pointer;
+        clicked => {
+            root.open();
+        }
         pointer-event(event) => {
             if (event.button == PointerEventButton.right && event.kind == PointerEventKind.up) {
                 root.copy();
@@ -218,7 +246,7 @@ component RowView inherits Rectangle {
             width: 34px;
             text: root.item.place;
             color: T.meta;
-            font-size: 13px;
+            font-size: T.text-meta;
             font-weight: 500;
             horizontal-alignment: right;
             vertical-alignment: center;
@@ -237,12 +265,18 @@ component RowView inherits Rectangle {
                     colorize: root.item.status-icon == 1 ? #66ccff : root.item.status-icon == 2 ? #ff66ab : root.item.status-icon == 3 ? T.down : T.meta;
                     image-fit: contain;
                 }
-                HintArea {
+                RowHint {
                     accessible-role: image;
                     accessible-label: root.item.status-tip;
                     tip: root.item.status-tip;
                     anchor: parent.absolute-position;
                     anchor-height: parent.height;
+                    open => {
+                        root.open();
+                    }
+                    copy => {
+                        root.copy();
+                    }
                 }
             }
         }
@@ -256,7 +290,7 @@ component RowView inherits Rectangle {
                 Text {
                     text: root.item.rank;
                     color: T.ink;
-                    font-size: 15px;
+                    font-size: T.text-title;
                     font-weight: 600;
                 }
             }
@@ -265,58 +299,87 @@ component RowView inherits Rectangle {
             alignment: center;
             spacing: 4px;
             horizontal-stretch: 1;
-            min-width: 140px;
+            min-width: 0px;
+            preferred-width: 0px;
             TitleLine {
                 title: root.item.title;
                 artist: root.item.artist;
-                lost: root.item.lost;
             }
             DetailLine {
                 item: root.item;
+                full-dates: root.full-dates;
                 open-link => {
                     root.open-link();
                 }
+                open => {
+                    root.open();
+                }
+                copy => {
+                    root.copy();
+                }
             }
         }
-        HorizontalLayout {
-            width: State.mods-col;
-            spacing: 2px;
-            alignment: end;
-            for m in root.item.mods: VerticalLayout {
-                alignment: center;
-                if m.has-icon: Image {
-                    accessible-role: image;
-                    accessible-label: m.text;
-                    width: 30px;
-                    height: 21px;
-                    source: m.icon;
-                    image-fit: contain;
-                }
-                if !m.has-icon: Rectangle {
-                    width: 30px;
-                    height: 17px;
-                    border-radius: 5px;
-                    background: m.color;
-                    Text {
-                        text: m.text;
-                        color: T.ink;
-                        font-size: 11px;
-                        font-weight: 600;
+        Rectangle {
+            width: root.mods-width;
+            clip: true;
+            HorizontalLayout {
+                x: parent.width - self.width;
+                width: self.preferred-width;
+                spacing: 2px;
+                for m in root.item.mods: VerticalLayout {
+                    alignment: center;
+                    cell := Rectangle {
+                        width: 30px;
+                        height: 21px;
+                        if m.has-icon: Image {
+                            accessible-role: image;
+                            accessible-label: m.name;
+                            width: 30px;
+                            height: 21px;
+                            source: m.icon;
+                            image-fit: contain;
+                        }
+                        if !m.has-icon: Rectangle {
+                            y: 2px;
+                            width: 30px;
+                            height: 17px;
+                            border-radius: 5px;
+                            background: m.color;
+                            Text {
+                                text: m.text;
+                                color: T.ink;
+                                font-size: T.text-micro;
+                                font-weight: 600;
+                            }
+                        }
+                        RowHint {
+                            tip: m.name;
+                            anchor: cell.absolute-position;
+                            anchor-height: cell.height;
+                            open => {
+                                root.open();
+                            }
+                            copy => {
+                                root.copy();
+                            }
+                        }
                     }
                 }
             }
         }
-        Text {
+        if root.show-accuracy: Text {
             width: 76px;
             text: root.item.acc;
             color: #ffffff;
-            font-size: 14px;
+            font-size: T.text-body;
             font-weight: 500;
             horizontal-alignment: right;
             vertical-alignment: center;
         }
         Rectangle {
-            width: root.narrow ? 100px : 126px;
+            accessible-role: text;
+            accessible-label: root.item.pp + " pp";
+            width: root.pp-width;
             background: T.bg;
             border-radius: 6px;
             VerticalLayout {
@@ -328,14 +391,14 @@ component RowView inherits Rectangle {
                     Text {
                         text: root.item.pp;
                         color: root.item.lost ? T.lost : #ffffff;
-                        font-size: 18px;
+                        font-size: T.text-heading;
                         font-weight: 600;
                         vertical-alignment: bottom;
                     }
                     Text {
                         text: "pp";
                         color: root.item.lost ? T.lost : T.k;
-                        font-size: 12px;
+                        font-size: T.text-small;
                         vertical-alignment: bottom;
                     }
                 }
@@ -345,7 +408,7 @@ component RowView inherits Rectangle {
                     if root.item.sub != "": Text {
                         text: root.item.sub;
                         color: T.k;
-                        font-size: 11.5px;
+                        font-size: T.text-small;
                     }
                     if root.item.sub-red != "": VerticalLayout {
                         alignment: center;
@@ -360,56 +423,28 @@ component RowView inherits Rectangle {
                     if root.item.sub-red != "": Text {
                         text: root.item.sub-red;
                         color: T.down;
-                        font-size: 12px;
+                        font-size: T.text-small;
                         font-weight: 500;
                     }
                 }
             }
-            if root.item.kept-tip != "": HintArea {
-                tip: root.item.kept-tip;
+            if root.item.pp-tip != "": RowHint {
+                tip: root.item.pp-tip;
                 anchor: parent.absolute-position;
                 anchor-height: parent.height;
+                open => {
+                    root.open();
+                }
+                copy => {
+                    root.copy();
+                }
             }
         }
     }
     Rectangle {
-        background: root.highlighted ? #a28aea22 : ta.has-hover ? #ffffff0a : transparent;
+        background: ta.pressed ? #00000026 : ta.has-hover ? #ffffff0a : #ffffff00;
         border-radius: 8px;
-        border-width: 2px;
-        border-color: root.highlighted ? T.acc : transparent;
-        animate background, border-color { duration: 150ms; }
-    }
-}
-
-component Tab inherits VerticalLayout {
-    in property <string> text;
-    in property <bool> active;
-    callback clicked;
-    accessible-role: tab;
-    accessible-label: root.text;
-    accessible-action-default => {
-        root.clicked();
-    }
-    spacing: 7px;
-    Text {
-        accessible-role: none;
-        text: root.text;
-        color: root.active || ta.has-hover ? #ffffff : T.k;
-        font-size: 16px;
-        font-weight: 500;
-        animate color { duration: 150ms; }
-        ta := TouchArea {
-            mouse-cursor: pointer;
-            clicked => {
-                root.clicked();
-            }
-        }
-    }
-    Rectangle {
-        height: 3px;
-        border-radius: 2px;
-        background: root.active ? T.acc : T.acc.with-alpha(0);
-        animate background { duration: 200ms; easing: ease-out; }
+        animate background { duration: 120ms; }
     }
 }
 
@@ -419,6 +454,12 @@ component HeaderCell inherits Rectangle {
     in property <LayoutAlignment> place: start;
     property <bool> active: State.sort-column == root.column;
     height: 24px;
+    KeyFocus {
+        radius: 4px;
+        press => {
+            State.sort-by(root.column);
+        }
+    }
     ta := TouchArea {
         accessible-role: button;
         accessible-label: "Sort by " + root.text;
@@ -437,14 +478,14 @@ component HeaderCell inherits Rectangle {
             accessible-role: none;
             text: root.text;
             color: root.active || ta.has-hover ? #ffffff : T.k;
-            font-size: 12.5px;
+            font-size: T.text-small;
             vertical-alignment: center;
         }
         if root.active: Text {
             accessible-role: none;
             text: State.sort-desc ? "▼" : "▲";
             color: T.acc;
-            font-size: 10px;
+            font-size: T.text-micro;
             vertical-alignment: center;
         }
     }
@@ -456,7 +497,7 @@ component SentStatus inherits Rectangle {
     row := HorizontalLayout {
         x: 8px;
         spacing: 8px;
-        alignment: center;
+        alignment: start;
         VerticalLayout {
             alignment: center;
             Rectangle {
@@ -481,14 +522,19 @@ export component BackButton inherits Rectangle {
     width: 42px;
     height: 42px;
     border-radius: 10px;
-    background: T.btn;
-    border-width: 2px;
-    border-color: ta.has-hover ? T.acc : transparent;
-    animate border-color { duration: 150ms; }
+    background: ta.pressed ? T.btn-down : ta.has-hover ? T.btn-hover : T.btn;
+    animate background { duration: 120ms; }
+    KeyFocus {
+        radius: 10px;
+        press => {
+            root.clicked();
+        }
+    }
     Text {
+        accessible-role: none;
         text: "\u{2039}";
         color: #ffffff;
-        font-size: 26px;
+        font-size: T.text-stat;
         font-weight: 600;
     }
     ta := TipArea {
@@ -516,7 +562,6 @@ component RowTrash inherits Rectangle {
         height: 28px;
         icon: @image-url("../assets/i-xmark.svg");
         tip: "Delete this scan";
-        outlined: false;
         changed hovered => {
             root.over = self.hovered;
         }
@@ -530,13 +575,20 @@ export component ScanSelector inherits Rectangle {
     width: row.preferred-width + 28px;
     height: 42px;
     border-radius: 10px;
-    background: T.card;
-    border-width: 2px;
-    border-color: ta.has-hover || State.scans-open ? T.acc : transparent;
-    animate border-color { duration: 150ms; }
-    ta := TouchArea {
+    background: ta.pressed ? T.btn-down : ta.has-hover || State.scans-open ? T.btn-hover : T.card;
+    animate background { duration: 120ms; }
+    KeyFocus {
+        radius: 10px;
+        press => {
+            State.scans-open = !State.scans-open;
+        }
+    }
+    ta := TipArea {
         accessible-role: button;
         accessible-label: "Scans";
+        tip: "Pick another scan";
+        anchor: root.absolute-position;
+        anchor-height: root.height;
         accessible-action-default => {
             State.scans-open = !State.scans-open;
         }
@@ -562,9 +614,17 @@ export component ScanSelector inherits Rectangle {
         }
         Text {
             text: State.scan-date;
+            accessible-label: "Scan of " + State.scan-date + (State.scan-selected == 0 ? ", the latest" : "");
             color: #ffffff;
-            font-size: 16px;
+            font-size: T.text-number;
             font-weight: 600;
+            vertical-alignment: center;
+        }
+        if State.scan-selected == 0 && State.scans.length > 1: Text {
+            accessible-role: none;
+            text: "latest";
+            color: T.k;
+            font-size: T.text-meta;
             vertical-alignment: center;
         }
         VerticalLayout {
@@ -585,14 +645,14 @@ component SearchField inherits Rectangle {
     border-radius: 8px;
     background: T.field;
     border-width: 2px;
-    border-color: input.has-focus || ta.has-hover ? T.acc : transparent;
+    border-color: input.has-focus ? T.acc : T.acc.with-alpha(0);
     animate border-color { duration: 150ms; }
-    ta := TouchArea { mouse-cursor: text; }
+    TouchArea { mouse-cursor: text; }
     if input.text == "": Text {
         x: 14px;
         text: "Search maps…";
         color: T.arrow;
-        font-size: 14px;
+        font-size: T.text-body;
         font-italic: true;
         vertical-alignment: center;
     }
@@ -601,7 +661,9 @@ component SearchField inherits Rectangle {
         x: 14px;
         width: parent.width - 28px - counter.preferred-width - 6px;
         color: #ffffff;
-        font-size: 14px;
+        selection-background-color: T.acc.with-alpha(0.45);
+        selection-foreground-color: #ffffff;
+        font-size: T.text-body;
         vertical-alignment: center;
         single-line: true;
         init => {
@@ -615,7 +677,7 @@ component SearchField inherits Rectangle {
         x: parent.width - self.width - 12px;
         text: State.search-label;
         color: T.k;
-        font-size: 13px;
+        font-size: T.text-meta;
         vertical-alignment: center;
     }
 }
@@ -650,26 +712,26 @@ component FootPair inherits HorizontalLayout {
     if !root.first: Text {
         text: "·";
         color: #6b6576;
-        font-size: 14.5px;
+        font-size: T.text-body;
         vertical-alignment: center;
     }
     Text {
         text: root.item.label;
         color: #b8b2c4;
-        font-size: 14.5px;
+        font-size: T.text-body;
         vertical-alignment: center;
     }
     Text {
         text: root.item.value;
         color: root.item.tail == "" && root.item.tone > 0 ? T.up : (root.item.tail == "" && root.item.tone < 0 ? T.down : #ffffff);
-        font-size: 14.5px;
+        font-size: T.text-body;
         font-weight: 600;
         vertical-alignment: center;
     }
     if root.item.tail != "": Text {
         text: root.item.tail;
         color: root.item.tone > 0 ? T.up : (root.item.tone < 0 ? T.down : #ffffff);
-        font-size: 14.5px;
+        font-size: T.text-body;
         font-weight: 600;
         vertical-alignment: center;
     }
@@ -712,7 +774,7 @@ export component ScansMenu inherits Rectangle {
                         height: 26px;
                         text: "Older scans";
                         color: T.k;
-                        font-size: 12.5px;
+                        font-size: T.text-small;
                         font-italic: true;
                         vertical-alignment: center;
                     }
@@ -727,7 +789,7 @@ export component ScansMenu inherits Rectangle {
                             x: 10px;
                             text: label;
                             color: i == State.scan-selected ? T.acc : #ffffff;
-                            font-size: 14px;
+                            font-size: T.text-body;
                             font-weight: i == State.scan-selected ? 600 : 400;
                             vertical-alignment: center;
                         }
@@ -793,7 +855,7 @@ export component ScansMenu inherits Rectangle {
                         accessible-role: none;
                         text: "Delete older scans";
                         color: older-ta.has-hover ? #ff6666 : T.k;
-                        font-size: 12.5px;
+                        font-size: T.text-small;
                         vertical-alignment: center;
                     }
                 }
@@ -841,7 +903,7 @@ export component ScansMenu inherits Rectangle {
                         accessible-role: none;
                         text: "Open the scan folder";
                         color: #ffffff;
-                        font-size: 13px;
+                        font-size: T.text-meta;
                         vertical-alignment: center;
                     }
                 }
@@ -863,22 +925,42 @@ export component ScansMenu inherits Rectangle {
     }
 }
 
+component OrderSegments inherits Segments {
+    options: ["Highest pp", "Most pp lost"];
+    current: State.sort-column == 6 ? 1 : State.sort-column == 5 && State.sort-desc ? 0 : -1;
+    group: "Order";
+    picked(index) => {
+        State.order-lost(index);
+    }
+}
+
 export component ResultsPanel inherits Rectangle {
     in property <bool> show-back: false;
-    property <bool> narrow: true;
-    property <bool> switch-up: false;
     property <bool> tight: true;
-    property <bool> split-foot: root.narrow && State.foot.length > 3;
+    property <bool> split-foot: root.tight && State.foot.length > 3;
     property <int> jump: State.jump-serial;
-    init => {
-        root.narrow = root.width < 980px;
+    property <length> mods: State.mods-col;
+    property <length> table-width: 600px;
+    property <length> pp-width: 100px;
+    property <length> mods-width: 48px;
+    property <bool> show-accuracy: true;
+    property <bool> full-dates: false;
+    function measure() {
         root.tight = root.width < 760px;
-        root.switch-up = root.width >= 800px;
+        root.table-width = min(root.width - 52px, 1240px);
+        root.pp-width = root.table-width < 900px ? 100px : 126px;
+        root.full-dates = root.table-width >= 900px;
+        root.show-accuracy = root.table-width - 14px - 180px - root.pp-width - root.mods - 90px >= 220px;
+        root.mods-width = max(0px, min(root.mods, root.table-width - 14px - 180px - root.pp-width - (root.show-accuracy ? 90px : 0px) - 120px));
+    }
+    init => {
+        root.measure();
     }
     changed width => {
-        root.narrow = root.width < 980px;
-        root.tight = root.width < 760px;
-        root.switch-up = root.width >= 800px;
+        root.measure();
+    }
+    changed mods => {
+        root.measure();
     }
     property <length> view-y: list.content-y;
     property <bool> gliding: false;
@@ -917,19 +999,24 @@ export component ResultsPanel inherits Rectangle {
         padding-top: 24px;
         padding-bottom: 18px;
         spacing: 12px;
-        VerticalLayout {
-            spacing: 0;
+        Rectangle {
+            height: 42px;
+            min-width: 0px;
+            preferred-width: 0px;
             vertical-stretch: 0;
             HorizontalLayout {
+                x: 0px;
+                y: 0px;
+                width: root.table-width;
+                height: 42px;
                 spacing: 6px;
-                vertical-stretch: 0;
                 property <bool> searching: State.search-open;
                 if root.show-back: BackButton {
                     clicked => {
                         State.back();
                     }
                 }
-                if State.has-results && !(root.narrow && self.searching): ScanSelector { }
+                if State.has-results && !(root.tight && self.searching): ScanSelector { }
                 if State.has-results && State.sent-state != "" && !self.searching: SentStatus { }
                 if !self.searching: Rectangle { horizontal-stretch: 1; }
                 if self.searching: SearchField {
@@ -950,60 +1037,82 @@ export component ResultsPanel inherits Rectangle {
             }
         }
         if State.has-results: VerticalLayout {
-            spacing: 0px;
+            spacing: 10px;
             vertical-stretch: 0;
-            HorizontalLayout {
-                spacing: 28px;
-                alignment: start;
-                Tab {
-                    text: "Lost plays";
-                    active: State.tab == 0;
-                    clicked => {
-                        State.set-tab(0);
+            Rectangle {
+                height: 38px;
+                min-width: 0px;
+                preferred-width: 0px;
+                HorizontalLayout {
+                    x: 0px;
+                    y: 0px;
+                    width: root.table-width;
+                    height: 38px;
+                    spacing: 16px;
+                    Text {
+                        text: "Lost scores";
+                        color: #ffffff;
+                        font-size: T.text-panel;
+                        font-weight: 600;
+                        vertical-alignment: center;
                     }
-                }
-                Tab {
-                    text: "Potential Top";
-                    active: State.tab == 1;
-                    clicked => {
-                        State.set-tab(1);
+                    Segments {
+                        options: ["Lost plays", "Potential Top"];
+                        current: State.tab;
+                        group: "Lost scores";
+                        picked(index) => {
+                            State.set-tab(index);
+                        }
                     }
+                    Rectangle { horizontal-stretch: 1; }
+                    if !root.tight && State.tab == 0: OrderSegments { }
                 }
             }
-            Rectangle {
-                height: 2px;
-                background: T.divider;
+            if root.tight && State.tab == 0: HorizontalLayout {
+                alignment: start;
+                OrderSegments { }
             }
         }
-        if State.has-results: HorizontalLayout {
-            padding-left: 12px;
-            padding-right: 16px;
-            spacing: 14px;
+        if State.has-results: Rectangle {
+            height: 24px;
+            min-width: 0px;
+            preferred-width: 0px;
             vertical-stretch: 0;
-            Rectangle { width: 124px; }
-            HeaderCell {
-                horizontal-stretch: 1;
-                min-width: 140px;
-                text: "Beatmap";
-                column: 0;
-            }
-            HeaderCell {
-                width: State.mods-col;
-                text: "Mods";
-                column: 1;
-                place: end;
-            }
-            HeaderCell {
-                width: 76px;
-                text: "Accuracy";
-                column: 4;
-                place: end;
-            }
-            HeaderCell {
-                width: root.narrow ? 100px : 126px;
-                text: "PP";
-                column: 5;
-                place: center;
+            HorizontalLayout {
+                x: 0px;
+                y: 0px;
+                height: 24px;
+                width: root.table-width;
+                padding-left: 12px;
+                padding-right: 16px;
+                spacing: 14px;
+                vertical-stretch: 0;
+                Rectangle { width: 124px; }
+                HeaderCell {
+                    horizontal-stretch: 1;
+                    min-width: 0px;
+                    preferred-width: 0px;
+                    text: "Beatmap";
+                    column: 0;
+                }
+                HeaderCell {
+                    width: root.mods-width;
+                    text: "Mods";
+                    column: 1;
+                    place: end;
+                }
+                if root.show-accuracy: HeaderCell {
+                    width: 76px;
+                    text: "Accuracy";
+                    column: 4;
+                    place: end;
+                }
+                HeaderCell {
+                    width: root.pp-width;
+                    text: "PP";
+                    column: 5;
+                    place: center;
+                }
             }
         }
         Rectangle {
@@ -1011,15 +1120,22 @@ export component ResultsPanel inherits Rectangle {
             list := ListView {
                 x: 0px;
                 y: 0px;
-                width: parent.width;
+                width: root.table-width;
                 height: parent.height;
                 for entry[i] in State.rows: Rectangle {
                     height: 64px;
                     RowView {
+                        x: 0px;
                         y: 3px;
                         width: parent.width - 14px;
                         item: entry;
-                        narrow: root.narrow;
+                        pp-width: root.pp-width;
+                        mods-width: root.mods-width;
+                        show-accuracy: root.show-accuracy;
+                        full-dates: root.full-dates;
+                        open => {
+                            State.open-score(i);
+                        }
                         copy => {
                             State.copy-row(i);
                         }
@@ -1032,8 +1148,14 @@ export component ResultsPanel inherits Rectangle {
         }
         if State.has-results: Rectangle {
             height: root.split-foot ? 76px : 46px;
-            border-radius: 10px;
-            background: T.card;
+            min-width: 0px;
+            preferred-width: 0px;
+            Rectangle {
+                x: 0px;
+                width: root.table-width;
+                border-radius: 10px;
+                background: T.card;
+            }
             VerticalLayout {
                 x: 18px;
                 alignment: center;
@@ -1076,7 +1198,7 @@ export component ResultsPanel inherits Rectangle {
         copied-text := Text {
             text: State.copied-text;
             color: T.ftext;
-            font-size: 13.5px;
+            font-size: T.text-body;
         }
     }
 }

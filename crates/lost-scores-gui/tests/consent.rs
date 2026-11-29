@@ -77,7 +77,7 @@ fn the_tiles_stay_inside_the_shortest_window_before_login() {
     window
         .window()
         .dispatch_event(WindowEvent::ScaleFactorChanged { scale_factor: 1.0 });
-    let (width, height) = (650_u32, 680_u32);
+    let (width, height) = (650_u32, 620_u32);
     surface.set_size(PhysicalSize::new(width, height));
     let mut buffer = vec![PremultipliedRgbaColor::default(); (width * height) as usize];
     for _ in 0..2 {

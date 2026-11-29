@@ -48,7 +48,7 @@ impl Choices {
     }
 }
 
-pub const LINK_IN_THE_LOG: &str = "Link in the log";
+pub const LINK_OPENED: &str = "Opened in the browser";
 
 pub struct Summary {
     pub link: String,

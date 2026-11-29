@@ -1,4 +1,4 @@
-import { T, Tip } from "theme.slint";
+import { T, Tip, Focus } from "theme.slint";
 import { State } from "state.slint";
 import { HoverBox, GhostIconButton, Link } from "widgets.slint";
 import { AccountCard } from "account.slint";
@@ -12,23 +12,32 @@ import { PicturesPanel } from "pictures.slint";
 import { HistoryPanel } from "history.slint";
 import { AboutSheet } from "about.slint";
 import { TermsSheet } from "terms.slint";
+import { ScoreSheet } from "score.slint";
 import { ShareLost, SharePotential, ShareBadge, ShareMilestones, ShareItem, ShareMod, ShareArt, ShareMark, ShareMilestonePlay, ShareMilestoneLane, ShareAccount, ShareAccountRow, ShareStars, ShareStarSection } from "share.slint";
 
 export { ShareLost, SharePotential, ShareBadge, ShareMilestones, ShareItem, ShareMod, ShareArt, ShareMark, ShareMilestonePlay, ShareMilestoneLane, ShareAccount, ShareAccountRow, ShareStars, ShareStarSection }
 
-export { State }
+export { State, Tip }
 
 export component MainWindow inherits Window {
     out property <string> product: "osu! Lost Scores";
-    in-out property <bool> compact: false;
+    in-out property <int> tile-size: 2;
+    property <bool> compact: root.tile-size == 0;
+    property <bool> signed-in: State.connected;
     in-out property <bool> two-columns: false;
     property <float> overlay-t: State.show-results && !root.two-columns ? 1 : 0;
     animate overlay-t {
         duration: 200ms;
         easing: ease-out;
     }
+    function measure() {
+        root.tile-size = root.height - (State.connected ? 0px : 100px) >= 700px ? 2 : root.height - (State.connected ? 0px : 100px) >= 640px ? 1 : 0;
+    }
+    changed signed-in => {
+        root.measure();
+    }
     init => {
-        root.compact = root.height < 790px;
+        root.measure();
         root.two-columns = root.width >= 1300px;
     }
     changed width => {
@@ -39,21 +48,25 @@ export component MainWindow inherits Window {
         }
     }
     changed height => {
-        root.compact = root.height < 790px;
+        root.measure();
     }
     title: root.product;
     icon: @image-url("../assets/lemon.svg");
-    preferred-width: 1320px;
-    preferred-height: 800px;
+    preferred-width: 1440px;
+    preferred-height: 820px;
     min-width: 650px;
-    min-height: 680px;
+    min-height: 620px;
     background: T.bg;
     default-font-family: "Fredoka";
-    default-font-size: 14px;
+    default-font-size: T.text-body;
 
-    property <int> layers: (State.picture-menu-index >= 0 ? 1 : 0) + (State.scans-open ? 1 : 0) + (State.keys-open ? 1 : 0) + (State.confirm-open ? 1 : 0) + (State.delete-confirm-open ? 1 : 0) + (State.terms-open ? 1 : 0) + (State.cache-confirm-open ? 1 : 0) + (State.about-open ? 1 : 0) + (State.show-results && !root.two-columns ? 1 : 0) + ((State.feature == 2 || State.feature == 4) && !root.two-columns ? 1 : 0) + (State.log-open ? 1 : 0);
+    property <int> layers: (State.picture-menu-index >= 0 ? 1 : 0) + (State.scans-open ? 1 : 0) + (State.keys-open ? 1 : 0) + (State.confirm-open ? 1 : 0) + (State.delete-confirm-open ? 1 : 0) + (State.terms-open ? 1 : 0) + (State.cache-confirm-open ? 1 : 0) + (State.about-open ? 1 : 0) + (State.show-results && !root.two-columns ? 1 : 0) + (State.feature >= 2 && !root.two-columns ? 1 : 0) + (State.log-open ? 1 : 0) + (State.score-open ? 1 : 0);
     changed layers => {
         keys.focus();
+    }
+    property <bool> sheet-open: State.keys-open || State.confirm-open || State.delete-confirm-open || State.cache-confirm-open || State.terms-open || State.about-open || State.log-open || State.score-open;
+    changed sheet-open => {
+        Focus.sheet = self.sheet-open;
     }
     property <bool> editing-name: State.editing-name;
     changed editing-name => {
@@ -68,16 +81,19 @@ export component MainWindow inherits Window {
         }
     }
     keys := FocusScope {
+        focus-on-tab-navigation: false;
         init => {
             self.focus();
         }
         key-pressed(event) => {
-            if (event.modifiers.control && (event.text == "f" || event.text == "F") && State.has-results && (State.show-results || (root.two-columns && State.feature != 2 && State.feature != 4))) {
+            if (event.modifiers.control && (event.text == "f" || event.text == "F") && State.has-results && (State.show-results || (root.two-columns && State.feature == 1))) {
                 State.search-open = true;
                 return accept;
             }
             if (event.text == Key.Escape) {
-                if (State.log-open) {
+                if (State.score-open) {
+                    State.score-open = false;
+                } else if (State.log-open) {
                     State.log-open = false;
                 } else if (State.picture-menu-index >= 0) {
                     State.picture-menu-index = -1;
@@ -97,11 +113,11 @@ export component MainWindow inherits Window {
                     }
                 } else if (State.editing-name) {
                     State.editing-name = false;
-                } else if ((State.show-results || (root.two-columns && State.feature != 2 && State.feature != 4)) && (State.search-open || State.search-text != "")) {
+                } else if ((State.show-results || (root.two-columns && State.feature == 1)) && (State.search-open || State.search-text != "")) {
                     State.search-text = "";
                     State.search-open = false;
                     State.search-changed("");
-                } else if ((State.show-results || State.feature == 2 || State.feature == 4) && !root.two-columns) {
+                } else if ((State.show-results || State.feature >= 2) && !root.two-columns) {
                     State.back();
                 } else {
                     return reject;
@@ -150,6 +166,7 @@ export component MainWindow inherits Window {
         TouchArea {
             clicked => {
                 State.outside-clicks += 1;
+                keys.focus();
             }
         }
         HorizontalLayout {
@@ -160,7 +177,7 @@ export component MainWindow inherits Window {
                 horizontal-stretch: root.two-columns ? 0 : 1;
                 padding-left: 50px;
                 padding-right: 50px;
-                padding-top: 22px;
+                padding-top: root.compact ? 16px : 22px;
                 padding-bottom: 16px;
                 spacing: 0px;
 
@@ -171,7 +188,7 @@ export component MainWindow inherits Window {
                         accessible-role: none;
                         text: "osu!";
                         color: T.osu;
-                        font-size: 36px;
+                        font-size: T.text-name;
                         font-weight: 600;
                         vertical-alignment: center;
                     }
@@ -179,7 +196,7 @@ export component MainWindow inherits Window {
                         accessible-role: none;
                         text: "Lost Scores";
                         color: #ffffff;
-                        font-size: 36px;
+                        font-size: T.text-name;
                         font-weight: 600;
                         vertical-alignment: center;
                     }
@@ -189,16 +206,16 @@ export component MainWindow inherits Window {
                             accessible-role: text;
                             accessible-label: root.product;
                             source: @image-url("../assets/lemon.svg");
-                            width: 40px;
-                            height: 40px;
+                            width: 32px;
+                            height: 32px;
                         }
                     }
                 }
-                Rectangle { height: 20px; }
+                Rectangle { height: root.compact ? 12px : 18px; }
                 Text {
                     text: "osu! folder";
                     color: T.lbl;
-                    font-size: 17px;
+                    font-size: T.text-heading;
                     font-weight: 600;
                 }
                 Rectangle { height: 8px; }
@@ -206,6 +223,7 @@ export component MainWindow inherits Window {
                     height: 44px;
                     border-radius: 8px;
                     background: T.field;
+                    label: "osu! folder";
                     cursor: State.busy ? MouseCursor.default : MouseCursor.pointer;
                     enabled: !State.busy;
                     clicked => {
@@ -224,7 +242,7 @@ export component MainWindow inherits Window {
                                 overflow: elide;
                                 text: "Choose your osu! folder";
                                 color: T.logts;
-                                font-size: 14px;
+                                font-size: T.text-body;
                                 font-italic: true;
                                 vertical-alignment: center;
                             }
@@ -233,7 +251,7 @@ export component MainWindow inherits Window {
                                 horizontal-alignment: left;
                                 text: State.osu-dir;
                                 color: T.ftext;
-                                font-size: 14px;
+                                font-size: T.text-body;
                                 font-italic: true;
                                 vertical-alignment: center;
                                 overflow: elide;
@@ -256,7 +274,7 @@ export component MainWindow inherits Window {
                 AccountCard {
                     two-columns: root.two-columns;
                 }
-                Rectangle { height: 22px; }
+                Rectangle { height: root.compact ? 16px : 20px; }
                 StartScan { }
                 Rectangle { height: 14px; }
                 ProgressBar { }
@@ -267,11 +285,7 @@ export component MainWindow inherits Window {
                         horizontal-stretch: 1;
                         alignment: center;
                         spacing: 2px;
-                        StatusLine {
-                            wrap: State.status-failed ? word-wrap : no-wrap;
-                            overflow: elide;
-                            max-height: State.status-failed ? 40px : 20px;
-                        }
+                        StatusLine { }
                         if State.status-failed: HorizontalLayout {
                             alignment: center;
                             Link {
@@ -293,7 +307,7 @@ export component MainWindow inherits Window {
                 }
                 Rectangle { height: root.compact ? 6px : 18px; }
                 Roster {
-                    compact: root.compact;
+                    size: root.tile-size;
                     two-columns: root.two-columns;
                 }
                 Rectangle { vertical-stretch: 1; }
@@ -303,7 +317,7 @@ export component MainWindow inherits Window {
                 width: 2px;
                 background: T.divider;
             }
-            if root.two-columns && State.feature != 2 && State.feature != 4: ResultsPanel {
+            if root.two-columns && State.feature == 1: ResultsPanel {
                 horizontal-stretch: 1;
             }
             if root.two-columns && State.feature == 2: HistoryPanel {
@@ -342,6 +356,10 @@ export component MainWindow inherits Window {
             height: root.height;
             show-back: true;
         }
+        if State.score-open: ScoreSheet {
+            width: root.width;
+            height: root.height;
+        }
         if State.log-open: Rectangle {
             x: 0px;
             y: 0px;
@@ -370,7 +388,7 @@ export component MainWindow inherits Window {
                         Text {
                             text: "Log";
                             color: T.lbl;
-                            font-size: 17px;
+                            font-size: T.text-heading;
                             font-weight: 600;
                             vertical-alignment: center;
                         }
@@ -378,6 +396,7 @@ export component MainWindow inherits Window {
                         GhostIconButton {
                             icon: @image-url("../assets/i-xmark.svg");
                             tip: "Close";
+                            sheet: true;
                             clicked => {
                                 State.log-open = false;
                             }
@@ -400,7 +419,8 @@ export component MainWindow inherits Window {
         if State.confirm-open: ConfirmSheet {
             width: root.width;
             height: root.height;
-            message: "Log out? Your scans stay on this computer.";
+            message: "Log out?";
+            detail: "Your scans stay on this computer.";
             ok-text: "Log out";
             cancel => {
                 State.cancel-logout();
@@ -413,6 +433,7 @@ export component MainWindow inherits Window {
             width: root.width;
             height: root.height;
             message: State.delete-message;
+            detail: State.delete-detail;
             ok-text: "Delete";
             cancel => {
                 State.cancel-delete();
@@ -424,7 +445,8 @@ export component MainWindow inherits Window {
         if State.cache-confirm-open: ConfirmSheet {
             width: root.width;
             height: root.height;
-            message: "Clear cached avatars and covers? Scans and settings stay.";
+            message: "Clear cached avatars and covers?";
+            detail: "Scans and settings stay.";
             ok-text: "Clear cache";
             cancel => {
                 State.cancel-clear-cache();
@@ -458,17 +480,20 @@ export component MainWindow inherits Window {
             }
             opacity: self.shown;
             x: max(8px, min(Tip.x, root.width - self.width - 8px));
-            y: min(Tip.y, root.height - self.height - 8px);
-            width: label.preferred-width + 20px;
+            y: Tip.y + self.height <= root.height - 8px ? Tip.y : max(8px, Tip.top - self.height - 6px);
+            width: min(label.preferred-width, 420px) + 20px;
             height: label.preferred-height + 12px;
             border-radius: 6px;
             background: #0c0b10;
             border-width: 1px;
             border-color: T.togb;
             label := Text {
+                x: 10px;
+                width: parent.width - 20px;
+                wrap: word-wrap;
                 text: Tip.text;
                 color: T.ftext;
-                font-size: 12.5px;
+                font-size: T.text-small;
             }
         }
     }

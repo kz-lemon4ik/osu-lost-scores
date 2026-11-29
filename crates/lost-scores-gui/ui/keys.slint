@@ -10,14 +10,14 @@ component Label inherits HorizontalLayout {
     Text {
         text: root.text;
         color: T.lbl;
-        font-size: 14px;
+        font-size: T.text-body;
         font-weight: 600;
         vertical-alignment: center;
     }
     if root.note != "": Text {
         text: root.note;
         color: T.logts;
-        font-size: 12px;
+        font-size: T.text-small;
         font-italic: true;
         vertical-alignment: center;
     }
@@ -25,7 +25,7 @@ component Label inherits HorizontalLayout {
     if root.missing: Text {
         text: "required";
         color: T.need;
-        font-size: 12px;
+        font-size: T.text-small;
         font-weight: 500;
         vertical-alignment: center;
     }
@@ -42,7 +42,7 @@ component TextField inherits Rectangle {
     border-radius: 8px;
     background: T.field;
     border-width: 2px;
-    border-color: root.missing ? T.need : (input.has-focus || area.has-hover ? T.acc : transparent);
+    border-color: root.missing ? T.need : (input.has-focus ? T.acc : T.acc.with-alpha(0));
     animate border-color { duration: 150ms; }
     area := TouchArea {
         mouse-cursor: MouseCursor.text;
@@ -62,7 +62,7 @@ component TextField inherits Rectangle {
                 horizontal-alignment: left;
                 text: root.placeholder;
                 color: T.logts;
-                font-size: 14px;
+                font-size: T.text-body;
                 vertical-alignment: center;
             }
             input := TextInput {
@@ -74,7 +74,9 @@ component TextField inherits Rectangle {
                 text <=> root.text;
                 enabled: root.enabled;
                 color: T.ftext;
-                font-size: 14px;
+                selection-background-color: T.acc.with-alpha(0.45);
+                selection-foreground-color: #ffffff;
+                font-size: T.text-body;
                 vertical-alignment: center;
                 single-line: true;
                 input-type: root.secret && !root.reveal ? InputType.password : InputType.text;
@@ -90,11 +92,38 @@ component TextField inherits Rectangle {
                 height: 28px;
                 icon: root.reveal ? @image-url("../assets/i-eye-slash.svg") : @image-url("../assets/i-eye.svg");
                 tip: root.reveal ? "Hide the secret" : "Show the secret";
+                sheet: true;
                 clicked => {
                     root.reveal = !root.reveal;
                 }
             }
         }
+    }
+}
+
+component Step inherits HorizontalLayout {
+    in property <string> number;
+    spacing: 10px;
+    VerticalLayout {
+        alignment: start;
+        Rectangle {
+            width: 22px;
+            height: 22px;
+            border-radius: 11px;
+            background: T.btn;
+            Text {
+                text: root.number;
+                color: T.acc;
+                font-size: T.text-meta;
+                font-weight: 600;
+            }
+        }
+    }
+    VerticalLayout {
+        horizontal-stretch: 1;
+        spacing: 6px;
+        padding-bottom: 6px;
+        @children
     }
 }
 
@@ -131,35 +160,69 @@ export component KeysSheet inherits Rectangle {
             Text {
                 text: "Your own osu! API keys";
                 color: #ffffff;
-                font-size: 22px;
+                font-size: T.text-panel;
                 font-weight: 600;
             }
             Rectangle { height: 4px; }
-            Text {
-                text: "Create an OAuth application on the osu! website. Use any name and this callback URL:";
-                color: T.k2;
-                font-size: 13px;
-                wrap: word-wrap;
+            Step {
+                number: "1";
+                Text {
+                    text: "Open your osu! account settings and find OAuth → New application.";
+                    color: T.k2;
+                    font-size: T.text-body;
+                    wrap: word-wrap;
+                }
+                HorizontalLayout {
+                    alignment: start;
+                    SecondaryButton {
+                        width: 240px;
+                        height: 34px;
+                        text: "Open osu! account settings";
+                        text-size: T.text-body;
+                        sheet: true;
+                        clicked => {
+                            State.open-account-settings();
+                        }
+                    }
+                }
             }
-            Text {
-                text: "http://localhost";
-                color: #ffffff;
-                font-size: 13px;
-                font-weight: 500;
+            Step {
+                number: "2";
+                Text {
+                    text: "Give it any name and this callback URL:";
+                    color: T.k2;
+                    font-size: T.text-body;
+                    wrap: word-wrap;
+                }
+                HorizontalLayout {
+                    alignment: start;
+                    spacing: 10px;
+                    Text {
+                        text: "http://localhost";
+                        color: #ffffff;
+                        font-size: T.text-body;
+                        font-weight: 600;
+                        vertical-alignment: center;
+                    }
+                    SecondaryButton {
+                        width: 78px;
+                        height: 30px;
+                        text: State.copied ? "Copied" : "Copy";
+                        text-size: T.text-body;
+                        sheet: true;
+                        clicked => {
+                            State.copy-callback-url();
+                        }
+                    }
+                }
             }
-            Text {
-                text: "Then paste its keys here. They stay on this computer.";
-                color: T.k2;
-                font-size: 13px;
-                wrap: word-wrap;
-            }
-            Rectangle { height: 4px; }
-            SecondaryButton {
-                height: 36px;
-                text: "Open osu! account settings";
-                text-size: 15px;
-                clicked => {
-                    State.open-account-settings();
+            Step {
+                number: "3";
+                Text {
+                    text: "Paste its Client ID and Client Secret here. They stay on this computer.";
+                    color: T.k2;
+                    font-size: T.text-body;
+                    wrap: word-wrap;
                 }
             }
             Rectangle { height: 8px; }
@@ -199,7 +262,7 @@ export component KeysSheet inherits Rectangle {
             if State.keys-error != "": Text {
                 text: State.keys-error;
                 color: T.need;
-                font-size: 13px;
+                font-size: T.text-meta;
                 font-weight: 500;
                 wrap: word-wrap;
             }
@@ -209,6 +272,7 @@ export component KeysSheet inherits Rectangle {
                 SecondaryButton {
                     width: 120px;
                     text: "Cancel";
+                    sheet: true;
                     enabled: !State.keys-busy;
                     clicked => {
                         State.cancel-keys();
@@ -216,7 +280,8 @@ export component KeysSheet inherits Rectangle {
                 }
                 PrimaryButton {
                     height: 44px;
-                    text: "Save";
+                    text: State.keys-busy ? "Checking…" : "Save";
+                    sheet: true;
                     enabled: !State.keys-busy;
                     clicked => {
                         State.save-keys();

@@ -1,4 +1,4 @@
-import { T, Tip } from "theme.slint";
+import { T, Tip, Focus } from "theme.slint";
 
 export component HintArea inherits TouchArea {
     in property <string> tip;
@@ -28,6 +28,7 @@ export component HintArea inherits TouchArea {
             root.shown = true;
             Tip.x = root.anchor.x;
             Tip.y = root.anchor.y + root.anchor-height + 6px;
+            Tip.top = root.anchor.y;
             Tip.text = root.tip;
         }
     }
@@ -40,21 +41,51 @@ export component TipArea inherits HintArea {
     }
 }
 
+export component KeyFocus inherits FocusScope {
+    in property <bool> active: true;
+    in property <bool> sheet;
+    in property <length> radius: 8px;
+    callback press();
+    enabled: root.active && root.sheet == Focus.sheet;
+    focus-on-click: false;
+    key-pressed(event) => {
+        if (event.text == " " || event.text == Key.Return) {
+            root.press();
+            return accept;
+        }
+        return reject;
+    }
+    if root.has-focus: Rectangle {
+        x: -3px;
+        y: -3px;
+        width: parent.width + 6px;
+        height: parent.height + 6px;
+        border-radius: root.radius + 3px;
+        border-width: 2px;
+        border-color: #ffffff;
+    }
+}
+
 export component IconButton inherits Rectangle {
     in property <image> icon;
     in property <string> tip;
     in property <bool> enabled: true;
-    in property <bool> outlined: true;
+    in property <bool> sheet;
     out property <bool> hovered: ta.has-hover;
     callback clicked;
     width: 32px;
     height: 32px;
     border-radius: 8px;
-    background: T.btn;
+    background: root.enabled && ta.pressed ? T.btn-down : root.enabled && ta.has-hover ? T.btn-hover : T.btn;
     opacity: root.enabled ? 1 : 0.45;
-    border-width: 2px;
-    border-color: root.outlined && root.enabled && ta.has-hover ? T.acc : transparent;
-    animate border-color { duration: 150ms; }
+    animate background { duration: 120ms; }
+    KeyFocus {
+        active: root.enabled;
+        sheet: root.sheet;
+        press => {
+            root.clicked();
+        }
+    }
     ta := TipArea {
         accessible-role: button;
         accessible-label: root.tip;
@@ -83,13 +114,21 @@ export component GhostIconButton inherits Rectangle {
     in property <image> icon;
     in property <string> tip;
     in property <bool> enabled: true;
+    in property <bool> sheet;
     callback clicked;
     width: 32px;
     height: 32px;
     border-radius: 8px;
-    background: root.enabled && ta.has-hover ? #ffffff14 : transparent;
+    background: root.enabled && ta.pressed ? #00000033 : root.enabled && ta.has-hover ? #ffffff14 : #ffffff00;
     opacity: root.enabled ? 1 : 0.45;
-    animate background { duration: 150ms; }
+    animate background { duration: 120ms; }
+    KeyFocus {
+        active: root.enabled;
+        sheet: root.sheet;
+        press => {
+            root.clicked();
+        }
+    }
     ta := TipArea {
         accessible-role: button;
         accessible-label: root.tip;
@@ -114,73 +153,50 @@ export component GhostIconButton inherits Rectangle {
     }
 }
 
-export component Toggle inherits Rectangle {
-    in property <image> icon;
-    in property <string> tip;
-    in property <bool> enabled: true;
-    in property <bool> on;
-    callback toggled(bool);
-    height: 40px;
-    border-radius: 8px;
-    background: root.on ? T.tog-on : T.tog;
-    opacity: root.enabled ? 1 : 0.45;
-    border-width: 2px;
-    border-color: root.on ? (root.enabled && ta.has-hover ? #ffffff : T.acc) : (root.enabled && ta.has-hover ? T.acc : T.togb);
-    animate border-color { duration: 150ms; }
-    ta := TipArea {
-        accessible-role: checkbox;
-        accessible-label: root.tip;
-        accessible-checkable: true;
-        accessible-checked: root.on;
-        tip: root.tip;
-        anchor: root.absolute-position;
-        anchor-height: root.height;
-        mouse-cursor: root.enabled ? MouseCursor.pointer : MouseCursor.default;
-        clicked => {
-            if (root.enabled) {
-                root.toggled(!root.on);
-            }
-        }
-    }
-    Image {
-        source: root.icon;
-        x: round((root.width - self.width) / 2 / 1phx) * 1phx;
-        y: round((root.height - self.height) / 2 / 1phx) * 1phx;
-        width: 20px;
-        height: 20px;
-        image-fit: contain;
-        colorize: root.on ? T.acc : T.arrow;
-    }
-}
-
 export component PrimaryButton inherits Rectangle {
     in property <string> text;
     in property <string> tip;
     in property <bool> enabled: true;
+    in property <bool> sheet;
     callback clicked;
     height: 52px;
     border-radius: 10px;
-    clip: true;
     opacity: root.enabled ? 1 : 0.45;
     background: @linear-gradient(180deg, T.p1 0%, T.p2 100%);
-    Image {
-        source: @image-url("../assets/tri_btn.svg");
-        width: parent.width;
-        height: parent.height;
-        image-fit: cover;
+    Rectangle {
+        x: 10px;
+        y: 2px;
+        width: parent.width - 20px;
+        height: parent.height - 4px;
+        clip: true;
+        Image {
+            source: @image-url("../assets/tri_btn.svg");
+            width: parent.width;
+            height: parent.height;
+            image-fit: cover;
+        }
     }
     Rectangle {
         border-radius: 10px;
         border-width: 2px;
-        border-color: root.enabled && ta.has-hover ? #ffffff : T.pb;
-        animate border-color { duration: 150ms; }
+        border-color: T.pb;
+        background: root.enabled && ta.pressed ? #0000003d : root.enabled && ta.has-hover ? #ffffff1a : #ffffff00;
+        animate background { duration: 120ms; }
     }
     Text {
         accessible-role: none;
         text: root.text;
         color: #ffffff;
-        font-size: 21px;
+        font-size: T.text-heading;
         font-weight: 600;
+    }
+    KeyFocus {
+        active: root.enabled;
+        sheet: root.sheet;
+        radius: 10px;
+        press => {
+            root.clicked();
+        }
     }
     ta := TipArea {
         accessible-role: button;
@@ -202,21 +218,28 @@ export component SecondaryButton inherits Rectangle {
     in property <string> tip;
     in property <bool> enabled: true;
     in property <bool> danger;
-    in property <length> text-size: 18px;
+    in property <bool> sheet;
+    in property <length> text-size: T.text-number;
     callback clicked;
     height: 44px;
     border-radius: 10px;
-    background: T.btn;
+    background: root.enabled && ta.pressed ? T.btn-down : root.enabled && ta.has-hover ? T.btn-hover : T.btn;
     opacity: root.enabled ? 1 : 0.45;
-    border-width: 2px;
-    border-color: root.enabled && ta.has-hover ? (root.danger ? T.down : T.acc) : transparent;
-    animate border-color { duration: 150ms; }
+    animate background { duration: 120ms; }
     Text {
         accessible-role: none;
         text: root.text;
         color: root.danger ? T.down : #ffffff;
         font-size: root.text-size;
         font-weight: 600;
+    }
+    KeyFocus {
+        active: root.enabled;
+        sheet: root.sheet;
+        radius: 10px;
+        press => {
+            root.clicked();
+        }
     }
     ta := TipArea {
         accessible-role: button;
@@ -237,14 +260,15 @@ export component TickBox inherits Rectangle {
     in property <bool> checked;
     in property <string> label;
     in property <bool> enabled: true;
+    in property <bool> sheet;
     callback toggled(bool);
     width: 20px;
     height: 20px;
     border-radius: 5px;
-    background: root.checked ? T.acc : T.field;
+    background: root.checked ? T.acc : root.enabled && ta.has-hover ? T.btn : T.field;
     opacity: root.enabled ? 1 : 0.45;
     border-width: 2px;
-    border-color: root.checked ? T.acc : (root.enabled && ta.has-hover ? T.acc : T.togb);
+    border-color: root.checked ? T.acc : T.togb;
     animate background, border-color { duration: 150ms; }
     if root.checked: Image {
         x: (parent.width - self.width) / 2;
@@ -254,6 +278,14 @@ export component TickBox inherits Rectangle {
         source: @image-url("../assets/i-check.svg");
         colorize: T.ink;
         image-fit: contain;
+    }
+    KeyFocus {
+        active: root.enabled;
+        sheet: root.sheet;
+        radius: 5px;
+        press => {
+            root.toggled(!root.checked);
+        }
     }
     ta := TouchArea {
         accessible-role: checkbox;
@@ -269,6 +301,59 @@ export component TickBox inherits Rectangle {
         clicked => {
             if (root.enabled) {
                 root.toggled(!root.checked);
+            }
+        }
+    }
+}
+
+export component Segments inherits HorizontalLayout {
+    in property <[string]> options;
+    in property <int> current;
+    in property <string> group;
+    callback picked(int);
+    spacing: 0px;
+    alignment: start;
+    Rectangle {
+        border-radius: 10px;
+        background: T.card;
+        HorizontalLayout {
+            padding: 3px;
+            spacing: 2px;
+            for option[index] in root.options: Rectangle {
+                border-radius: 8px;
+                border-width: 2px;
+                border-color: index == root.current ? T.acc : T.acc.with-alpha(0);
+                background: index == root.current ? #3a3445 : seg.pressed ? #00000033 : seg.has-hover ? #ffffff12 : #ffffff00;
+                animate border-color, background { duration: 180ms; easing: ease-out; }
+                min-width: label.preferred-width + 24px;
+                height: 32px;
+                label := Text {
+                    accessible-role: none;
+                    text: option;
+                    color: index == root.current ? #ffffff : T.k;
+                    font-size: T.text-body;
+                    font-weight: 600;
+                    horizontal-alignment: center;
+                    vertical-alignment: center;
+                }
+                KeyFocus {
+                    press => {
+                        root.picked(index);
+                    }
+                }
+                seg := TouchArea {
+                    accessible-role: button;
+                    accessible-label: root.group + ": " + option;
+                    accessible-checkable: true;
+                    accessible-checked: index == root.current;
+                    accessible-action-default => {
+                        root.picked(index);
+                    }
+                    mouse-cursor: pointer;
+                    clicked => {
+                        root.picked(index);
+                    }
+                }
             }
         }
     }
@@ -303,7 +388,7 @@ export component EmptyState inherits VerticalLayout {
         SecondaryButton {
             width: 180px;
             text: root.action;
-            text-size: 15px;
+            text-size: T.text-title;
             enabled: root.action-enabled;
             clicked => {
                 root.act();
@@ -315,26 +400,30 @@ export component EmptyState inherits VerticalLayout {
 export component HoverBox inherits Rectangle {
     in property <MouseCursor> cursor: default;
     in property <bool> enabled: true;
-    border-width: 2px;
-    border-color: root.enabled && ta.has-hover ? T.acc : transparent;
-    animate border-color { duration: 150ms; }
+    in property <string> label;
     callback clicked;
-    ta := TouchArea {
-        mouse-cursor: root.cursor;
-        clicked => {
+    Rectangle {
+        border-radius: root.border-radius;
+        background: root.enabled && ta.pressed ? #00000033 : root.enabled && ta.has-hover ? #ffffff0d : #ffffff00;
+        animate background { duration: 120ms; }
+    }
+    KeyFocus {
+        active: root.enabled && root.label != "";
+        radius: root.border-radius;
+        press => {
             root.clicked();
         }
     }
-    @children
-}
-
-export component Stat inherits VerticalLayout {
-    in property <string> label;
-    spacing: 2px;
-    Text {
-        text: root.label;
-        color: T.k;
-        font-size: 11.5px;
+    ta := TouchArea {
+        accessible-role: button;
+        accessible-label: root.label;
+        mouse-cursor: root.cursor;
+        accessible-action-default => {
+            root.clicked();
+        }
+        clicked => {
+            root.clicked();
+        }
     }
     @children
 }
@@ -366,8 +455,19 @@ export component ScoresBox inherits Rectangle {
     background: T.num;
     opacity: root.enabled ? 1 : 0.45;
     border-width: 2px;
-    border-color: root.editing || root.hovered ? T.acc : transparent;
+    border-color: root.editing ? T.acc : T.acc.with-alpha(0);
     animate border-color { duration: 150ms; }
+    Rectangle {
+        border-radius: 8px;
+        background: root.hovered && !root.editing ? #ffffff12 : #ffffff00;
+        animate background { duration: 120ms; }
+    }
+    KeyFocus {
+        active: root.enabled && !root.editing;
+        press => {
+            root.editing = true;
+        }
+    }
     box := TipArea {
         accessible-role: button;
         accessible-label: "Plays in the pictures: " + root.value;
@@ -388,7 +488,7 @@ export component ScoresBox inherits Rectangle {
         if !root.editing: Text {
             text: root.value;
             color: #ffffff;
-            font-size: 14px;
+            font-size: T.text-body;
             font-weight: 600;
             vertical-alignment: center;
             horizontal-stretch: 1;
@@ -396,7 +496,7 @@ export component ScoresBox inherits Rectangle {
         if root.editing: TextInput {
             text: root.value;
             color: #ffffff;
-            font-size: 14px;
+            font-size: T.text-body;
             font-weight: 600;
             vertical-alignment: center;
             horizontal-stretch: 1;
@@ -459,6 +559,7 @@ export component ScoresBox inherits Rectangle {
 
 export component Link inherits Rectangle {
     in property <string> text;
+    in property <bool> sheet;
     callback clicked;
     width: label.preferred-width;
     height: label.preferred-height + 3px;
@@ -467,12 +568,20 @@ export component Link inherits Rectangle {
         y: 0;
         text: root.text;
         color: ta.has-hover ? T.acc : T.link;
-        font-size: 13px;
+        font-size: T.text-meta;
+        animate color { duration: 120ms; }
     }
     Rectangle {
         y: label.preferred-height + 1px;
         height: 1px;
-        background: ta.has-hover ? T.acc : T.link;
+        background: label.color;
+    }
+    KeyFocus {
+        sheet: root.sheet;
+        radius: 3px;
+        press => {
+            root.clicked();
+        }
     }
     ta := TouchArea {
         accessible-role: button;

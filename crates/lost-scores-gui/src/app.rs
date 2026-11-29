@@ -11,7 +11,7 @@ use anyhow::Result;
 use jiff::tz::TimeZone;
 use lost_scores_app::login::{self as loopback, LoginError, PRIVACY_URL, TERMS_URL};
 use lost_scores_app::online::{Online, Player, USER_AGENT};
-use lost_scores_app::pipeline::{self, PotentialResult, Source};
+use lost_scores_app::pipeline::{self, Source};
 use lost_scores_app::rows::thousands;
 use lost_scores_app::session::{self as stored, Session as Login};
 use lost_scores_app::setup::Settings;
@@ -35,9 +35,9 @@ use crate::scans::{delete_folders, older_done, older_prompt, reread};
 use crate::send::{self, Call, Courier, Reply};
 use crate::share::render::{ShareImage, images_in};
 use crate::share::upload::{self, Choices};
-use crate::table::{Column, Tab, Table, tone, when, when_short};
+use crate::table::{Column, Tab, Table, when, when_short};
 use crate::update::{self, Outcome};
-use crate::view::{RowsModel, foot, mods_width};
+use crate::view::{RowsModel, foot, mods_width, score_info};
 use crate::worker::{self, Job, Message, Sink};
 use crate::{APP_ID, LogEntry, MainWindow, Preview, State, choose_folder, show_path};
 
@@ -76,9 +76,12 @@ struct Session {
     chart_width: Cell<f32>,
     closed: Arc<AtomicBool>,
     cancel: RefCell<Arc<AtomicBool>>,
+    login_stop: RefCell<Arc<AtomicBool>>,
     settings: RefCell<Settings>,
     player: Cell<Option<u32>>,
     shown_player: Cell<Option<u32>>,
+    card_player: Cell<Option<u32>>,
+    open_row: Cell<usize>,
     timeline: RefCell<Option<lost_scores_app::timeline::SavedTimeline>>,
     epoch: Cell<u64>,
     dialog: Arc<AtomicBool>,
@@ -227,9 +230,12 @@ impl Session {
             chart_width: Cell::new(900.0),
             closed: Arc::new(AtomicBool::new(false)),
             cancel: RefCell::new(Arc::new(AtomicBool::new(false))),
+            login_stop: RefCell::new(Arc::new(AtomicBool::new(false))),
             settings: RefCell::new(Settings::default()),
             player: Cell::new(None),
             shown_player: Cell::new(None),
+            card_player: Cell::new(None),
+            open_row: Cell::new(0),
             timeline: RefCell::new(None),
             epoch: Cell::new(0),
             dialog: Arc::new(AtomicBool::new(false)),
@@ -252,6 +258,8 @@ pub fn run_with(prepare: impl FnOnce(&MainWindow)) -> Result<()> {
     crate::layout::bind(&window);
     session.setup(&window);
     SESSION.with(|slot| *slot.borrow_mut() = Some(session.clone()));
+    let opened = session.clone();
+    slint::Timer::single_shot(Duration::from_millis(40), move || opened.fit_screen());
     let timer = slint::Timer::default();
     let watcher = session.clone();
     timer.start(
@@ -292,7 +300,7 @@ impl Session {
         state.set_version(env!("CARGO_PKG_VERSION").into());
         match setup::resolve_osu_dir(None) {
             Ok(dir) => state.set_osu_dir(show_path(&dir).into()),
-            Err(_) => state.set_status(NEEDS_FOLDER.into()),
+            Err(_) => self.complain(NEEDS_FOLDER),
         }
         *self.settings.borrow_mut() = load_settings();
         self.restore_size();
@@ -367,24 +375,56 @@ impl Session {
         let pending = match loopback::begin(&server) {
             Ok(pending) => pending,
             Err(error) => {
-                state.set_status(format!("Could not start the login: {error}").into());
+                self.complain(&format!("Could not start the login: {error}"));
                 return;
             }
         };
         self.login_epoch.set(self.login_epoch.get() + 1);
         let epoch = self.login_epoch.get();
         state.set_logging_in(true);
-        state.set_status("Log in with osu! in the browser".into());
+        self.say("Log in with osu! in the browser");
         self.launch_or(
             "the browser",
             pending.url.clone().into(),
             Some(login_fallback(&pending.url)),
         );
+        let stop = self.renew_login_stop();
         let weak = self.weak.clone();
         thread::spawn(move || {
-            let result = loopback::wait(&mut server, pending, loopback::LIMIT);
+            let result = loopback::wait_unless(&mut server, pending, loopback::LIMIT, &stop);
             on_ui(&weak, move |app| app.login_finished(epoch, result));
         });
+    }
+
+    fn renew_login_stop(&self) -> Arc<AtomicBool> {
+        let fresh = Arc::new(AtomicBool::new(false));
+        self.login_stop
+            .replace(fresh.clone())
+            .store(true, Ordering::Relaxed);
+        fresh
+    }
+
+    fn say(&self, text: &str) {
+        let state = self.window.global::<State>();
+        state.set_status_failed(false);
+        state.set_status_done(false);
+        state.set_status(text.into());
+    }
+
+    fn complain(&self, text: &str) {
+        let state = self.window.global::<State>();
+        state.set_status_failed(true);
+        state.set_status_done(false);
+        state.set_status(text.into());
+    }
+
+    fn cancel_login(&self) {
+        self.renew_login_stop();
+        self.login_epoch.set(self.login_epoch.get() + 1);
+        let state = self.window.global::<State>();
+        state.set_logging_in(false);
+        self.say("");
+        self.log("Login cancelled");
     }
 
     fn login_finished(self: &Rc<Self>, epoch: u64, result: Result<Login, LoginError>) {
@@ -398,11 +438,11 @@ impl Session {
                 if let Some(path) = setup::session_file()
                     && let Err(error) = stored::save(&path, &login)
                 {
-                    state.set_status("Could not save the login: see the log".into());
+                    self.complain("Could not save the login");
                     self.log(&format!("Could not save the login: {error:#}"));
                     return;
                 }
-                state.set_status("".into());
+                self.say("");
                 self.log(&format!("Logged in as {}", login.username));
                 if state.get_terms_ticked() {
                     self.agree_terms();
@@ -412,7 +452,7 @@ impl Session {
             Err(error) => {
                 let text = sentence(&error.to_string());
                 self.log(&format!("Login failed: {text}"));
-                state.set_status(text.into());
+                self.complain(&text);
             }
         }
     }
@@ -461,6 +501,27 @@ impl Session {
         }
     }
 
+    fn fit_screen(&self) {
+        use slint::winit_030::WinitWindowAccessor;
+
+        let window = self.window.window();
+        let screen = window.with_winit_window(|native| {
+            native.current_monitor().map(|monitor| {
+                let size = monitor.size().to_logical::<f32>(monitor.scale_factor());
+                (size.width, size.height)
+            })
+        });
+        if window.is_maximized() || window.is_fullscreen() {
+            return;
+        }
+        let size = window.size().to_logical(window.scale_factor());
+        if let Some(Some(screen)) = screen
+            && let Some((width, height)) = crate::layout::fit((size.width, size.height), screen)
+        {
+            window.set_size(LogicalSize::new(width, height));
+        }
+    }
+
     fn change_settings(&self, change: impl FnOnce(&mut Settings)) {
         let saved = {
             let mut settings = self.settings.borrow_mut();
@@ -499,6 +560,15 @@ impl Session {
         state.on_open_keys(move || session.open_keys());
         let session = self.clone();
         state.on_log_in(move || session.log_in());
+        let session = self.clone();
+        state.on_cancel_login(move || session.cancel_login());
+        let session = self.clone();
+        state.on_copy_callback_url(move || {
+            session.put_on_clipboard("http://localhost".to_owned(), |app, result| match result {
+                Ok(()) => app.toast("Copied to clipboard"),
+                Err(error) => app.log(&format!("Could not copy the address: {error}")),
+            });
+        });
         let session = self.clone();
         state.on_change_player(move |text| session.change_player(&text));
         let session = self.clone();
@@ -542,6 +612,12 @@ impl Session {
         });
         let session = self.clone();
         state.on_copy_row(move |index| session.copy_row(index as usize));
+        let session = self.clone();
+        state.on_open_score(move |index| session.open_score(index as usize));
+        let session = self.clone();
+        state.on_copy_score(move || session.copy_row(session.open_row.get()));
+        let session = self.clone();
+        state.on_order_lost(move |order| session.order_lost(order == 1));
         let session = self.clone();
         state.on_delete_scan(move |index| session.ask_delete_scan(index as usize));
         let session = self.clone();
@@ -912,7 +988,14 @@ impl Session {
         let state = self.window.global::<State>();
         state.set_scans_open(false);
         *self.pending_delete.borrow_mut() = Some(Removal { folders, done });
-        state.set_delete_message(message.into());
+        let (question, detail) = message
+            .split_once("? ")
+            .map_or((message.as_str(), ""), |(question, detail)| {
+                (question, detail)
+            });
+        let mark = if detail.is_empty() { "" } else { "?" };
+        state.set_delete_message(format!("{question}{mark}").into());
+        state.set_delete_detail(detail.into());
         state.set_delete_confirm_open(true);
     }
 
@@ -1463,12 +1546,13 @@ impl Session {
             .filter(|(folder, _)| Some(folder) == shown.as_ref())
             .map(|(_, page)| page);
         if let Some(page) = page {
-            self.put_on_clipboard(page, |app, copied| match copied {
+            let link = page.clone();
+            self.put_on_clipboard(page, move |app, copied| match copied {
                 Ok(()) => {
                     app.finish_pictures("Link copied", 1, "");
                     app.toast("Link to your pictures copied");
                 }
-                Err(error) => app.toast(&format!("Could not copy the link: {error}")),
+                Err(error) => app.link_not_copied(&error, &link),
             });
             return;
         }
@@ -1548,14 +1632,17 @@ impl Session {
                 app.finish_pictures(&label, tone, &first_error);
                 app.toast(&message);
             }
-            Err(error) => {
-                app.log(&format!(
-                    "Shared, but the link could not be copied: {error}. Link: {shown}"
-                ));
-                app.finish_pictures(upload::LINK_IN_THE_LOG, -1, &error);
-                app.toast("Shared: the link is in the log");
-            }
+            Err(error) => app.link_not_copied(&error, &shown),
         });
+    }
+
+    fn link_not_copied(&self, error: &str, link: &str) {
+        self.log(&format!(
+            "The link could not be copied: {error}. Link: {link}"
+        ));
+        self.finish_pictures(upload::LINK_OPENED, 1, "");
+        self.launch("the pictures page", link.into());
+        self.toast("Could not copy the link: your pictures open in the browser");
     }
 
     fn pictures_progress(&self, label: &str) {
@@ -1663,6 +1750,32 @@ impl Session {
         if jump {
             self.jump(0, false);
         }
+    }
+
+    fn open_score(&self, index: usize) {
+        let Some(source) = self.rows.source(index) else {
+            return;
+        };
+        let shown = self
+            .table
+            .borrow()
+            .rows(self.tab.get())
+            .get(source)
+            .map(score_info);
+        if let Some(score) = shown {
+            self.open_row.set(index);
+            let state = self.window.global::<State>();
+            state.set_score(score);
+            state.set_score_open(true);
+        }
+    }
+
+    fn order_lost(&self, by_loss: bool) {
+        self.table.borrow_mut().order_lost(by_loss);
+        self.rows.refresh();
+        self.show_sorting();
+        self.rerun_search(false);
+        self.jump(0, false);
     }
 
     fn copy_row(&self, index: usize) {
@@ -1895,7 +2008,7 @@ impl Session {
                 self.adopt_profile(&profile);
                 self.log(&format!("Player: {}", profile.username));
             }
-            Err(Lookup::Failed(error)) => state.set_status(error.into()),
+            Err(Lookup::Failed(error)) => self.complain(&error),
             Err(Lookup::Expired) => {
                 self.log(LOGIN_EXPIRED);
                 self.login_expired();
@@ -1919,34 +2032,12 @@ impl Session {
         self.player.set(Some(profile.player_id));
         let state = self.window.global::<State>();
         state.set_perf_now(profile.texts.performance.clone().into());
-        state.set_acc_now(profile.texts.accuracy.clone().into());
         state.set_rank(profile.texts.rank.clone().into());
-        state.set_perf_potential("".into());
-        state.set_acc_potential("".into());
-        state.set_perf_tone(0);
-        state.set_acc_tone(0);
         state.set_stats_ready(true);
-        self.load_card(profile.player_id);
-    }
-
-    fn load_card(&self, player_id: u32) {
-        let Some(dir) = history::scans_dir() else {
-            return;
-        };
-        let weak = self.weak.clone();
-        thread::spawn(move || {
-            let entries = history::list(&dir);
-            let saved = newest_of_player(&entries, player_id, history::load);
-            on_ui(&weak, move |app| {
-                let Some(potential) = saved.and_then(|scan| scan.potential) else {
-                    return;
-                };
-                let state = app.window.global::<State>();
-                if app.player.get() == Some(player_id) && state.get_perf_potential().is_empty() {
-                    app.show_card(&potential);
-                }
-            });
-        });
+        if self.card_player.get() != Some(profile.player_id) {
+            self.clear_card();
+            self.load_card(profile.player_id);
+        }
     }
 
     fn fetch_profile(self: &Rc<Self>, account: Account) {
@@ -1986,9 +2077,8 @@ impl Session {
             }
             Err(Lookup::Failed(error)) => {
                 let state = self.window.global::<State>();
-                state.set_perf_now("-".into());
-                state.set_acc_now("-".into());
-                state.set_rank("-".into());
+                state.set_perf_now("".into());
+                state.set_rank("".into());
                 state.set_stats_ready(true);
                 self.log(&error);
             }
@@ -2083,7 +2173,7 @@ impl Session {
                     self.connect_with_keys();
                 }
             }
-            Err(error) => state.set_status(error.to_string().into()),
+            Err(error) => self.complain(&error.to_string()),
         }
     }
 
@@ -2149,7 +2239,7 @@ impl Session {
         let state = self.window.global::<State>();
         let connected = state.get_connected();
         if !connected {
-            state.set_status(NEEDS_ACCOUNT.into());
+            self.complain(NEEDS_ACCOUNT);
             return None;
         }
         if self.refreshing.get() || !self.scan.borrow().can_start(connected) {
@@ -2162,17 +2252,17 @@ impl Session {
             (Some(credentials), _) => Access::Keys(credentials),
             (None, Some(login)) => Access::Login(login.token.clone()),
             (None, None) => {
-                state.set_status(NEEDS_ACCOUNT.into());
+                self.complain(NEEDS_ACCOUNT);
                 return None;
             }
         };
         let osu_dir = state.get_osu_dir().to_string();
         if let Err(message) = check_folders(&osu_dir) {
-            state.set_status(message.into());
+            self.complain(&message);
             return None;
         }
         let Some(scans_dir) = history::scans_dir() else {
-            state.set_status("Operation failed".into());
+            self.complain("Scan failed: cannot find a folder for the scan history");
             self.log("Error: cannot find a folder for the scan history");
             return None;
         };
@@ -2205,6 +2295,7 @@ impl Session {
         let scan = self.scan.borrow();
         state.set_status(scan.status.clone().into());
         state.set_status_failed(scan.phase == Phase::Failed);
+        state.set_status_done(scan.done);
         state.set_progress(scan.progress);
         state.set_progress_waiting(scan.waiting);
         state.set_busy(self.busy());
@@ -2433,26 +2524,28 @@ impl Session {
         self.update_arrows();
     }
 
-    fn show_card(&self, potential: &PotentialResult) {
-        let state = self.window.global::<State>();
-        state.set_perf_now(thousands(potential.current_pp).into());
-        state.set_perf_potential(thousands(potential.potential_pp).into());
-        state.set_acc_now(format!("{:.2}%", potential.current_accuracy).into());
-        state.set_acc_potential(format!("{:.2}%", potential.potential_accuracy).into());
-        state.set_perf_tone(tone(potential.current_pp, potential.potential_pp, 0));
-        state.set_acc_tone(tone(
-            potential.current_accuracy,
-            potential.potential_accuracy,
-            2,
-        ));
-    }
-
     fn show_history(&self, scan: &history::SavedScan) {
         *self.timeline.borrow_mut() = scan.timeline.clone();
+        self.show_card(scan);
+        self.redraw_history();
+        self.window.global::<State>().set_history_busy(false);
+    }
+
+    fn show_card(&self, scan: &history::SavedScan) {
+        if self
+            .player
+            .get()
+            .is_some_and(|player| player != scan.player_id)
+        {
+            return;
+        }
         let state = self.window.global::<State>();
         let summary = crate::share::model::player_summary(scan);
         if !summary.rank.is_empty() {
             state.set_rank(summary.rank.as_str().into());
+        }
+        if !summary.pp.is_empty() {
+            state.set_perf_now(summary.pp.as_str().into());
         }
         state.set_summary_lost(summary.lost.as_str().into());
         state.set_summary_peak(summary.peak.as_str().into());
@@ -2462,8 +2555,34 @@ impl Session {
             crate::share::milestones::Tone::Up => 1,
             crate::share::milestones::Tone::Down => 3,
         });
-        self.redraw_history();
-        state.set_history_busy(false);
+        self.card_player.set(Some(scan.player_id));
+    }
+
+    fn clear_card(&self) {
+        let state = self.window.global::<State>();
+        state.set_summary_lost("".into());
+        state.set_summary_peak("".into());
+        state.set_summary_reworks("".into());
+        self.card_player.set(None);
+    }
+
+    fn load_card(&self, player_id: u32) {
+        let Some(dir) = history::scans_dir() else {
+            return;
+        };
+        let weak = self.weak.clone();
+        thread::spawn(move || {
+            let entries = history::list(&dir);
+            let saved = newest_of_player(&entries, player_id, history::load);
+            on_ui(&weak, move |app| {
+                if let Some(scan) = saved
+                    && app.player.get() == Some(player_id)
+                    && app.card_player.get().is_none()
+                {
+                    app.show_card(&scan);
+                }
+            });
+        });
     }
 
     fn shown_timeline(&self) -> Option<lost_scores_app::timeline::SavedTimeline> {
@@ -2499,21 +2618,8 @@ impl Session {
     }
 
     fn show_results(&self, scan: &history::SavedScan) {
-        let Some(potential) = &scan.potential else {
-            return;
-        };
-        self.show_card(potential);
-        let state = self.window.global::<State>();
-        state.set_rank(
-            potential
-                .global_rank
-                .map_or_else(
-                    || "unranked".to_owned(),
-                    |rank| format!("#{}", thousands(f64::from(rank))),
-                )
-                .into(),
-        );
-        state.set_stats_ready(true);
+        self.show_card(scan);
+        self.window.global::<State>().set_stats_ready(true);
     }
 
     fn log_out(&self) {
@@ -2787,7 +2893,7 @@ mod tests {
             stale + 1,
             Err(Lookup::Failed("Could not reach the osu! API".into())),
         );
-        assert_eq!(state.get_perf_now(), "-");
+        assert_eq!(state.get_perf_now(), "");
         assert!(state.get_stats_ready());
     }
 
@@ -3052,7 +3158,76 @@ mod tests {
     }
 
     #[test]
+    fn what_stops_the_player_is_told_in_red_until_the_next_message() {
+        let _files = files();
+        let (window, session, _root) = nobody(1400.0);
+        let state = window.global::<State>();
+        state.set_logging_in(true);
+        let epoch = session.login_epoch.get();
+        session.login_finished(epoch, Err(lost_scores_app::login::LoginError::TimedOut));
+        assert!(state.get_status_failed());
+        assert!(
+            state.get_status().contains("in time"),
+            "{}",
+            state.get_status()
+        );
+        session.say("Log in with osu! in the browser");
+        assert!(!state.get_status_failed());
+        assert!(session.prepare_scan().is_none());
+        assert!(state.get_status_failed());
+        assert_eq!(state.get_status(), super::NEEDS_ACCOUNT);
+    }
+
+    #[test]
+    fn a_link_that_cannot_be_copied_opens_in_the_browser() {
+        struct Broken;
+        impl crate::clipboard::Pasteboard for Broken {
+            fn put_image(&mut self, _path: &Path) -> Result<(), String> {
+                Err("no clipboard".into())
+            }
+            fn put_text(&mut self, _text: &str) -> Result<(), String> {
+                Err("no clipboard".into())
+            }
+        }
+        let (window, session, _root) = keyless(650.0);
+        let (opened, pages) = std::sync::mpsc::channel();
+        *session.opener.borrow_mut() = std::sync::Arc::new(move |target| {
+            opened.send(target.to_string_lossy().into_owned()).unwrap();
+            Ok(())
+        });
+        *session.clipboard.borrow_mut() = crate::clipboard::Clipboard::spawn(|| Some(Broken));
+        session.link_not_copied("no clipboard", "https://lost.test/pictures/9");
+        let page = pages
+            .recv_timeout(std::time::Duration::from_secs(5))
+            .unwrap();
+        assert_eq!(page, "https://lost.test/pictures/9");
+        assert_eq!(
+            window.global::<State>().get_copied_text(),
+            "Could not copy the link: your pictures open in the browser"
+        );
+    }
+
+    #[test]
+    fn a_cancelled_login_frees_the_card_and_drops_a_late_answer() {
+        let _files = files();
+        let (window, session, _root) = nobody(1400.0);
+        let state = window.global::<State>();
+        state.set_logging_in(true);
+        state.set_status("Log in with osu! in the browser".into());
+        let epoch = session.login_epoch.get();
+        let stop = session.renew_login_stop();
+        session.cancel_login();
+        assert!(stop.load(std::sync::atomic::Ordering::Relaxed));
+        assert!(!state.get_logging_in());
+        assert_eq!(state.get_status(), "");
+        session.login_finished(epoch, Ok(login()));
+        assert!(!state.get_logged_in());
+        assert!(!setup::session_file().unwrap().exists());
+    }
+
+    #[test]
     fn a_failed_login_says_why_and_stays_on_connect() {
+        let _files = files();
         let (window, session, _root) = nobody(650.0);
         let state = window.global::<State>();
         state.set_logging_in(true);
@@ -3267,6 +3442,7 @@ mod tests {
 
     #[test]
     fn start_scan_applies_the_pending_scores_to_show() {
+        let _files = files();
         let (window, session, _root) = session(650.0);
         let state = window.global::<State>();
         state.set_scores_pending("3".into());
@@ -3964,7 +4140,7 @@ mod tests {
             .window()
             .size()
             .to_logical(fresh.window().scale_factor());
-        assert_eq!((size.width, size.height), (1_320.0, 800.0));
+        assert_eq!((size.width, size.height), (1_440.0, 820.0));
         i_slint_backend_testing::mock_elapsed_time(std::time::Duration::from_millis(50));
         assert!(fresh.get_two_columns());
         window.window().set_size(LogicalSize::new(1_480.0, 900.0));
@@ -3977,6 +4153,39 @@ mod tests {
             .size()
             .to_logical(window.window().scale_factor());
         assert_eq!((size.width, size.height), (1_480.0, 900.0));
+    }
+
+    #[test]
+    fn the_card_never_shows_the_numbers_of_another_player() {
+        use lost_scores_app::pipeline::PotentialResult;
+
+        let _files = files();
+        let (window, session, _root) = session(1400.0);
+        let state = window.global::<State>();
+        let scan_of = |player_id: u32, potential_pp: f64| {
+            let mut scan = saved_scan();
+            scan.player_id = player_id;
+            scan.potential = Some(PotentialResult {
+                current_pp: 1_000.0,
+                potential_pp,
+                current_accuracy: 98.0,
+                potential_accuracy: 98.0,
+                global_rank: Some(500),
+                lost_in_top: 0,
+                rows: Vec::new(),
+                online: Vec::new(),
+                unranked: None,
+            });
+            scan
+        };
+        session.show_scan(0, None, &scan_of(1, 1_010.0));
+        assert_eq!(state.get_summary_lost(), "10.0");
+        session.show_profile(&profile("Two", 2));
+        assert_eq!(state.get_summary_lost(), "");
+        session.show_scan(0, None, &scan_of(1, 1_010.0));
+        assert_eq!(state.get_summary_lost(), "");
+        session.show_scan(0, None, &scan_of(2, 1_022.5));
+        assert_eq!(state.get_summary_lost(), "22.5");
     }
 
     #[test]
@@ -4026,7 +4235,7 @@ mod tests {
                 state.get_summary_peak().to_string(),
             ),
             (
-                "58".to_owned(),
+                "58.4".to_owned(),
                 "\u{2212}80".to_owned(),
                 3,
                 "1,200".to_owned()
@@ -5234,6 +5443,7 @@ mod tests {
 
     #[test]
     fn an_earlier_login_sends_nothing_until_the_new_terms_are_agreed() {
+        let _files = files();
         let (window, session, root) = keyless(650.0);
         session.settings.borrow_mut().terms_agreed = None;
         let state = window.global::<State>();
@@ -5253,6 +5463,7 @@ mod tests {
 
     #[test]
     fn a_login_after_ticking_the_terms_keeps_the_agreement() {
+        let _files = files();
         let (window, session, _root) = nobody(650.0);
         session.settings.borrow_mut().terms_agreed = None;
         let state = window.global::<State>();
@@ -5263,6 +5474,7 @@ mod tests {
             Some(setup::TERMS_VERSION)
         );
         assert!(!state.get_terms_open());
+        std::fs::remove_file(setup::session_file().unwrap()).unwrap();
     }
 
     #[test]
@@ -5363,25 +5575,27 @@ mod tests {
             state
                 .get_delete_message()
                 .starts_with("Delete the scan from ")
-                && state.get_delete_message().contains("This can't be undone."),
-            "{}",
-            state.get_delete_message()
+                && state.get_delete_message().ends_with('?')
+                && state.get_delete_detail().contains("This can't be undone."),
+            "{} {}",
+            state.get_delete_message(),
+            state.get_delete_detail()
         );
         assert!(
             state
-                .get_delete_message()
-                .contains("Its copy on the Lost Scores server stays"),
+                .get_delete_detail()
+                .contains("Its page on the Lost Scores site stays"),
             "{}",
-            state.get_delete_message()
+            state.get_delete_detail()
         );
         session.cancel_delete();
         session.ask_delete_older();
         assert!(
             state
-                .get_delete_message()
-                .contains("1 of them stays on the Lost Scores server"),
+                .get_delete_detail()
+                .contains("1 of them stays on the Lost Scores site"),
             "{}",
-            state.get_delete_message()
+            state.get_delete_detail()
         );
         session.cancel_delete();
         std::fs::remove_dir_all(older).unwrap();

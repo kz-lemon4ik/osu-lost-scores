@@ -1,7 +1,7 @@
 import { ScrollView } from "std-widgets.slint";
 import { T } from "theme.slint";
 import { State, Preview } from "state.slint";
-import { EmptyState, IconButton, SecondaryButton, TipArea, ScoresBox } from "widgets.slint";
+import { EmptyState, IconButton, KeyFocus, TipArea, ScoresBox } from "widgets.slint";
 import { BackButton, ScanSelector, ScansMenu } from "results.slint";
 
 component PlaysPicker inherits HorizontalLayout {
@@ -9,9 +9,9 @@ component PlaysPicker inherits HorizontalLayout {
     spacing: 6px;
     Text {
         horizontal-stretch: 0;
-        text: "Plays";
+        text: "Plays on pictures";
         color: T.k2;
-        font-size: 13px;
+        font-size: T.text-meta;
         font-weight: 500;
         vertical-alignment: center;
     }
@@ -35,10 +35,17 @@ component PicturesButton inherits VerticalLayout {
         width: row.preferred-width + 26px;
         height: 40px;
         border-radius: 10px;
-        background: T.btn;
+        background: !State.pictures-busy && ta.pressed ? T.btn-down : !State.pictures-busy && ta.has-hover ? T.btn-hover : T.btn;
         border-width: 2px;
-        border-color: State.pictures-tone > 0 ? T.up : (State.pictures-tone < 0 ? T.down : (ta.has-hover && !State.pictures-busy ? T.acc : transparent));
-        animate border-color { duration: 150ms; }
+        border-color: State.pictures-tone > 0 ? T.up : (State.pictures-tone < 0 ? T.down : T.up.with-alpha(0));
+        animate border-color, background { duration: 150ms; }
+        KeyFocus {
+            active: !State.pictures-busy;
+            radius: 10px;
+            press => {
+                State.upload-all();
+            }
+        }
         row := HorizontalLayout {
             x: 13px;
             width: parent.width - 26px;
@@ -48,7 +55,7 @@ component PicturesButton inherits VerticalLayout {
                 accessible-role: none;
                 text: State.pictures-label != "" ? State.pictures-label : "Copy link";
                 color: State.pictures-busy ? T.k : #ffffff;
-                font-size: 14px;
+                font-size: T.text-body;
                 font-weight: 600;
                 vertical-alignment: center;
             }
@@ -72,6 +79,7 @@ component PicturesButton inherits VerticalLayout {
 component PreviewCard inherits Rectangle {
     in property <Preview> item;
     in property <int> index;
+    in property <length> top-edge;
     property <length> head: root.item.section != "" ? 46px : 12px;
     property <length> span: max(root.item.width, 160px);
     property <length> shift: max(0px, (root.width - root.span) / 2);
@@ -81,7 +89,7 @@ component PreviewCard inherits Rectangle {
         y: 10px;
         text: root.item.section;
         color: #ffffff;
-        font-size: 17px;
+        font-size: T.text-heading;
         font-weight: 600;
     }
     if root.item.ready: Image {
@@ -100,7 +108,7 @@ component PreviewCard inherits Rectangle {
         y: root.head;
         text: "The " + root.item.label + " preview could not be made. Open the image to see it.";
         color: T.k;
-        font-size: 14px;
+        font-size: T.text-body;
         font-italic: true;
     }
     pic := TipArea {
@@ -109,8 +117,8 @@ component PreviewCard inherits Rectangle {
         width: root.item.ready ? root.item.width : root.width;
         height: root.item.ready ? root.item.height : 24px;
         tip: "Click to open, right-click to copy";
-        anchor: { x: self.absolute-position.x + self.mouse-x, y: self.absolute-position.y + self.mouse-y };
-        anchor-height: 16px;
+        anchor: { x: self.absolute-position.x + 12px, y: max(self.absolute-position.y, root.top-edge) };
+        anchor-height: 6px;
         mouse-cursor: pointer;
         accessible-role: button;
         accessible-label: root.item.label + " picture";
@@ -132,13 +140,14 @@ component MenuRow inherits Rectangle {
     callback clicked;
     height: 34px;
     border-radius: 6px;
-    background: ta.has-hover ? T.btn : transparent;
+    background: ta.pressed ? T.btn-down : ta.has-hover ? T.btn : T.btn.with-alpha(0);
+    animate background { duration: 120ms; }
     Text {
         accessible-role: none;
         x: 12px;
         text: root.text;
         color: #ffffff;
-        font-size: 14px;
+        font-size: T.text-body;
         vertical-alignment: center;
     }
     ta := TouchArea {
@@ -155,7 +164,7 @@ component MenuRow inherits Rectangle {
 }
 
 component PictureArrows inherits HorizontalLayout {
-    spacing: 6px;
+    spacing: 4px;
     IconButton {
         width: 40px;
         height: 40px;
@@ -187,6 +196,7 @@ export component PicturesPanel inherits Rectangle {
         easing: ease-out;
     }
     property <bool> narrow: false;
+    property <bool> drawn: State.has-results && State.has-images && State.previews.length > 0;
     property <int> jump: State.jump-serial;
     property <bool> gliding: false;
     property <length> glide-from;
@@ -254,6 +264,7 @@ export component PicturesPanel inherits Rectangle {
             if State.has-results: ScanSelector { }
             Rectangle { horizontal-stretch: 1; }
             if State.has-results && !root.narrow: PlaysPicker { }
+            if root.drawn: PictureArrows { }
             if State.has-results && State.has-images: PicturesButton { }
         }
         if State.has-results && root.narrow: HorizontalLayout {
@@ -272,6 +283,7 @@ export component PicturesPanel inherits Rectangle {
                     for item[i] in State.previews: PreviewCard {
                         item: item;
                         index: i;
+                        top-edge: imgs.absolute-position.y;
                     }
                 }
             }
@@ -297,9 +309,10 @@ export component PicturesPanel inherits Rectangle {
                     State.draw-images();
                 }
             }
-            if State.has-results && State.has-images: PictureArrows {
-                x: parent.width - self.preferred-width - 24px;
-                y: parent.height - 40px - 12px;
+            if State.has-results && State.has-images && State.previews.length == 0: EmptyState {
+                width: parent.width;
+                height: parent.height;
+                title: "Preparing the pictures\u{2026}";
             }
         }
     }
@@ -358,7 +371,7 @@ export component PicturesPanel inherits Rectangle {
         copied-text := Text {
             text: State.copied-text;
             color: T.ftext;
-            font-size: 13.5px;
+            font-size: T.text-body;
         }
     }
 }

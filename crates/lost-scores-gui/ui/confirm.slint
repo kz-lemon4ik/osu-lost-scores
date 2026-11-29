@@ -3,6 +3,7 @@ import { SecondaryButton } from "widgets.slint";
 
 export component ConfirmSheet inherits Rectangle {
     in property <string> message;
+    in property <string> detail;
     in property <string> ok-text;
     callback cancel();
     callback ok();
@@ -33,29 +34,41 @@ export component ConfirmSheet inherits Rectangle {
         card := VerticalLayout {
             padding: 22px;
             spacing: 18px;
-            Text {
-                text: root.message;
-                color: #ffffff;
-                font-size: 18px;
-                font-weight: 600;
-                wrap: word-wrap;
+            VerticalLayout {
+                spacing: 6px;
+                Text {
+                    text: root.message;
+                    color: #ffffff;
+                    font-size: T.text-heading;
+                    font-weight: 600;
+                    wrap: word-wrap;
+                }
+                if root.detail != "": Text {
+                    text: root.detail;
+                    color: T.k2;
+                    font-size: T.text-body;
+                    wrap: word-wrap;
+                }
             }
             HorizontalLayout {
                 spacing: 10px;
                 SecondaryButton {
                     height: 40px;
-                    min-width: 120px;
+                    horizontal-stretch: 1;
+                    preferred-width: 120px;
                     text: "Cancel";
-                    text-size: 16px;
+                    sheet: true;
                     clicked => {
                         root.cancel();
                     }
                 }
                 SecondaryButton {
                     height: 40px;
+                    horizontal-stretch: 1;
+                    preferred-width: 120px;
                     text: root.ok-text;
-                    text-size: 16px;
                     danger: true;
+                    sheet: true;
                     clicked => {
                         root.ok();
                     }

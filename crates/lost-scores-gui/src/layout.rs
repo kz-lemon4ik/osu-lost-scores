@@ -5,6 +5,20 @@ use slint::{ComponentHandle, LogicalSize};
 
 use crate::{MainWindow, State};
 
+const SCREEN_EDGE: f32 = 16.0;
+const SCREEN_BARS: f32 = 72.0;
+const MIN_WIDTH: f32 = 650.0;
+const MIN_HEIGHT: f32 = 620.0;
+
+pub fn fit(wanted: (f32, f32), screen: (f32, f32)) -> Option<(f32, f32)> {
+    if screen.0 <= 0.0 || screen.1 <= 0.0 {
+        return None;
+    }
+    let width = wanted.0.min((screen.0 - SCREEN_EDGE).max(MIN_WIDTH));
+    let height = wanted.1.min((screen.1 - SCREEN_BARS).max(MIN_HEIGHT));
+    (width < wanted.0 || height < wanted.1).then_some((width, height))
+}
+
 #[derive(Default)]
 pub struct Fullscreen {
     undo: Option<LogicalSize>,
@@ -73,7 +87,27 @@ pub fn bind(window: &MainWindow) {
 mod tests {
     use slint::{ComponentHandle, LogicalSize, PhysicalSize};
 
-    use super::bind;
+    use super::{bind, fit};
+
+    #[test]
+    fn the_window_never_opens_larger_than_the_screen() {
+        assert_eq!(fit((1_440.0, 820.0), (1_920.0, 1_080.0)), None);
+        assert_eq!(
+            fit((1_440.0, 820.0), (1_366.0, 768.0)),
+            Some((1_350.0, 696.0))
+        );
+        assert_eq!(
+            fit((1_440.0, 820.0), (1_280.0, 720.0)),
+            Some((1_264.0, 648.0))
+        );
+        assert_eq!(
+            fit((2_400.0, 700.0), (1_920.0, 1_080.0)),
+            Some((1_904.0, 700.0))
+        );
+        assert_eq!(fit((1_440.0, 820.0), (0.0, 0.0)), None);
+        assert_eq!(fit((1_440.0, 820.0), (640.0, 480.0)), Some((650.0, 620.0)));
+    }
+
     use crate::{MainWindow, State};
 
     #[test]

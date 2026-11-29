@@ -41,11 +41,13 @@ mod tests {
 
     use i_slint_backend_testing::{AccessibleRole, ElementHandle};
     use slint::platform::{Key, PointerEventButton, WindowEvent};
-    use slint::{ComponentHandle, LogicalPosition, LogicalSize, ModelRc, SharedString, VecModel};
+    use slint::{
+        ComponentHandle, LogicalPosition, LogicalSize, Model, ModelRc, SharedString, VecModel,
+    };
 
     use super::{
-        BarItem, ChartMedal, FootItem, LogEntry, MainWindow, Preview, ShareMilestoneLane,
-        ShareMilestonePlay, State, choose_folder,
+        BarItem, ChartMedal, FootItem, LogEntry, MainWindow, ModPill, Preview, ScoreInfo, ScoreRow,
+        ShareMilestoneLane, ShareMilestonePlay, State, choose_folder,
     };
 
     fn click_start_scan(window: &MainWindow) {
@@ -372,15 +374,21 @@ mod tests {
     #[test]
     fn the_table_has_lost_plays_and_potential_top_and_the_pictures_panel_has_no_tabs() {
         let window = images_window(650.0, &["Lost Scores"]);
-        let mut tabs: Vec<_> = ElementHandle::find_by_element_type_name(&window, "Tab")
-            .map(|tab| (tab.absolute_position().x, tab.accessible_label().unwrap()))
-            .collect();
-        tabs.sort_by(|a, b| a.0.total_cmp(&b.0));
-        let labels: Vec<_> = tabs.iter().map(|(_, label)| label.as_str()).collect();
-        assert_eq!(labels, ["Lost plays", "Potential Top"]);
+        let views = || {
+            let mut views: Vec<_> = ["Lost scores: Lost plays", "Lost scores: Potential Top"]
+                .iter()
+                .filter_map(|label| ElementHandle::find_by_accessible_label(&window, label).next())
+                .map(|view| view.absolute_position().x)
+                .collect();
+            views.sort_by(f32::total_cmp);
+            views
+        };
+        let shown = views();
+        assert_eq!(shown.len(), 2);
+        assert!(shown[0] < shown[1]);
         show_pictures(&window.global::<State>(), true);
         i_slint_backend_testing::mock_elapsed_time(std::time::Duration::from_millis(250));
-        assert_eq!(count(&window, "Tab"), 0);
+        assert!(views().is_empty());
     }
 
     #[test]
@@ -391,11 +399,8 @@ mod tests {
         window
             .global::<State>()
             .on_set_tab(move |index| tables.borrow_mut().push(index));
-        for label in ["Lost plays", "Potential Top"] {
-            ElementHandle::find_by_element_type_name(&window, "Tab")
-                .find(|tab| tab.accessible_label().as_deref() == Some(label))
-                .unwrap()
-                .mock_single_click(PointerEventButton::Left);
+        for label in ["Lost scores: Lost plays", "Lost scores: Potential Top"] {
+            click_label(&window, label);
         }
         assert_eq!(*calls.borrow(), [0, 1]);
     }
@@ -421,7 +426,7 @@ mod tests {
     }
 
     #[test]
-    fn the_arrows_sit_in_the_bottom_right_corner_and_follow_their_enabled_state() {
+    fn the_arrows_sit_in_the_header_off_the_pictures_and_follow_their_enabled_state() {
         let window = images_window(650.0, &["Badge", "Lost Scores"]);
         let state = window.global::<State>();
         show_pictures(&state, true);
@@ -437,11 +442,25 @@ mod tests {
         };
         let (previous, next) = (find("Previous picture"), find("Next picture"));
         assert!(previous.absolute_position().x < next.absolute_position().x);
-        assert!(next.absolute_position().x + next.size().width > 560.0);
-        assert!(next.absolute_position().y > 600.0);
+        assert!(next.absolute_position().y + next.size().height < 80.0);
         previous.mock_single_click(PointerEventButton::Left);
         next.mock_single_click(PointerEventButton::Left);
         assert_eq!(*steps.borrow(), [1]);
+    }
+
+    #[test]
+    fn the_pictures_say_they_are_being_prepared_until_the_previews_come() {
+        let window = images_window(1440.0, &["Badge"]);
+        let state = window.global::<State>();
+        show_pictures(&state, true);
+        state.set_previews(ModelRc::new(VecModel::from(Vec::<Preview>::new())));
+        settle();
+        assert_eq!(
+            ElementHandle::find_by_accessible_label(&window, "Preparing the pictures\u{2026}")
+                .count(),
+            1
+        );
+        assert_eq!(arrows(&window), 0);
     }
 
     #[test]
@@ -454,6 +473,13 @@ mod tests {
     fn the_pictures_panel_has_no_search_header_tabs_or_foot_in_two_columns() {
         i_slint_backend_testing::init_no_event_loop();
         search_and_header_follow_the_tab(1600.0);
+    }
+
+    fn views(window: &MainWindow) -> usize {
+        ["Lost scores: Lost plays", "Lost scores: Potential Top"]
+            .iter()
+            .map(|label| ElementHandle::find_by_accessible_label(window, label).count())
+            .sum()
     }
 
     fn search_and_header_follow_the_tab(width: f32) {
@@ -470,7 +496,7 @@ mod tests {
             i_slint_backend_testing::mock_elapsed_time(std::time::Duration::from_millis(250));
             assert_eq!(count(&window, "FootPair"), 1, "{width} tables");
             assert_eq!(count(&window, "SearchToggle"), 1, "{width} tables");
-            assert_eq!(count(&window, "Tab"), 2, "{width} tables");
+            assert_eq!(views(&window), 2, "{width} tables");
             assert_eq!(count(&window, "SearchField"), 1, "{width} tables");
             assert!(count(&window, "HeaderCell") > 0, "{width} tables");
             show_pictures(&state, true);
@@ -479,7 +505,7 @@ mod tests {
             assert_eq!(count(&window, "SearchToggle"), 0, "{width} images");
             assert_eq!(count(&window, "HeaderCell"), 0, "{width} images");
             assert_eq!(count(&window, "FootPair"), 0, "{width} images");
-            assert_eq!(count(&window, "Tab"), 0, "{width} images");
+            assert_eq!(views(&window), 0, "{width} images");
         }
     }
 
@@ -830,6 +856,10 @@ mod tests {
 
     fn keyboard_window() -> (MainWindow, Calls) {
         i_slint_backend_testing::init_no_event_loop();
+        make_keyboard_window()
+    }
+
+    fn make_keyboard_window() -> (MainWindow, Calls) {
         let window = MainWindow::new().unwrap();
         window.show().unwrap();
         window.window().set_size(LogicalSize::new(650.0, 800.0));
@@ -1170,6 +1200,116 @@ mod tests {
     }
 
     #[test]
+    fn before_the_first_scan_the_window_says_it_is_ready() {
+        let (window, _calls) = keyboard_window();
+        let state = window.global::<State>();
+        let ready = || ElementHandle::find_by_accessible_label(&window, "Ready to scan").count();
+        settle();
+        assert_eq!(ready(), 0, "nobody is logged in yet");
+        state.set_connected(true);
+        state.set_osu_dir("/games/osu!".into());
+        settle();
+        assert_eq!(ready(), 1);
+        state.set_status("Step 1 of 6: reading replays".into());
+        settle();
+        assert_eq!(ready(), 0);
+        state.set_status("".into());
+        state.set_has_results(true);
+        settle();
+        assert_eq!(ready(), 0);
+    }
+
+    #[test]
+    fn the_log_says_what_it_is_for_while_it_is_empty() {
+        let (window, _calls) = keyboard_window();
+        let state = window.global::<State>();
+        state.set_log_open(true);
+        settle();
+        let hint = || {
+            ElementHandle::find_by_accessible_label(
+                &window,
+                "Nothing here yet. Messages of scans and logins appear here.",
+            )
+            .count()
+        };
+        assert_eq!(hint(), 1);
+        state.set_log_text("[12:00:00] hello".into());
+        settle();
+        assert_eq!(hint(), 0);
+    }
+
+    #[test]
+    fn a_waiting_login_can_be_cancelled_or_opened_again() {
+        let (window, _calls) = keyboard_window();
+        let state = window.global::<State>();
+        let calls = Rc::new(std::cell::RefCell::new(Vec::new()));
+        let (again, cancel) = (calls.clone(), calls.clone());
+        state.on_log_in(move || again.borrow_mut().push("again"));
+        state.on_cancel_login(move || cancel.borrow_mut().push("cancel"));
+        state.set_logging_in(true);
+        state.set_terms_ticked(true);
+        settle();
+        activate(&window, "Open the browser again");
+        activate(&window, "Cancel");
+        assert_eq!(*calls.borrow(), ["again", "cancel"]);
+        assert_eq!(
+            ElementHandle::find_by_accessible_label(&window, "Use my own API keys").count(),
+            0
+        );
+    }
+
+    #[test]
+    fn a_question_is_set_apart_from_its_explanation() {
+        let (window, _calls) = keyboard_window();
+        let state = window.global::<State>();
+        state.set_confirm_open(true);
+        settle();
+        for label in ["Log out?", "Your scans stay on this computer."] {
+            assert_eq!(
+                ElementHandle::find_by_accessible_label(&window, label).count(),
+                1,
+                "{label}"
+            );
+        }
+        let height = |label: &str| {
+            ElementHandle::find_by_accessible_label(&window, label)
+                .find(|element| element.accessible_role() == Some(AccessibleRole::Button))
+                .unwrap()
+                .size()
+                .height
+        };
+        assert_eq!(height("Cancel"), height("Log out"));
+    }
+
+    #[test]
+    fn the_callback_url_of_the_keys_sheet_can_be_copied() {
+        let (window, _calls) = keyboard_window();
+        let state = window.global::<State>();
+        let copied = Rc::new(Cell::new(0));
+        let seen = copied.clone();
+        state.on_copy_callback_url(move || seen.set(seen.get() + 1));
+        state.set_keys_open(true);
+        settle();
+        activate(&window, "Copy");
+        assert_eq!(copied.get(), 1);
+    }
+
+    #[test]
+    fn a_tip_at_the_bottom_edge_opens_above_its_button() {
+        let (window, _calls) = keyboard_window();
+        let tips = window.global::<crate::Tip>();
+        tips.set_x(20.0);
+        tips.set_top(760.0);
+        tips.set_y(798.0);
+        tips.set_text("Opens above".into());
+        settle();
+        let tip = ElementHandle::find_by_accessible_label(&window, "Opens above")
+            .next()
+            .unwrap();
+        assert!(tip.absolute_position().y + tip.size().height <= 760.0);
+    }
+
+    #[test]
     fn a_failed_scan_shows_its_reason_with_a_way_to_the_log() {
         let (window, _calls) = keyboard_window();
         let state = window.global::<State>();
@@ -1299,6 +1439,283 @@ mod tests {
         }
     }
 
+    fn score_row(title: &str, version: &str, mods: &[&str], date: &str, short: &str) -> ScoreRow {
+        ScoreRow {
+            place: "1".into(),
+            rank: "A".into(),
+            title: title.into(),
+            artist: "Artist".into(),
+            version: version.into(),
+            creator: "Mapper".into(),
+            date: date.into(),
+            date_short: short.into(),
+            mods: ModelRc::new(VecModel::from(
+                mods.iter()
+                    .map(|text| ModPill {
+                        text: (*text).into(),
+                        name: (*text).into(),
+                        ..ModPill::default()
+                    })
+                    .collect::<Vec<_>>(),
+            )),
+            acc: "98.65%".into(),
+            pp: "415".into(),
+            sub_red: "\u{2212}83.2 pp".into(),
+            ..ScoreRow::default()
+        }
+    }
+
+    fn table_window(width: f32, rows: Vec<ScoreRow>) -> MainWindow {
+        let (window, _calls) = make_keyboard_window();
+        window.window().set_size(LogicalSize::new(width, 800.0));
+        let state = window.global::<State>();
+        state.set_has_results(true);
+        state.set_show_results(width < 1300.0);
+        let widest = rows.iter().map(|row| row.mods.row_count()).max();
+        state.set_mods_width(widest.unwrap_or(0) as f32 * 32.0 - 2.0);
+        state.set_rows(ModelRc::new(VecModel::from(rows)));
+        settle();
+        window
+    }
+
+    #[test]
+    fn the_pp_of_a_row_is_never_cut_whatever_mods_it_has() {
+        i_slint_backend_testing::init_no_event_loop();
+        for mods in [
+            vec!["HD"],
+            vec!["HD", "HR", "DT"],
+            vec!["HD", "HR", "DT", "FL"],
+            vec!["EZ", "HD", "DT", "FL", "SO", "PF"],
+        ] {
+            for width in [650.0, 900.0, 1300.0, 1440.0, 2560.0] {
+                let row = score_row("A long title of a map", "Insane", &mods, "", "");
+                let window = table_window(width, vec![row]);
+                let pp = ElementHandle::find_by_accessible_label(&window, "415 pp")
+                    .next()
+                    .unwrap_or_else(|| panic!("no pp at {width} with {mods:?}"));
+                let right = pp.absolute_position().x + pp.size().width;
+                assert!(
+                    right <= width - 26.0 - 14.0 - 1.0 && pp.size().width >= 99.0,
+                    "{width} {mods:?}: the pp ends at {right}"
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn a_very_wide_window_keeps_the_rows_readable() {
+        i_slint_backend_testing::init_no_event_loop();
+        let window = table_window(2560.0, vec![score_row("Title", "Insane", &["HD"], "", "")]);
+        let pp = ElementHandle::find_by_accessible_label(&window, "415 pp")
+            .next()
+            .unwrap();
+        let title = ElementHandle::find_by_accessible_label(&window, "Title")
+            .next()
+            .unwrap();
+        let apart = pp.absolute_position().x - title.absolute_position().x;
+        assert!(apart < 1150.0, "{apart}");
+    }
+
+    #[test]
+    fn every_row_of_a_table_writes_its_date_the_same_way() {
+        i_slint_backend_testing::init_no_event_loop();
+        let long = "3 September 2024 \u{b7} 23:29";
+        let short = "3 Sep 2024";
+        for (width, shown, hidden) in [(650.0, short, long), (2000.0, long, short)] {
+            let window = table_window(
+                width,
+                vec![
+                    score_row("One", "Insane", &["HD"], long, short),
+                    score_row(
+                        "Two",
+                        "A difficulty with quite a long name of its own",
+                        &["HD"],
+                        long,
+                        short,
+                    ),
+                ],
+            );
+            let found =
+                |label: &str| ElementHandle::find_by_accessible_label(&window, label).count();
+            assert_eq!(found(shown), 2, "{width}");
+            assert_eq!(found(hidden), 0, "{width}");
+        }
+    }
+
+    #[test]
+    fn a_click_on_a_row_opens_its_score_and_escape_closes_it() {
+        i_slint_backend_testing::init_no_event_loop();
+        let window = table_window(1440.0, vec![score_row("Title", "Insane", &["HD"], "", "")]);
+        let state = window.global::<State>();
+        let opened = Rc::new(std::cell::RefCell::new(Vec::new()));
+        let seen = opened.clone();
+        state.on_open_score(move |index| seen.borrow_mut().push(index));
+        click_label(&window, "Title [Insane]");
+        activate(&window, "Title [Insane]");
+        assert_eq!(*opened.borrow(), [0, 0]);
+
+        state.set_score(ScoreInfo {
+            title: "Title".into(),
+            version: "Insane".into(),
+            score: "871,349".into(),
+            accuracy: "98.65%".into(),
+            combo: "774x".into(),
+            n100: "2".into(),
+            n50: "0".into(),
+            misses: "1".into(),
+            pp: "415".into(),
+            loss: "\u{2212}83.2 pp".into(),
+            kept: "osu! kept a play with a score of 942,801 and 331.8 pp".into(),
+            beatmap_id: 42,
+            ..ScoreInfo::default()
+        });
+        state.set_score_open(true);
+        settle();
+        for label in [
+            "871,349",
+            "774x",
+            "osu! kept a play with a score of 942,801 and 331.8 pp",
+        ] {
+            assert!(
+                ElementHandle::find_by_accessible_label(&window, label)
+                    .next()
+                    .is_some(),
+                "no {label}"
+            );
+        }
+        let calls = Rc::new(std::cell::RefCell::new(Vec::new()));
+        let map = calls.clone();
+        state.on_open_beatmap(move |id| map.borrow_mut().push(id));
+        let copied = calls.clone();
+        state.on_copy_score(move || copied.borrow_mut().push(-1));
+        activate(&window, "Open on osu!");
+        activate(&window, "Copy");
+        assert_eq!(*calls.borrow(), [42, -1]);
+        press(&window, Key::Escape);
+        assert!(!state.get_score_open());
+    }
+
+    #[test]
+    fn lost_plays_can_be_ordered_by_pp_or_by_pp_lost() {
+        i_slint_backend_testing::init_no_event_loop();
+        let window = table_window(1440.0, vec![score_row("Title", "Insane", &["HD"], "", "")]);
+        let state = window.global::<State>();
+        let orders = Rc::new(std::cell::RefCell::new(Vec::new()));
+        let seen = orders.clone();
+        state.on_order_lost(move |index| seen.borrow_mut().push(index));
+        activate(&window, "Order: Most pp lost");
+        activate(&window, "Order: Highest pp");
+        assert_eq!(*orders.borrow(), [1, 0]);
+        state.set_tab(1);
+        settle();
+        assert_eq!(
+            ElementHandle::find_by_accessible_label(&window, "Order: Most pp lost").count(),
+            0
+        );
+    }
+
+    #[test]
+    fn the_controls_above_the_rows_end_where_the_rows_end() {
+        i_slint_backend_testing::init_no_event_loop();
+        let window = table_window(2560.0, vec![score_row("Title", "Insane", &["HD"], "", "")]);
+        let right = |label: &str| {
+            let found = ElementHandle::find_by_accessible_label(&window, label)
+                .next()
+                .unwrap_or_else(|| panic!("no {label}"));
+            found.absolute_position().x + found.size().width
+        };
+        let rows = right("415 pp");
+        for label in ["Order: Most pp lost", "Search in the table (Ctrl+F)"] {
+            let end = right(label);
+            assert!(
+                (end - rows).abs() < 24.0,
+                "{label} ends at {end}, rows at {rows}"
+            );
+        }
+    }
+
+    #[test]
+    fn a_scan_without_milestones_says_to_scan_again_on_its_tile() {
+        let (window, _calls) = keyboard_window();
+        let state = window.global::<State>();
+        state.set_connected(true);
+        state.set_has_results(true);
+        state.set_history_ready(false);
+        settle();
+        assert_eq!(
+            ElementHandle::find_by_accessible_label(&window, "scan again").count(),
+            1
+        );
+        state.set_history_busy(true);
+        settle();
+        assert_eq!(
+            ElementHandle::find_by_accessible_label(&window, "scan again").count(),
+            0
+        );
+    }
+
+    #[test]
+    fn the_lost_scores_panel_carries_its_name() {
+        i_slint_backend_testing::init_no_event_loop();
+        let window = table_window(1440.0, Vec::new());
+        assert!(
+            ElementHandle::find_by_accessible_label(&window, "Lost scores")
+                .any(|element| element.accessible_role() == Some(AccessibleRole::Text))
+        );
+    }
+
+    #[test]
+    fn the_buttons_work_from_the_keyboard_alone() {
+        let (window, calls) = keyboard_window();
+        record_more(&window, &calls);
+        let state = window.global::<State>();
+        state.set_connected(true);
+        state.set_logged_in(true);
+        state.set_has_results(true);
+        settle();
+        let reach = |wanted: &'static str| {
+            for _ in 0..40 {
+                press(&window, Key::Tab);
+                let before = calls.borrow().len();
+                press_text(&window, " ");
+                settle();
+                let fired = calls.borrow().get(before).copied();
+                if fired == Some(wanted) {
+                    return true;
+                }
+                state.set_confirm_open(false);
+                state.set_feature(1);
+                state.set_scans_open(false);
+                settle();
+            }
+            false
+        };
+        assert!(reach("open-about"), "Tab and Space never reach About");
+        assert!(reach("start-scan"), "Tab and Space never reach Start scan");
+        state.set_about_open(true);
+        settle();
+        calls.borrow_mut().clear();
+        for _ in 0..12 {
+            press(&window, Key::Tab);
+            press_text(&window, " ");
+            settle();
+        }
+        assert!(
+            !calls.borrow().contains(&"start-scan"),
+            "the keyboard reaches the window behind a sheet"
+        );
+        assert!(calls.borrow().contains(&"close-about"));
+    }
+
+    fn press_text(window: &MainWindow, text: &str) {
+        for event in [
+            WindowEvent::KeyPressed { text: text.into() },
+            WindowEvent::KeyReleased { text: text.into() },
+        ] {
+            window.window().dispatch_event(event);
+        }
+    }
+
     #[test]
     fn the_results_controls_work_without_a_mouse() {
         let (window, calls) = results_window();
@@ -1307,8 +1724,8 @@ mod tests {
         show_pictures(&state, false);
         settle();
         activate(&window, "Back");
-        for label in ["Potential Top", "Lost plays"] {
-            activate_as(&window, label, AccessibleRole::Tab);
+        for label in ["Lost scores: Potential Top", "Lost scores: Lost plays"] {
+            activate(&window, label);
         }
         activate(&window, "Sort by Mods");
         state.set_scans(ModelRc::new(VecModel::from(vec![
@@ -1503,7 +1920,7 @@ mod tests {
         state.set_chart_path("M 50 100 L 800 50".into());
         settle();
         let plays = || {
-            ElementHandle::find_by_accessible_label(&window, "Plays")
+            ElementHandle::find_by_accessible_label(&window, "Milestones: Plays")
                 .next()
                 .unwrap()
                 .absolute_position()

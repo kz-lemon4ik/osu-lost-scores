@@ -24,16 +24,18 @@ export component StartScan inherits Rectangle {
 }
 
 export component ProgressBar inherits Rectangle {
-    height: 20px;
-    border-radius: 8px;
+    height: 8px;
+    border-radius: 4px;
     background: T.track;
+    opacity: State.busy ? 1 : 0;
+    animate opacity { duration: 200ms; easing: ease-out; }
     clip: true;
     if !State.progress-waiting: Rectangle {
         x: 0;
         y: 0;
         width: parent.width * State.progress;
         height: parent.height;
-        border-radius: 7px;
+        border-radius: 4px;
         background: @linear-gradient(110deg, T.acc 0%, T.acc2 100%);
         animate width { duration: 500ms; easing: cubic-bezier(0.215, 0.61, 0.355, 1); }
     }
@@ -43,16 +45,43 @@ export component ProgressBar inherits Rectangle {
         y: 0;
         width: parent.width * 0.3;
         height: parent.height;
-        border-radius: 7px;
+        border-radius: 4px;
         background: @linear-gradient(90deg, T.acc.with-alpha(0) 0%, T.acc 50%, T.acc.with-alpha(0) 100%);
     }
 }
 
-export component StatusLine inherits Text {
-    text: State.status;
-    color: State.status-failed ? T.down : T.ftext;
-    font-size: 14.5px;
-    font-italic: !State.status-failed;
-    horizontal-alignment: center;
-    wrap: word-wrap;
+export component StatusLine inherits Rectangle {
+    property <bool> idle: State.status == "" && !State.busy && State.connected && State.osu-dir != "" && !State.has-results;
+    property <bool> marked: State.status != "" && (State.status-failed || State.status-done);
+    property <length> mark-room: root.marked ? 21px : 0px;
+    property <length> text-width: min(probe.preferred-width, max(0px, root.width - root.mark-room));
+    property <length> left: (root.width - root.text-width - root.mark-room) / 2;
+    min-width: 0px;
+    height: min(38px, max(19px, label.preferred-height));
+    probe := Text {
+        accessible-role: none;
+        visible: false;
+        text: label.text;
+        font-size: T.text-body;
+    }
+    if root.marked: Image {
+        x: root.left;
+        y: 3px;
+        width: 13px;
+        height: 13px;
+        source: State.status-failed ? @image-url("../assets/i-xmark.svg") : @image-url("../assets/i-check.svg");
+        colorize: State.status-failed ? T.down : T.up;
+        image-fit: contain;
+    }
+    label := Text {
+        x: root.left + root.mark-room;
+        y: 0px;
+        width: root.text-width;
+        height: root.height;
+        text: root.idle ? "Ready to scan" : State.status;
+        color: State.status-failed ? T.down : root.idle ? T.k : T.ftext;
+        font-size: T.text-body;
+        wrap: word-wrap;
+        overflow: elide;
+    }
 }

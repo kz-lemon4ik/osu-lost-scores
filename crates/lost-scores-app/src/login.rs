@@ -1,6 +1,7 @@
 use std::fmt;
 use std::io::{self, Read, Write};
 use std::net::{TcpListener, TcpStream};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::thread;
 use std::time::{Duration, Instant};
 
@@ -25,6 +26,7 @@ pub struct Pending {
 
 #[derive(Debug)]
 pub enum LoginError {
+    Stopped,
     Cancelled,
     Expired,
     Refused,
@@ -37,6 +39,7 @@ pub enum LoginError {
 impl fmt::Display for LoginError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
+            LoginError::Stopped => f.write_str("the login was cancelled"),
             LoginError::Cancelled => f.write_str("the login was cancelled on osu!"),
             LoginError::Expired => f.write_str("the login expired; try again"),
             LoginError::Refused => f.write_str("osu! did not confirm the login; try again"),
@@ -72,6 +75,15 @@ pub fn wait<T: Transport>(
     pending: Pending,
     limit: Duration,
 ) -> Result<Session, LoginError> {
+    wait_unless(server, pending, limit, &AtomicBool::new(false))
+}
+
+pub fn wait_unless<T: Transport>(
+    server: &mut Server<T>,
+    pending: Pending,
+    limit: Duration,
+    stop: &AtomicBool,
+) -> Result<Session, LoginError> {
     let deadline = Instant::now() + limit;
     let challenge = challenge_of(&pending.verifier);
     pending
@@ -82,6 +94,9 @@ pub fn wait<T: Transport>(
         let stream = match pending.listener.accept() {
             Ok((stream, _)) => stream,
             Err(error) if error.kind() == io::ErrorKind::WouldBlock => {
+                if stop.load(Ordering::Relaxed) {
+                    return Err(LoginError::Stopped);
+                }
                 if Instant::now() >= deadline {
                     return Err(LoginError::TimedOut);
                 }
@@ -195,13 +210,14 @@ mod tests {
     use std::collections::VecDeque;
     use std::io::{Read, Write};
     use std::net::TcpStream;
+    use std::sync::atomic::AtomicBool;
     use std::sync::{Arc, Mutex};
     use std::thread;
     use std::time::{Duration, Instant};
 
     use osu_api::{ApiError, Response, Server, Transport};
 
-    use super::{LIMIT, LoginError, begin, challenge_of, wait};
+    use super::{LIMIT, LoginError, begin, challenge_of, wait, wait_unless};
     use crate::session::Session;
 
     #[derive(Clone, Default)]
@@ -390,6 +406,18 @@ mod tests {
             browser.join().unwrap()[0].contains(&format!("\r\nLocation: {SITE}?error=busy\r\n"))
         );
         assert!(fake.requests().is_empty());
+    }
+
+    #[test]
+    fn a_stop_ends_the_wait_for_the_browser() {
+        let fake = Fake::default();
+        let mut server = Server::new(fake.clone(), "https://api.test");
+        let pending = begin(&server).unwrap();
+        let stop = AtomicBool::new(true);
+        let one = Instant::now();
+        let error = wait_unless(&mut server, pending, Duration::from_secs(60), &stop).unwrap_err();
+        assert!(matches!(error, LoginError::Stopped));
+        assert!(one.elapsed() < Duration::from_secs(5));
     }
 
     #[test]

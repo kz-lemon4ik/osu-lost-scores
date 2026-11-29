@@ -1,6 +1,6 @@
 import { T } from "theme.slint";
 import { State } from "state.slint";
-import { Link, PrimaryButton, SecondaryButton } from "widgets.slint";
+import { Link, SecondaryButton } from "widgets.slint";
 
 component Credit inherits HorizontalLayout {
     in property <string> name;
@@ -10,13 +10,13 @@ component Credit inherits HorizontalLayout {
     Text {
         text: root.name;
         color: T.lbl;
-        font-size: 14px;
+        font-size: T.text-body;
         font-weight: 500;
     }
     Text {
         text: root.licence;
         color: T.k;
-        font-size: 13px;
+        font-size: T.text-meta;
     }
 }
 
@@ -51,23 +51,24 @@ export component AboutSheet inherits Rectangle {
             Text {
                 text: "osu! Lost Scores";
                 color: #ffffff;
-                font-size: 20px;
+                font-size: T.text-panel;
                 font-weight: 600;
             }
             Text {
                 text: "Version " + State.version + " · AGPL-3.0 License";
                 color: T.k2;
-                font-size: 14px;
+                font-size: T.text-body;
             }
             Rectangle { height: 12px; }
             Text {
                 text: "Credits";
                 color: T.lbl;
-                font-size: 16px;
+                font-size: T.text-number;
                 font-weight: 600;
             }
             Credit { name: "osu-web artwork © ppy Pty Ltd"; licence: "AGPL-3.0"; }
-            Credit { name: "rosu-pp by MaxOhn"; licence: "MIT"; }
+            Credit { name: "rosu-pp, rosu-pp-older, rosu-map by MaxOhn"; licence: "MIT"; }
+            Credit { name: "osu! data exports (data.ppy.sh)"; licence: "ppy Pty Ltd"; }
             Credit { name: "Slint"; licence: "GPLv3"; }
             Credit { name: "Fredoka"; licence: "OFL 1.1"; }
             Credit { name: "Font Awesome Free"; licence: "CC BY 4.0"; }
@@ -78,12 +79,14 @@ export component AboutSheet inherits Rectangle {
                 alignment: start;
                 Link {
                     text: "Made by KZ_Lemon4ik";
+                    sheet: true;
                     clicked => {
                         State.open-developer-site();
                     }
                 }
                 Link {
                     text: "Check for updates";
+                    sheet: true;
                     clicked => {
                         State.check-updates();
                     }
@@ -96,9 +99,10 @@ export component AboutSheet inherits Rectangle {
                     width: 150px;
                     height: 36px;
                     text: "Clear cache";
-                    text-size: 14px;
+                    text-size: T.text-body;
                     tip: "Remove downloaded avatars and covers";
                     danger: true;
+                    sheet: true;
                     enabled: !State.busy;
                     clicked => {
                         State.ask-clear-cache();
@@ -106,9 +110,10 @@ export component AboutSheet inherits Rectangle {
                 }
             }
             Rectangle { height: 14px; }
-            PrimaryButton {
+            SecondaryButton {
                 height: 44px;
                 text: "Close";
+                sheet: true;
                 clicked => {
                     State.close-about();
                 }

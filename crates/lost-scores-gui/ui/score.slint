@@ -1,0 +1,286 @@
+import { T } from "theme.slint";
+import { State } from "state.slint";
+import { GhostIconButton, HintArea, SecondaryButton } from "widgets.slint";
+
+component Figure inherits VerticalLayout {
+    in property <string> label;
+    in property <string> value;
+    in property <color> tone: T.meta;
+    horizontal-stretch: 1;
+    spacing: 1px;
+    Text {
+        text: root.label;
+        color: root.tone;
+        font-size: T.text-small;
+        font-weight: 500;
+    }
+    Text {
+        text: root.value;
+        color: #ffffff;
+        font-size: T.text-number;
+        font-weight: 600;
+    }
+}
+
+export component ScoreSheet inherits Rectangle {
+    property <float> shown;
+    animate shown {
+        duration: 180ms;
+        easing: ease-out;
+    }
+    init => {
+        self.shown = 1;
+    }
+    background: #000000.with-alpha(0.69 * root.shown);
+    TouchArea {
+        clicked => {
+            State.score-open = false;
+        }
+    }
+    Rectangle {
+        opacity: root.shown;
+        y: (parent.height - self.height) / 2 + (1 - root.shown) * 12px;
+        width: min(460px, parent.width - 40px);
+        height: card.preferred-height;
+        border-radius: 14px;
+        background: T.card;
+        border-width: 2px;
+        border-color: T.togb;
+        TouchArea { }
+        card := VerticalLayout {
+            padding: 22px;
+            spacing: 16px;
+            HorizontalLayout {
+                spacing: 12px;
+                VerticalLayout {
+                    horizontal-stretch: 1;
+                    spacing: 2px;
+                    Text {
+                        text: State.score.title;
+                        color: #ffffff;
+                        font-size: T.text-panel;
+                        font-weight: 600;
+                        overflow: elide;
+                    }
+                    if State.score.byline != "": Text {
+                        text: State.score.byline;
+                        color: T.by;
+                        font-size: T.text-body;
+                        overflow: elide;
+                    }
+                    if State.score.version != "": Text {
+                        text: State.score.version;
+                        color: T.acc;
+                        font-size: T.text-body;
+                        overflow: elide;
+                    }
+                }
+                VerticalLayout {
+                    alignment: start;
+                    GhostIconButton {
+                        icon: @image-url("../assets/i-xmark.svg");
+                        tip: "Close";
+                        sheet: true;
+                        clicked => {
+                            State.score-open = false;
+                        }
+                    }
+                }
+            }
+            HorizontalLayout {
+                spacing: 16px;
+                VerticalLayout {
+                    alignment: center;
+                    Rectangle {
+                        width: 56px;
+                        height: 30px;
+                        border-radius: 15px;
+                        background: State.score.rank-color;
+                        Text {
+                            text: State.score.rank;
+                            color: T.ink;
+                            font-size: T.text-heading;
+                            font-weight: 600;
+                        }
+                    }
+                }
+                VerticalLayout {
+                    horizontal-stretch: 1;
+                    alignment: center;
+                    Text {
+                        text: "Score";
+                        color: T.meta;
+                        font-size: T.text-small;
+                    }
+                    Text {
+                        text: State.score.score;
+                        color: #ffffff;
+                        font-size: T.text-stat;
+                        font-weight: 600;
+                    }
+                }
+                VerticalLayout {
+                    alignment: center;
+                    HorizontalLayout {
+                        alignment: end;
+                        spacing: 2px;
+                        Text {
+                            text: State.score.pp;
+                            color: #ffffff;
+                            font-size: T.text-stat;
+                            font-weight: 600;
+                        }
+                        Text {
+                            text: "pp";
+                            color: T.k;
+                            font-size: T.text-body;
+                            vertical-alignment: bottom;
+                        }
+                    }
+                    if State.score.loss != "": Text {
+                        text: State.score.loss;
+                        color: T.down;
+                        font-size: T.text-body;
+                        font-weight: 500;
+                        horizontal-alignment: right;
+                    }
+                    if State.score.weight != "": Text {
+                        text: State.score.weight;
+                        color: T.k;
+                        font-size: T.text-small;
+                        horizontal-alignment: right;
+                    }
+                }
+            }
+            Rectangle {
+                border-radius: 12px;
+                background: T.row;
+                HorizontalLayout {
+                    padding: 14px;
+                    spacing: 10px;
+                    Figure {
+                        label: "Accuracy";
+                        value: State.score.accuracy;
+                    }
+                    if State.score.combo != "": Figure {
+                        label: "Combo";
+                        value: State.score.combo;
+                    }
+                    Figure {
+                        label: "100";
+                        value: State.score.n100;
+                        tone: #b3d944;
+                    }
+                    Figure {
+                        label: "50";
+                        value: State.score.n50;
+                        tone: #ffcc22;
+                    }
+                    Figure {
+                        label: "Miss";
+                        value: State.score.misses;
+                        tone: T.down;
+                    }
+                }
+            }
+            HorizontalLayout {
+                spacing: 14px;
+                alignment: start;
+                if State.score.mods.length > 0: HorizontalLayout {
+                    spacing: 2px;
+                    for m in State.score.mods: cell := Rectangle {
+                        width: 30px;
+                        height: 21px;
+                        if m.has-icon: Image {
+                            accessible-role: image;
+                            accessible-label: m.name;
+                            width: 30px;
+                            height: 21px;
+                            source: m.icon;
+                            image-fit: contain;
+                        }
+                        if !m.has-icon: Rectangle {
+                            y: 2px;
+                            height: 17px;
+                            border-radius: 5px;
+                            background: m.color;
+                            Text {
+                                text: m.text;
+                                color: T.ink;
+                                font-size: T.text-micro;
+                                font-weight: 600;
+                            }
+                        }
+                        HintArea {
+                            tip: m.name;
+                            anchor: cell.absolute-position;
+                            anchor-height: cell.height;
+                        }
+                    }
+                }
+                if State.score.date != "": Text {
+                    text: State.score.date;
+                    color: T.meta;
+                    font-size: T.text-meta;
+                    vertical-alignment: center;
+                }
+                HorizontalLayout {
+                    spacing: 6px;
+                    VerticalLayout {
+                        alignment: center;
+                        Image {
+                            width: 16px;
+                            height: 16px;
+                            source: State.score.status-icon == 1 ? @image-url("../assets/i-chevrons-up.svg") : State.score.status-icon == 2 ? @image-url("../assets/i-heart.svg") : State.score.status-icon == 3 ? @image-url("../assets/i-trend-down.svg") : @image-url("../assets/i-circle-help.svg");
+                            colorize: State.score.status-icon == 1 ? #66ccff : State.score.status-icon == 2 ? #ff66ab : State.score.status-icon == 3 ? T.down : T.meta;
+                            image-fit: contain;
+                        }
+                    }
+                    Text {
+                        max-width: 180px;
+                        text: State.score.status-tip;
+                        color: T.meta;
+                        font-size: T.text-meta;
+                        vertical-alignment: center;
+                        overflow: elide;
+                    }
+                }
+            }
+            if State.score.kept != "": Rectangle {
+                border-radius: 12px;
+                background: T.row-lost;
+                VerticalLayout {
+                    padding: 12px;
+                    padding-left: 14px;
+                    padding-right: 14px;
+                    Text {
+                        text: State.score.kept;
+                        color: T.lbl;
+                        font-size: T.text-body;
+                        wrap: word-wrap;
+                    }
+                }
+            }
+            HorizontalLayout {
+                spacing: 10px;
+                if State.score.beatmap-id > 0: SecondaryButton {
+                    height: 40px;
+                    text: "Open on osu!";
+                    sheet: true;
+                    clicked => {
+                        State.open-beatmap(State.score.beatmap-id);
+                    }
+                }
+                SecondaryButton {
+                    height: 40px;
+                    text: "Copy";
+                    tip: "Copies the play as a line of text";
+                    sheet: true;
+                    clicked => {
+                        State.copy-score();
+                    }
+                }
+            }
+        }
+    }
+}

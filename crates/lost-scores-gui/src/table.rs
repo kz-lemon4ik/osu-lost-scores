@@ -41,6 +41,7 @@ pub enum Column {
     Score,
     Accuracy,
     Pp,
+    Loss,
 }
 
 impl Column {
@@ -51,6 +52,7 @@ impl Column {
             2 => Column::Hits,
             3 => Column::Score,
             4 => Column::Accuracy,
+            6 => Column::Loss,
             _ => Column::Pp,
         }
     }
@@ -63,11 +65,15 @@ impl Column {
             Column::Score => 3,
             Column::Accuracy => 4,
             Column::Pp => 5,
+            Column::Loss => 6,
         }
     }
 
     fn first_click_descending(self) -> bool {
-        matches!(self, Column::Score | Column::Accuracy | Column::Pp)
+        matches!(
+            self,
+            Column::Score | Column::Accuracy | Column::Pp | Column::Loss
+        )
     }
 }
 
@@ -105,6 +111,9 @@ pub struct Item {
     pub detail: Detail,
     pub fresh: bool,
     pub replay: i32,
+    pub combo: Option<u32>,
+    pub kept_score: Option<u32>,
+    pub kept_pp: Option<f64>,
     artist_key: String,
     title_key: String,
     version_key: String,
@@ -188,11 +197,21 @@ impl Item {
             detail,
             fresh: false,
             replay: 0,
+            combo: None,
+            kept_score: None,
+            kept_pp: None,
             artist_key: artist.to_lowercase(),
             title_key: title.to_lowercase(),
             version_key: version.to_lowercase(),
             mod_key: mod_key(mods),
             haystack,
+        }
+    }
+
+    fn loss(&self) -> f64 {
+        match self.detail {
+            Detail::Lost { counted_pp, .. } => self.pp - counted_pp,
+            Detail::Weighted { .. } => 0.0,
         }
     }
 
@@ -217,6 +236,7 @@ impl Item {
             Column::Score => self.score.cmp(&other.score),
             Column::Accuracy => self.accuracy.total_cmp(&other.accuracy),
             Column::Pp => self.pp.total_cmp(&other.pp),
+            Column::Loss => self.loss().total_cmp(&other.loss()),
         };
         if descending { order.reverse() } else { order }
     }
@@ -427,6 +447,12 @@ impl Table {
         self.apply(tab, column, descending);
     }
 
+    pub fn order_lost(&mut self, by_loss: bool) {
+        self.clear_fresh();
+        let column = if by_loss { Column::Loss } else { Column::Pp };
+        self.apply(Tab::Lost, column, true);
+    }
+
     fn apply(&mut self, tab: Tab, column: Column, descending: bool) {
         let rows = &mut self.tabs[tab.index()];
         rows.items.sort_by(|a, b| a.compare(b, column, descending));
@@ -479,6 +505,18 @@ impl Table {
     }
 }
 
+pub fn tenths(value: f64) -> String {
+    let tenths = (value.abs() * 10.0).round();
+    let whole = thousands((tenths / 10.0).trunc());
+    format!("{whole}.{}", (tenths % 10.0) as u32)
+}
+
+pub fn signed_pp(value: f64) -> String {
+    let negative = value < 0.0 && (value.abs() * 10.0).round() > 0.0;
+    let sign = if negative { "\u{2212}" } else { "+" };
+    format!("{sign}{} pp", tenths(value))
+}
+
 fn pair(label: &str, value: String) -> (String, String) {
     (label.to_owned(), value)
 }
@@ -487,7 +525,7 @@ fn lost_items(scan: &SavedScan, zone: &TimeZone) -> Vec<Item> {
     scan.lost
         .iter()
         .map(|row| {
-            Item::new(
+            let mut item = Item::new(
                 row.grade,
                 &row.title,
                 &row.artist,
@@ -506,7 +544,10 @@ fn lost_items(scan: &SavedScan, zone: &TimeZone) -> Vec<Item> {
                     counted_pp: row.counted(),
                 },
                 zone,
-            )
+            );
+            item.combo = Some(row.max_combo);
+            item.kept_score = Some(row.kept_score);
+            item
         })
         .collect()
 }
@@ -516,13 +557,7 @@ fn lost_footer(items: &[Item]) -> Vec<(String, String)> {
         .iter()
         .filter(|item| item.status.is_some_and(MapStatus::gives_pp))
         .count();
-    let lost_pp: f64 = items
-        .iter()
-        .map(|item| match item.detail {
-            Detail::Lost { counted_pp, .. } => item.pp - counted_pp,
-            Detail::Weighted { .. } => 0.0,
-        })
-        .sum();
+    let lost_pp: f64 = items.iter().map(Item::loss).sum();
     let average = if items.is_empty() {
         0.0
     } else {
@@ -531,14 +566,14 @@ fn lost_footer(items: &[Item]) -> Vec<(String, String)> {
     vec![
         pair("Lost plays", thousands(items.len() as f64)),
         pair("On ranked maps", thousands(ranked as f64)),
-        pair("Average loss", format!("{average:.2}")),
+        pair("Average loss", format!("{average:.1} pp")),
     ]
 }
 
 fn weighted_items(zone: &TimeZone, rows: &[PotentialRow]) -> Vec<Item> {
     rows.iter()
         .map(|row| {
-            Item::new(
+            let mut item = Item::new(
                 row.grade,
                 &row.title,
                 &row.artist,
@@ -559,7 +594,9 @@ fn weighted_items(zone: &TimeZone, rows: &[PotentialRow]) -> Vec<Item> {
                     lost: row.lost,
                 },
                 zone,
-            )
+            );
+            item.kept_pp = row.kept_pp;
+            item
         })
         .collect()
 }
@@ -588,19 +625,19 @@ fn top_tab(zone: &TimeZone, potential: &PotentialResult, top: Top<'_>) -> TabRow
     let items = weighted_items(zone, top.rows);
     let gain = top.pp - potential.current_pp;
     let footer = vec![
-        pair("pp now", format!("{} pp", thousands(potential.current_pp))),
-        pair("pp with lost plays", format!("{} pp", thousands(top.pp))),
-        pair("gain", format!("{gain:+.2} pp")),
+        pair("Now", format!("{} pp", thousands(potential.current_pp))),
+        pair("With lost plays", format!("{} pp", thousands(top.pp))),
+        pair("Gain", signed_pp(gain)),
         pair(
             "Accuracy",
             format!("{:.2}% → {:.2}%", potential.current_accuracy, top.accuracy),
         ),
-        pair("lost plays in your top", top.lost_in_top.to_string()),
+        pair("Lost plays in your top", top.lost_in_top.to_string()),
     ];
     let tones = vec![
         0,
         0,
-        tone(0.0, gain, 2),
+        tone(0.0, gain, 1),
         tone(potential.current_accuracy, top.accuracy, 2),
         -1,
     ];
@@ -609,6 +646,39 @@ fn top_tab(zone: &TimeZone, potential: &PotentialResult, top: Top<'_>) -> TabRow
         footer,
         tones,
         sort: None,
+    }
+}
+
+#[cfg(test)]
+impl Item {
+    pub fn weighted_for_tests(place: usize, pp: f64, weight: f64, weighted: f64) -> Self {
+        Self::new(
+            Grade::S,
+            "Title",
+            "Artist",
+            "Insane",
+            "Mapper",
+            "HD",
+            Hits {
+                n300: 1,
+                n100: 0,
+                n50: 0,
+                misses: 0,
+            },
+            1,
+            100.0,
+            pp,
+            0,
+            Some(MapStatus::Ranked),
+            Some(1),
+            Detail::Weighted {
+                place,
+                weight,
+                weighted,
+                lost: false,
+            },
+            &TimeZone::UTC,
+        )
     }
 }
 
@@ -623,7 +693,7 @@ mod tests {
     use lost_scores_core::grade::Grade;
     use lost_scores_core::maps::MapStatus;
 
-    use super::{Column, Tab, Table, anchor_index, tone, when, when_day, when_short};
+    use super::{Column, Tab, Table, anchor_index, signed_pp, tone, when, when_day, when_short};
 
     const SEPTEMBER_2024: i64 = 1_725_406_740;
 
@@ -979,7 +1049,7 @@ mod tests {
             [
                 ("Lost plays".to_owned(), "2".to_owned()),
                 ("On ranked maps".to_owned(), "2".to_owned()),
-                ("Average loss".to_owned(), "15.00".to_owned()),
+                ("Average loss".to_owned(), "15.0 pp".to_owned()),
             ]
         );
         table.set_include_all(true);
@@ -988,7 +1058,7 @@ mod tests {
             [
                 ("Lost plays".to_owned(), "4".to_owned()),
                 ("On ranked maps".to_owned(), "2".to_owned()),
-                ("Average loss".to_owned(), "10.00".to_owned()),
+                ("Average loss".to_owned(), "10.0 pp".to_owned()),
             ]
         );
     }
@@ -1024,17 +1094,17 @@ mod tests {
             [
                 ("Lost plays".to_owned(), "3".to_owned()),
                 ("On ranked maps".to_owned(), "2".to_owned()),
-                ("Average loss".to_owned(), "10.33".to_owned()),
+                ("Average loss".to_owned(), "10.3 pp".to_owned()),
             ]
         );
         assert_eq!(
             table.footer(Tab::Top),
             [
-                ("pp now".to_owned(), "8,557 pp".to_owned()),
-                ("pp with lost plays".to_owned(), "8,668 pp".to_owned()),
-                ("gain".to_owned(), "+110.70 pp".to_owned()),
+                ("Now".to_owned(), "8,557 pp".to_owned()),
+                ("With lost plays".to_owned(), "8,668 pp".to_owned()),
+                ("Gain".to_owned(), "+110.7 pp".to_owned()),
                 ("Accuracy".to_owned(), "98.38% → 97.95%".to_owned()),
-                ("lost plays in your top".to_owned(), "2".to_owned()),
+                ("Lost plays in your top".to_owned(), "2".to_owned()),
             ]
         );
         assert_eq!(table.rows(Tab::Top).len(), 2);
@@ -1094,6 +1164,43 @@ mod tests {
     }
 
     #[test]
+    fn lost_plays_sort_by_the_pp_they_lost() {
+        let mut table = Table::in_zone(
+            &scan(
+                vec![
+                    lost(400.0, 390.0, "A", "small loss", ""),
+                    lost(300.0, 200.0, "A", "big loss", ""),
+                    lost(350.0, 320.0, "A", "middle loss", ""),
+                ],
+                None,
+            ),
+            &TimeZone::UTC,
+        );
+        let titles = |table: &Table| -> Vec<String> {
+            table
+                .rows(Tab::Lost)
+                .iter()
+                .map(|item| item.title.clone())
+                .collect()
+        };
+        table.order_lost(true);
+        assert_eq!(titles(&table), ["big loss", "middle loss", "small loss"]);
+        assert_eq!(table.sorting(Tab::Lost), (Column::Loss, true));
+        table.order_lost(false);
+        assert_eq!(titles(&table), ["small loss", "middle loss", "big loss"]);
+        assert_eq!(table.sorting(Tab::Lost), (Column::Pp, true));
+    }
+
+    #[test]
+    fn sums_of_pp_have_one_decimal_and_a_sign() {
+        assert_eq!(signed_pp(1126.04), "+1,126.0 pp");
+        assert_eq!(signed_pp(0.0), "+0.0 pp");
+        assert_eq!(signed_pp(-0.04), "+0.0 pp");
+        assert_eq!(signed_pp(-12.35), "\u{2212}12.4 pp");
+        assert_eq!(signed_pp(0.96), "+1.0 pp");
+    }
+
+    #[test]
     #[ignore = "timing check, run with --release -- --ignored"]
     fn sorting_and_search_on_20000_rows_take_under_50_ms() {
         let rows: Vec<LostRow> = (0..20_000)
@@ -1115,6 +1222,7 @@ mod tests {
             Column::Score,
             Column::Accuracy,
             Column::Pp,
+            Column::Loss,
         ] {
             let one = Instant::now();
             table.sort(Tab::Lost, column);

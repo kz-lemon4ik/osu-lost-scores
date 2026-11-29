@@ -29,7 +29,7 @@ export component TermsSheet inherits Rectangle {
             Text {
                 text: "New terms";
                 color: #ffffff;
-                font-size: 20px;
+                font-size: T.text-panel;
                 font-weight: 600;
             }
             Text {
@@ -38,15 +38,17 @@ export component TermsSheet inherits Rectangle {
                 font-size: T.text-body;
                 wrap: word-wrap;
             }
-            AgreeLine { }
+            AgreeLine {
+                sheet: true;
+            }
             HorizontalLayout {
                 spacing: 10px;
                 SecondaryButton {
                     height: 40px;
                     min-width: 120px;
                     text: "Log out";
-                    text-size: 16px;
                     danger: true;
+                    sheet: true;
                     clicked => {
                         State.ask-logout();
                     }
@@ -54,6 +56,7 @@ export component TermsSheet inherits Rectangle {
                 PrimaryButton {
                     height: 40px;
                     text: "Continue";
+                    sheet: true;
                     enabled: State.terms-ticked;
                     clicked => {
                         State.agree-terms();

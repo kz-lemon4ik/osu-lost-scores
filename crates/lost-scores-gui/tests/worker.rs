@@ -465,7 +465,10 @@ fn a_server_error_on_the_lookup_is_reported_as_unreachable() {
 fn a_401_on_the_lookup_blames_the_keys_and_stops_early() {
     let _serial = serial();
     let (text, lines) = failure_text(&mut Fake::failing(401));
-    assert_eq!(text, "User not found or API keys are invalid");
+    assert_eq!(
+        text,
+        "osu! does not accept these keys: check the Client ID and Secret"
+    );
     assert!(lines.iter().all(|line| !line.contains("replays read")));
 }
 

@@ -1,7 +1,7 @@
 import { T } from "theme.slint";
 import { State } from "state.slint";
 import { BackButton, ScanSelector, ScansMenu } from "results.slint";
-import { EmptyState, HintArea } from "widgets.slint";
+import { EmptyState, HintArea, Segments } from "widgets.slint";
 import { MilestoneFrame, MilestonesChart, MilestonesLegend, ShareMilestoneLane, ShareMilestonePlay } from "share.slint";
 
 component ChartKey inherits HorizontalLayout {
@@ -372,51 +372,6 @@ export component ReworkBars inherits VerticalLayout {
     }
 }
 
-component Segments inherits HorizontalLayout {
-    in property <[string]> options;
-    in property <int> current;
-    in property <string> group;
-    callback picked(int);
-    spacing: 0px;
-    alignment: start;
-    Rectangle {
-        border-radius: 10px;
-        background: T.card;
-        HorizontalLayout {
-            padding: 3px;
-            spacing: 2px;
-            for option[index] in root.options: Rectangle {
-                border-radius: 8px;
-                border-width: 2px;
-                border-color: index == root.current ? #a28aea : #a28aea00;
-                background: index == root.current ? #3a3445 : #3a344500;
-                animate border-color, background { duration: 180ms; easing: ease-out; }
-                min-width: label.preferred-width + 28px;
-                height: 32px;
-                label := Text {
-                    text: option;
-                    color: index == root.current ? #ffffff : T.k;
-                    font-size: T.text-body;
-                    font-weight: 600;
-                    horizontal-alignment: center;
-                    vertical-alignment: center;
-                }
-                TouchArea {
-                    accessible-role: button;
-                    accessible-label: root.group + ": " + option;
-                    accessible-action-default => {
-                        root.picked(index);
-                    }
-                    mouse-cursor: pointer;
-                    clicked => {
-                        root.picked(index);
-                    }
-                }
-            }
-        }
-    }
-}
-
 component MilestoneCard inherits Rectangle {
     in property <ShareMilestonePlay> play;
     property <bool> hovered;
@@ -536,7 +491,7 @@ component MilestoneCard inherits Rectangle {
                 Text {
                     text: m.text;
                     color: T.ink;
-                    font-size: 11px;
+                    font-size: T.text-micro;
                     font-weight: 600;
                 }
             }
@@ -579,7 +534,7 @@ component WindowLanes inherits VerticalLayout {
             Text {
                 text: lane.pp;
                 color: #ffffff;
-                font-size: 24px;
+                font-size: T.text-stat;
                 font-weight: 600;
                 vertical-alignment: center;
                 horizontal-alignment: center;
@@ -621,7 +576,7 @@ component AccountRows inherits Rectangle {
             Text {
                 text: row.label;
                 color: #ffffff;
-                font-size: 20px;
+                font-size: T.text-panel;
                 font-weight: 600;
                 vertical-alignment: center;
                 horizontal-alignment: center;
