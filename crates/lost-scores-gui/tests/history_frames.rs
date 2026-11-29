@@ -415,7 +415,11 @@ fn render_history_frames() {
     state.set_scan_date("24 Nov 2026".into());
     state.set_status("Scan finished: 338 lost plays, 238 on ranked maps".into());
     state.set_progress(1.0);
-    state.set_tile_lost("238".into());
+    state.set_tile_lost("338".into());
+    state.set_summary_lost("58".into());
+    state.set_summary_reworks("\u{2248}\u{2212}597".into());
+    state.set_summary_reworks_tone(3);
+    state.set_summary_peak("8,580".into());
     history_panel::show(&state, Some(&view));
     history_panel::milestones(&state, Some(&fixture()), None, &TimeZone::UTC);
     let shown = Rc::new((fixture(), view.clone()));

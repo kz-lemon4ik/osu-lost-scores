@@ -95,15 +95,15 @@ component Tile inherits Rectangle {
         }
     }
     if root.compact: HorizontalLayout {
-        padding-left: 12px;
-        padding-right: 10px;
-        spacing: 10px;
+        padding-left: 10px;
+        padding-right: 8px;
+        spacing: 8px;
         VerticalLayout {
             alignment: center;
             Image {
                 source: root.icon;
-                width: 22px;
-                height: 22px;
+                width: 20px;
+                height: 20px;
                 image-fit: contain;
                 colorize: root.selected ? #967edd : T.ibicon;
             }
@@ -115,7 +115,7 @@ component Tile inherits Rectangle {
                 accessible-role: none;
                 text: root.title;
                 color: #ffffff;
-                font-size: 14px;
+                font-size: 13px;
                 font-weight: 600;
                 overflow: elide;
             }
