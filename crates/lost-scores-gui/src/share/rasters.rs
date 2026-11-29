@@ -235,7 +235,7 @@ impl CoverKey {
         })
     }
 
-    fn file(&self, cache_dir: &Path) -> PathBuf {
+    pub fn file(&self, cache_dir: &Path) -> PathBuf {
         match self {
             Self::Set(set_id) => cache_dir.join(format!("{set_id}.jpg")),
             Self::Map(md5) => cache_dir.join(format!("map-{md5}.jpg")),

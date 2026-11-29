@@ -42,6 +42,7 @@ pub enum Step {
 #[derive(Clone, Debug, PartialEq)]
 pub enum Event {
     Log(String),
+    CoversReady,
     Progress {
         step: Step,
         done: usize,

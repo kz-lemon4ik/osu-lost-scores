@@ -228,7 +228,7 @@ fn log_lines(events: &[Event]) -> Vec<&str> {
         .iter()
         .filter_map(|event| match event {
             Event::Log(line) => Some(line.as_str()),
-            Event::Progress { .. } => None,
+            Event::Progress { .. } | Event::CoversReady => None,
         })
         .collect()
 }

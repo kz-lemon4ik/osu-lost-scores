@@ -35,6 +35,7 @@ use crate::previews::{Wanted, picture_tops, plan, render_all, step_target};
 use crate::scan::{LOGIN_EXPIRED, NEEDS_ACCOUNT, NEEDS_FOLDER, Phase, ScanState, check_folders};
 use crate::scans::{delete_folders, older_done, older_prompt, reread};
 use crate::send::{self, Call, Courier, Reply};
+use crate::share::rasters::{self, CoverKey, HttpFetch};
 use crate::share::render::{PICTURES_VERSION, ShareImage, drawn_version, images_in};
 use crate::share::upload::{self, Choices};
 use crate::table::{Column, Tab, Table, when, when_short};
@@ -56,6 +57,8 @@ const COPIED_FOR: Duration = Duration::from_secs(2);
 const PICTURES_DONE_FOR: Duration = Duration::from_secs(4);
 const PICTURES_FAILED_FOR: Duration = Duration::from_secs(6);
 const PREVIEW_DEBOUNCE: Duration = Duration::from_millis(150);
+
+type CoverFetcher = Arc<dyn Fn(&[CoverKey], &Path) + Send + Sync>;
 
 struct Session {
     window: MainWindow,
@@ -85,6 +88,7 @@ struct Session {
     shown_player: Cell<Option<u32>>,
     card_player: Cell<Option<u32>>,
     redraws: Cell<bool>,
+    cover_fetcher: RefCell<Option<CoverFetcher>>,
     redrawn: RefCell<HashSet<PathBuf>>,
     open_row: Cell<usize>,
     timeline: RefCell<Option<lost_scores_app::timeline::SavedTimeline>>,
@@ -248,6 +252,7 @@ impl Session {
             shown_player: Cell::new(None),
             card_player: Cell::new(None),
             redraws: Cell::new(false),
+            cover_fetcher: RefCell::new(None),
             redrawn: RefCell::new(HashSet::new()),
             open_row: Cell::new(0),
             timeline: RefCell::new(None),
@@ -263,6 +268,9 @@ pub fn run_with(prepare: impl FnOnce(&MainWindow)) -> Result<()> {
     prepare(&window);
     let session = Session::create(&window);
     session.redraws.set(true);
+    *session.cover_fetcher.borrow_mut() = Some(Arc::new(|keys, dir| {
+        rasters::covers(keys, dir, None, &mut HttpFetch::new(), &mut |_, _| {});
+    }));
     let closed = session.closed.clone();
     let leaving = session.clone();
     window.window().on_close_requested(move || {
@@ -797,6 +805,30 @@ impl Session {
         state.on_check_updates(move || session.check_updates(true));
     }
 
+    fn fetch_history_covers(&self) {
+        let (Some(fetcher), Some(dir)) = (self.cover_fetcher.borrow().clone(), cache::covers_dir())
+        else {
+            return;
+        };
+        let keys: Vec<CoverKey> = self
+            .timeline
+            .borrow()
+            .as_ref()
+            .map(crate::history_panel::cover_keys)
+            .unwrap_or_default()
+            .into_iter()
+            .filter(|key| !key.file(&dir).is_file())
+            .collect();
+        if keys.is_empty() || self.busy() {
+            return;
+        }
+        let weak = self.weak.clone();
+        thread::spawn(move || {
+            fetcher(&keys, &dir);
+            on_ui(&weak, |app| app.refresh_history_covers());
+        });
+    }
+
     fn clear_cache(&self) {
         self.window.global::<State>().set_cache_confirm_open(false);
         let Some(root) = setup::cache_root() else {
@@ -804,9 +836,17 @@ impl Session {
             return;
         };
         match cache::clear(&root) {
-            Ok(removed) => self.log(&format!("Cache cleared: {removed} files removed")),
-            Err(error) => self.log(&format!("Could not clear the cache: {error:#}")),
+            Ok(removed) => {
+                self.log(&format!("Cache cleared: {removed} files removed"));
+                self.toast("Cache cleared");
+            }
+            Err(error) => {
+                self.log(&format!("Could not clear the cache: {error:#}"));
+                self.toast("Could not clear the cache");
+            }
         }
+        self.refresh_history_covers();
+        self.fetch_history_covers();
     }
 
     fn check_updates(self: &Rc<Self>, asked: bool) {
@@ -2398,13 +2438,7 @@ impl Session {
     fn handle(self: &Rc<Self>, message: Message) {
         match message {
             Message::Event(event) => {
-                let covers_ready = matches!(
-                    event,
-                    pipeline::Event::Progress {
-                        step: pipeline::Step::Images,
-                        ..
-                    }
-                );
+                let covers_ready = matches!(event, pipeline::Event::CoversReady);
                 self.scan.borrow_mut().apply(&event, clock_now());
                 if covers_ready {
                     self.refresh_history_covers();
@@ -2621,6 +2655,7 @@ impl Session {
         self.show_card(scan);
         self.show_coverage(scan);
         self.redraw_history();
+        self.fetch_history_covers();
         self.window.global::<State>().set_history_busy(false);
     }
 
@@ -4792,7 +4827,9 @@ mod tests {
 
     #[test]
     fn history_picks_up_milestone_covers_once_they_are_ready() {
+        let _files = files();
         let (window, session, _root) = session(650.0);
+        forget_covers();
         let state = window.global::<State>();
         let mut scan = saved_scan();
         scan.timeline = Some(small_timeline());
@@ -4803,13 +4840,104 @@ mod tests {
         image::RgbImage::from_pixel(64, 18, image::Rgb([120, 90, 200]))
             .save(dir.join("4242.jpg"))
             .unwrap();
-        session.handle(Message::Event(lost_scores_app::pipeline::Event::Progress {
-            step: lost_scores_app::pipeline::Step::Images,
-            done: 0,
-            total: 1,
-        }));
+        session.handle(Message::Event(
+            lost_scores_app::pipeline::Event::CoversReady,
+        ));
         assert_ne!(card_centre(&state), [91, 72, 147]);
         assert!(state.get_chart_medals().row_data(0).unwrap().has_cover);
+    }
+
+    fn forget_covers() {
+        let dir = lost_scores_app::cache::covers_dir().unwrap();
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    type Asked = std::sync::mpsc::Receiver<Vec<crate::share::rasters::CoverKey>>;
+
+    fn covers_from_a_stub(session: &Session) -> Asked {
+        let (sent, asked) = std::sync::mpsc::channel();
+        *session.cover_fetcher.borrow_mut() = Some(std::sync::Arc::new(
+            move |keys: &[crate::share::rasters::CoverKey], dir: &Path| {
+                std::fs::create_dir_all(dir).unwrap();
+                for key in keys {
+                    image::RgbImage::from_pixel(64, 18, image::Rgb([120, 90, 200]))
+                        .save(key.file(dir))
+                        .unwrap();
+                }
+                sent.send(keys.to_vec()).unwrap();
+            },
+        ));
+        asked
+    }
+
+    #[test]
+    fn a_scan_shown_without_its_covers_fetches_the_missing_ones_once() {
+        use crate::share::rasters::CoverKey;
+
+        let _files = files();
+        let (_window, session, _root) = session(650.0);
+        forget_covers();
+        let asked = covers_from_a_stub(&session);
+        let wait = std::time::Duration::from_secs(5);
+        let mut scan = saved_scan();
+        scan.timeline = Some(small_timeline());
+        session.show_scan(0, None, &scan);
+        assert_eq!(asked.recv_timeout(wait).unwrap(), [CoverKey::Set(4242)]);
+        session.show_scan(0, None, &scan);
+        assert!(
+            asked
+                .recv_timeout(std::time::Duration::from_millis(300))
+                .is_err(),
+            "the cover is there already"
+        );
+    }
+
+    #[test]
+    fn clearing_the_cache_fetches_the_covers_of_the_shown_scan_again() {
+        use crate::share::rasters::CoverKey;
+
+        let _files = files();
+        let (window, session, _root) = session(650.0);
+        forget_covers();
+        let state = window.global::<State>();
+        let dir = lost_scores_app::cache::covers_dir().unwrap();
+        std::fs::create_dir_all(&dir).unwrap();
+        image::RgbImage::from_pixel(64, 18, image::Rgb([120, 90, 200]))
+            .save(dir.join("4242.jpg"))
+            .unwrap();
+        let mut scan = saved_scan();
+        scan.timeline = Some(small_timeline());
+        session.show_scan(0, None, &scan);
+        assert_ne!(card_centre(&state), [91, 72, 147]);
+        let asked = covers_from_a_stub(&session);
+        session.clear_cache();
+        assert_eq!(state.get_copied_text(), "Cache cleared");
+        let wait = std::time::Duration::from_secs(5);
+        assert_eq!(asked.recv_timeout(wait).unwrap(), [CoverKey::Set(4242)]);
+        session.refresh_history_covers();
+        assert_ne!(card_centre(&state), [91, 72, 147]);
+    }
+
+    #[test]
+    fn a_running_scan_fetches_its_own_covers() {
+        let _files = files();
+        let (_window, session, root) = session(650.0);
+        forget_covers();
+        let asked = covers_from_a_stub(&session);
+        begin(&session);
+        let mut scan = saved_scan();
+        scan.timeline = Some(small_timeline());
+        let folder = scan_folder(root.path(), false);
+        session.handle(Message::Finished(Box::new(Finished {
+            scan: scan.clone(),
+            folder: folder.clone(),
+        })));
+        session.handle(Message::History(Box::new(Finished { scan, folder })));
+        assert!(
+            asked
+                .recv_timeout(std::time::Duration::from_millis(300))
+                .is_err()
+        );
     }
 
     fn scan_ends(session: &std::rc::Rc<Session>, folder: &Path) {

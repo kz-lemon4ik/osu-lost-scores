@@ -422,6 +422,7 @@ pub fn create_images(
             ))),
         }
     }
+    events(Event::CoversReady);
     events(Event::Progress {
         step: Step::Images,
         done: 0,

@@ -10,7 +10,7 @@ use std::sync::{Mutex, MutexGuard};
 use anyhow::Result;
 use lost_scores_app::history::{self, SavedScan};
 use lost_scores_app::online::Player;
-use lost_scores_app::pipeline::{Api, Event, Source};
+use lost_scores_app::pipeline::{Api, Event, Source, Step};
 use lost_scores_app::rows::{Hits, LostRow};
 use lost_scores_app::timeline::{CoverageKind, MonthPlays, SavedFirst, SavedTimeline};
 use lost_scores_core::grade::Grade;
@@ -865,7 +865,31 @@ fn history_milestones_get_their_covers_with_the_scan() {
         partial: false,
     });
     let mut fetch = Pictures { asked: Vec::new() };
-    create_images(&job, &scan, root.path(), None, &mut |_| {}, &mut fetch);
+    let mut heard = Vec::new();
+    create_images(
+        &job,
+        &scan,
+        root.path(),
+        None,
+        &mut |event| heard.push(event),
+        &mut fetch,
+    );
+    let last_cover = heard
+        .iter()
+        .rposition(|event| {
+            matches!(
+                event,
+                Event::Progress {
+                    step: Step::Covers,
+                    ..
+                }
+            )
+        })
+        .unwrap();
+    assert!(
+        matches!(heard[last_cover + 1], Event::CoversReady),
+        "the covers are announced by themselves, the next step may be left out"
+    );
     for set_id in [101, 4242, 4343] {
         assert!(
             fetch.asked.contains(&cover_url(set_id)),

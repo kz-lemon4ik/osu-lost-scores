@@ -62,6 +62,7 @@ impl Printer {
 
     pub fn handle(&mut self, event: Event) {
         match event {
+            Event::CoversReady => {}
             Event::Log(line) => {
                 self.clear();
                 eprintln!("{line}");

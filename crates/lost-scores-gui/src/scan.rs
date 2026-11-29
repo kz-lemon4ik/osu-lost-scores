@@ -62,6 +62,7 @@ impl ScanState {
     pub fn apply(&mut self, event: &Event, clock: (u8, u8, u8)) {
         match event {
             Event::Log(text) => self.log.push(stamp(clock, text)),
+            Event::CoversReady => {}
             Event::Progress { .. } if self.stopping => {}
             Event::Progress { step, done, total } => {
                 if matches!(step, Step::Catalog | Step::Refresh) {

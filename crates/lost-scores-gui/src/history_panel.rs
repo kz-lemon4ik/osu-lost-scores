@@ -179,6 +179,7 @@ pub fn cover_keys(timeline: &SavedTimeline) -> Vec<CoverKey> {
 fn cover(covers: Option<&Path>, set_id: u32) -> (Image, bool) {
     covers
         .map(|dir| dir.join(format!("{set_id}.jpg")))
+        .filter(|path| path.is_file())
         .and_then(|path| Image::load_from_path(&path).ok())
         .map_or_else(|| (Image::default(), false), |image| (image, true))
 }
