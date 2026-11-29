@@ -34,7 +34,7 @@ use crate::scan::{LOGIN_EXPIRED, NEEDS_ACCOUNT, NEEDS_FOLDER, Phase, ScanState, 
 use crate::scans::{delete_folders, older_done, older_prompt, reread};
 use crate::send::{self, Call, Courier, Reply};
 use crate::share::render::{ShareImage, images_in};
-use crate::share::upload::{self, Choices, Consent};
+use crate::share::upload::{self, Choices};
 use crate::table::{Column, Tab, Table, tone, when, when_short};
 use crate::update::{self, Outcome};
 use crate::view::{RowsModel, foot, mods_width};
@@ -90,7 +90,6 @@ struct Session {
     clipboard: RefCell<Clipboard>,
     copied: slint::Timer,
     pictures_reset: slint::Timer,
-    consent: Cell<Consent>,
     choices: RefCell<Choices>,
     uploading: Cell<bool>,
     pending_delete: RefCell<Option<Removal>>,
@@ -99,8 +98,6 @@ struct Session {
     revoker: RefCell<Revoker>,
     courier: RefCell<Courier>,
     sent_epoch: Cell<u64>,
-    offered: RefCell<Option<PathBuf>>,
-    declined: RefCell<Option<PathBuf>>,
     publish_next: Cell<bool>,
     quiet_next: Cell<bool>,
     replays_next: RefCell<Option<PathBuf>>,
@@ -175,7 +172,6 @@ impl Session {
             clipboard: RefCell::new(Clipboard::system()),
             copied: slint::Timer::default(),
             pictures_reset: slint::Timer::default(),
-            consent: Cell::new(Consent::new(false)),
             choices: RefCell::new(Choices::default()),
             uploading: Cell::new(false),
             pending_delete: RefCell::new(None),
@@ -190,8 +186,6 @@ impl Session {
             })),
             courier: RefCell::new(send::over_http()),
             sent_epoch: Cell::new(0),
-            offered: RefCell::new(None),
-            declined: RefCell::new(None),
             publish_next: Cell::new(false),
             quiet_next: Cell::new(false),
             replays_next: RefCell::new(None),
@@ -300,7 +294,6 @@ impl Session {
         {
             let settings = self.settings.borrow();
             state.set_scores_to_show(i32::from(clamped_scores(settings.scores_to_show)));
-            self.consent.set(Consent::new(settings.pictures_confirmed));
         }
         self.show_tab(self.tab.get());
         self.bind(&state);
@@ -568,31 +561,6 @@ impl Session {
         state.on_upload_all(move || session.ask_upload_all());
         let session = self.clone();
         state.on_agree_terms(move || session.agree_terms());
-        let session = self.clone();
-        state.on_confirm_upload(move |remember| session.confirm_upload(remember));
-        let session = self.clone();
-        state.on_cancel_upload(move || session.cancel_upload());
-        let session = self.clone();
-        state.on_publish_scan(move || session.send_about(Call::Publish));
-        let session = self.clone();
-        state.on_unpublish_scan(move || session.send_about(Call::Unpublish));
-        let session = self.clone();
-        state.on_ask_unsend(move || session.ask_unsend());
-        let session = self.clone();
-        state.on_confirm_unsend(move || session.confirm_unsend());
-        let session = self.clone();
-        state.on_publish_offer(move || session.publish_offer());
-        let session = self.clone();
-        state.on_share(move || session.share());
-        let session = self.clone();
-        state.on_dismiss_offer(move || session.dismiss_offer());
-        let session = self.clone();
-        state.on_cancel_unsend(move || {
-            session
-                .window
-                .global::<State>()
-                .set_unsend_confirm_open(false);
-        });
     }
 
     fn bind_extras(self: &Rc<Self>, state: &State<'_>) {
@@ -1033,7 +1001,6 @@ impl Session {
             sent.as_ref()
                 .is_some_and(|sent| matches!(sent.status.as_str(), "hidden" | "rejected")),
         );
-        state.set_replays_in_top(self.top_rows.borrow().len() as i32);
         let marks: Vec<(usize, i32)> = sent
             .iter()
             .flat_map(|sent| {
@@ -1045,55 +1012,6 @@ impl Session {
             self.table.borrow_mut().set_replays(&marks);
             self.rows.refresh();
             *self.marks.borrow_mut() = marks;
-        }
-        let offered = self.offered.borrow().clone();
-        state.set_offer_shown(
-            !sent.as_ref().is_some_and(send::published)
-                && self.sending_login().is_some()
-                && offered.is_some()
-                && offered == *self.folder.borrow(),
-        );
-    }
-
-    fn offer(&self, folder: &Path, scan: &history::SavedScan) {
-        let declined = self.declined.borrow().as_deref() == Some(folder);
-        let offer = scan
-            .potential
-            .as_ref()
-            .and_then(send::offer)
-            .filter(|_| !declined);
-        *self.offered.borrow_mut() = offer.as_ref().map(|_| folder.to_path_buf());
-        let state = self.window.global::<State>();
-        state.set_offer_with_replays(false);
-        if let Some(offer) = offer {
-            state.set_offer_lost(offer.lost.into());
-            state.set_offer_before(offer.before.into());
-            state.set_offer_after(offer.after.into());
-        }
-        self.show_sent();
-    }
-
-    fn dismiss_offer(&self) {
-        let offered = self.offered.borrow_mut().take();
-        *self.declined.borrow_mut() = offered;
-        self.show_sent();
-    }
-
-    fn share(&self) {
-        let Some(folder) = self.folder.borrow().clone() else {
-            return;
-        };
-        let offered = history::load(&folder)
-            .ok()
-            .filter(|scan| scan.potential.as_ref().and_then(send::offer).is_some());
-        match offered {
-            Some(scan) => {
-                if self.declined.borrow().as_deref() == Some(folder.as_path()) {
-                    *self.declined.borrow_mut() = None;
-                }
-                self.offer(&folder, &scan);
-            }
-            None => self.publish_offer(),
         }
     }
 
@@ -1140,26 +1058,6 @@ impl Session {
         self.submit_scan();
         if !self.window.global::<State>().get_sending() {
             self.quiet_next.set(false);
-            self.publish_next.set(false);
-            self.replays_next.borrow_mut().take();
-        }
-    }
-
-    fn publish_offer(&self) {
-        let state = self.window.global::<State>();
-        let wanted = state.get_offer_with_replays() && !self.top_rows.borrow().is_empty();
-        *self.replays_next.borrow_mut() = self.folder.borrow().clone().filter(|_| wanted);
-        match self.shown_sent() {
-            Some(sent) if !send::published(&sent) => self.send_about(Call::Publish),
-            Some(_) => {}
-            None => {
-                self.publish_next.set(true);
-                self.submit_scan();
-            }
-        }
-        if state.get_sending() {
-            self.dismiss_offer();
-        } else {
             self.publish_next.set(false);
             self.replays_next.borrow_mut().take();
         }
@@ -1295,18 +1193,6 @@ impl Session {
         if let Some(sent) = self.shown_sent() {
             self.send(move |_| Ok(call(sent.id)));
         }
-    }
-
-    fn ask_unsend(&self) {
-        if self.shown_sent().is_some() {
-            self.close_popups();
-            self.window.global::<State>().set_unsend_confirm_open(true);
-        }
-    }
-
-    fn confirm_unsend(&self) {
-        self.window.global::<State>().set_unsend_confirm_open(false);
-        self.send_about(Call::Delete);
     }
 
     fn send(&self, call: impl FnOnce(&Path) -> Result<Call> + Send + 'static) {
@@ -1553,7 +1439,6 @@ impl Session {
     }
 
     fn ask_upload_all(self: &Rc<Self>) {
-        let state = self.window.global::<State>();
         if self.uploading.get() {
             self.toast("An upload is already running");
             return;
@@ -1573,35 +1458,10 @@ impl Session {
             self.toast("Only pictures of your own scans can be shared");
             return;
         }
-        if self.consent.get().must_ask() {
-            if self.choices.borrow_mut().hold_all() {
-                state.set_upload_confirm_open(true);
-            }
-        } else {
-            let images = self.choices.borrow().all().to_vec();
-            if !images.is_empty() {
-                self.upload_all(images, false);
-            }
+        let images = self.choices.borrow().all().to_vec();
+        if !images.is_empty() {
+            self.upload_all(images, false);
         }
-    }
-
-    fn confirm_upload(self: &Rc<Self>, remember: bool) {
-        self.window.global::<State>().set_upload_confirm_open(false);
-        let mut consent = self.consent.get();
-        consent.accept(remember);
-        self.consent.set(consent);
-        if remember {
-            self.change_settings(|settings| settings.pictures_confirmed = true);
-        }
-        let held = self.choices.borrow_mut().release();
-        if !held.is_empty() {
-            self.upload_all(held, false);
-        }
-    }
-
-    fn cancel_upload(&self) {
-        self.choices.borrow_mut().release();
-        self.window.global::<State>().set_upload_confirm_open(false);
     }
 
     fn upload_all(self: &Rc<Self>, images: Vec<ShareImage>, quiet: bool) {
@@ -2337,7 +2197,6 @@ impl Session {
                 self.reason.replace(done.scan.zero_reason());
                 self.show_results(&done.scan);
                 self.register(&done.folder, &done.scan);
-                self.offer(&done.folder, &done.scan);
                 self.window
                     .global::<State>()
                     .set_history_busy(done.scan.timeline.is_none());
@@ -2356,7 +2215,6 @@ impl Session {
                     self.reason.replace(done.scan.zero_reason());
                     self.show_results(&done.scan);
                     self.register(&done.folder, &done.scan);
-                    self.offer(&done.folder, &done.scan);
                 }
                 self.refresh_shared();
                 let (total, ranked) = self.counts.get();
@@ -3546,7 +3404,6 @@ mod tests {
                 .unwrap();
         }
         session.ask_upload_all();
-        assert!(!state.get_upload_confirm_open());
         assert_eq!(
             state.get_copied_text(),
             "Log in with osu! to share pictures"
@@ -3554,8 +3411,6 @@ mod tests {
         *session.login.borrow_mut() = Some(login());
         session.shown_player.set(Some(login().osu_id));
         session.ask_upload_all();
-        assert!(state.get_upload_confirm_open());
-        session.confirm_upload(false);
         assert_eq!(
             calls(&received, 2),
             ["tok picture lost true", "tok picture lost true"]
@@ -3575,7 +3430,6 @@ mod tests {
         *session.login.borrow_mut() = Some(login());
         session.shown_player.set(Some(5));
         session.ask_upload_all();
-        assert!(!state.get_upload_confirm_open());
         assert_eq!(
             state.get_copied_text(),
             "Only pictures of your own scans can be shared"
@@ -4889,46 +4743,6 @@ mod tests {
     }
 
     #[test]
-    fn the_offer_leaves_the_replays_out_until_asked() {
-        let (window, session, root) = keyless(650.0);
-        let state = window.global::<State>();
-        let received = record_calls(&session);
-        let folder = shown_replay_scan(&session, root.path(), None);
-        state.set_offer_with_replays(true);
-        session.offer(&folder, &replay_scan());
-        assert!(state.get_offer_shown());
-        assert!(!state.get_offer_with_replays());
-        state.invoke_publish_offer();
-        assert_eq!(calls(&received, 1), ["tok submit the shown scan"]);
-        session.answered(&folder, Ok(Reply::Sent(answer("private", "unverified"))));
-        assert_eq!(calls(&received, 1), ["tok publish abc"]);
-        session.answered(&folder, Ok(Reply::Sent(answer("public", "unverified"))));
-        let sent = history::submission(&folder, &login().server).unwrap();
-        assert!(sent.queued.is_empty());
-        assert_eq!(calls(&received, 0), Vec::<String>::new());
-    }
-
-    #[test]
-    fn publishing_from_the_offer_sends_the_replays_of_the_top() {
-        let (window, session, root) = keyless(650.0);
-        let state = window.global::<State>();
-        let received = record_calls(&session);
-        let folder = shown_replay_scan(&session, root.path(), None);
-        session.offer(&folder, &replay_scan());
-        assert!(state.get_offer_shown());
-        assert_eq!(state.get_replays_in_top(), 2);
-        state.set_offer_with_replays(true);
-        state.invoke_publish_offer();
-        assert_eq!(calls(&received, 1), ["tok submit the shown scan"]);
-        session.answered(&folder, Ok(Reply::Sent(answer("private", "unverified"))));
-        assert_eq!(calls(&received, 1), ["tok publish abc"]);
-        session.answered(&folder, Ok(Reply::Sent(answer("public", "unverified"))));
-        let sent = history::submission(&folder, &login().server).unwrap();
-        assert_eq!(sent.queued.into_iter().collect::<Vec<_>>(), [0, 1]);
-        assert_eq!(calls(&received, 1), ["tok replay abc 0"]);
-    }
-
-    #[test]
     fn a_shown_scan_marks_its_replays_and_sends_the_waiting_ones() {
         let (_window, session, root) = keyless(650.0);
         let received = record_calls(&session);
@@ -4952,30 +4766,6 @@ mod tests {
         assert_eq!(kept.visibility, "public");
         assert_eq!(kept.replays.get(&0).map(String::as_str), Some("aa"));
         assert!(kept.queued.is_empty());
-    }
-
-    #[test]
-    fn a_refused_publish_from_the_offer_shares_nothing_later() {
-        let (window, session, root) = keyless(650.0);
-        let state = window.global::<State>();
-        let received = record_calls(&session);
-        let folder = shown_replay_scan(&session, root.path(), None);
-        session.offer(&folder, &replay_scan());
-        state.invoke_publish_offer();
-        assert_eq!(calls(&received, 1), ["tok submit the shown scan"]);
-        session.answered(&folder, Err(ApiError::TooSoon { retry_after: 60 }.into()));
-        let private = Sent::new(&answer("private", "unverified"), &login().server);
-        history::remember(&folder, &private).unwrap();
-        state.invoke_publish_scan();
-        assert_eq!(calls(&received, 1), ["tok publish abc"]);
-        session.answered(&folder, Ok(Reply::Sent(answer("public", "unverified"))));
-        let sent = history::submission(&folder, &login().server).unwrap();
-        assert!(sent.queued.is_empty());
-        assert!(
-            received
-                .recv_timeout(std::time::Duration::from_millis(300))
-                .is_err()
-        );
     }
 
     #[test]
@@ -5087,7 +4877,6 @@ mod tests {
         let state = window.global::<State>();
         let received = record_calls(&session);
         let folder = shown_scan(&session, root.path(), None);
-        assert!(state.get_can_send());
         assert_eq!(state.get_sent_state(), "");
         session.submit_scan();
         assert!(state.get_sending());
@@ -5103,83 +4892,15 @@ mod tests {
     }
 
     #[test]
-    fn publishing_then_unpublishing_flips_the_state() {
-        let (window, session, root) = keyless(650.0);
-        let state = window.global::<State>();
-        let received = record_calls(&session);
-        let folder = shown_scan(&session, root.path(), Some(answer("private", "unverified")));
-        assert_eq!(state.get_sent_state(), "Private");
-        state.invoke_publish_scan();
-        assert_eq!(calls(&received, 2), ["tok list", "tok publish abc"]);
-        session.answered(&folder, Ok(Reply::Sent(answer("public", "unverified"))));
-        assert_eq!(state.get_sent_state(), "Published \u{b7} checking");
-        assert!(state.get_sent_public());
-        state.invoke_unpublish_scan();
-        assert_eq!(calls(&received, 1), ["tok unpublish abc"]);
-        session.answered(&folder, Ok(Reply::Sent(answer("private", "verified"))));
-        assert_eq!(state.get_sent_state(), "Private");
-        assert!(!state.get_sent_public());
-        assert_eq!(
-            history::submission(&folder, &login().server)
-                .unwrap()
-                .status,
-            "verified"
-        );
-    }
-
-    #[test]
-    fn deleting_asks_first_and_forgets_the_id() {
-        let (window, session, root) = keyless(650.0);
-        let state = window.global::<State>();
-        let received = record_calls(&session);
-        let folder = shown_scan(&session, root.path(), Some(answer("public", "unverified")));
-        state.invoke_ask_unsend();
-        assert!(state.get_unsend_confirm_open());
-        assert_eq!(calls(&received, 1), ["tok list"]);
-        state.invoke_confirm_unsend();
-        assert!(!state.get_unsend_confirm_open());
-        assert_eq!(calls(&received, 1), ["tok delete abc"]);
-        session.answered(&folder, Ok(Reply::Deleted));
-        assert_eq!(history::submission(&folder, &login().server), None);
-        assert_eq!(state.get_sent_state(), "");
-        state.invoke_ask_unsend();
-        state.invoke_cancel_unsend();
-        assert!(!state.get_unsend_confirm_open());
-    }
-
-    #[test]
     fn with_own_keys_sending_is_off() {
         let (window, session, root) = session(650.0);
         let state = window.global::<State>();
         state.set_own_keys(true);
         let received = record_calls(&session);
         shown_scan(&session, root.path(), None);
-        assert!(!state.get_can_send());
         session.submit_scan();
         assert!(!state.get_sending());
         assert_eq!(calls(&received, 0), Vec::<String>::new());
-    }
-
-    #[test]
-    fn the_share_hint_says_why_sharing_is_off() {
-        let (window, _session, _root) = session(650.0);
-        let state = window.global::<State>();
-        state.set_own_keys(true);
-        assert_eq!(
-            state.get_share_tip(),
-            "Sharing works only with the osu! login"
-        );
-        state.set_own_keys(false);
-        state.set_logged_in(false);
-        assert_eq!(state.get_share_tip(), "Log in with osu! to share scans");
-        state.set_logged_in(true);
-        state.set_busy(true);
-        assert_eq!(state.get_share_tip(), "Wait for the scan to finish");
-        state.set_busy(false);
-        assert_eq!(
-            state.get_share_tip(),
-            "Publish this scan in the Hall of Copium"
-        );
     }
 
     #[test]
@@ -5257,7 +4978,7 @@ mod tests {
         session.answered(&folder, Err(ApiError::LoginRequired.into()));
         assert!(!state.get_connected());
         assert_eq!(state.get_status(), LOGIN_EXPIRED);
-        assert!(!state.get_can_send());
+        assert!(session.sending_login().is_none());
     }
 
     #[test]
@@ -5316,7 +5037,7 @@ mod tests {
         let state = window.global::<State>();
         let received = record_calls(&session);
         let folder = shown_scan(&session, root.path(), Some(answer("private", "unverified")));
-        state.invoke_publish_scan();
+        session.send_about(Call::Publish);
         calls(&received, 2);
         session.answered(&folder, Err(ApiError::NotOnServer.into()));
         assert_eq!(state.get_sent_state(), "");
@@ -5502,97 +5223,6 @@ mod tests {
     }
 
     #[test]
-    fn share_brings_back_the_publish_card_and_publishes_the_saved_scan() {
-        let (window, session, root) = keyless(650.0);
-        let state = window.global::<State>();
-        let received = record_calls(&session);
-        begin(&session);
-        let folder = finished_scan(&session, root.path(), 110.8);
-        calls(&received, 1);
-        session.answered(&folder, Ok(Reply::Sent(answer("private", "unverified"))));
-        state.invoke_dismiss_offer();
-        assert!(!state.get_offer_shown());
-        state.invoke_share();
-        assert!(state.get_offer_shown());
-        state.invoke_publish_offer();
-        assert_eq!(calls(&received, 1), ["tok publish abc"]);
-        session.answered(&folder, Ok(Reply::Sent(answer("public", "unverified"))));
-        assert!(!state.get_offer_shown());
-        assert_eq!(state.get_sent_state(), "Published \u{b7} checking");
-    }
-
-    #[test]
-    fn share_with_nothing_lost_publishes_at_once() {
-        let (window, session, root) = keyless(650.0);
-        let state = window.global::<State>();
-        let received = record_calls(&session);
-        begin(&session);
-        let folder = finished_scan(&session, root.path(), 0.0);
-        calls(&received, 1);
-        session.answered(&folder, Ok(Reply::Sent(answer("private", "unverified"))));
-        state.invoke_share();
-        assert!(!state.get_offer_shown());
-        assert_eq!(calls(&received, 1), ["tok publish abc"]);
-    }
-
-    #[test]
-    fn a_fresh_scan_offers_the_hall_of_fame_until_answered() {
-        let (window, session, root) = keyless(650.0);
-        let state = window.global::<State>();
-        let _received = record_calls(&session);
-        begin(&session);
-        let folder = finished_scan(&session, root.path(), 110.8);
-        assert!(state.get_offer_shown());
-        assert_eq!(
-            (
-                state.get_offer_lost().to_string(),
-                state.get_offer_before().to_string(),
-                state.get_offer_after().to_string()
-            ),
-            ("111".into(), "8,557".into(), "8,668".into())
-        );
-        state.invoke_dismiss_offer();
-        assert!(!state.get_offer_shown());
-        session.show_scan(0, Some(folder), &saved_scan());
-        assert!(!state.get_offer_shown());
-    }
-
-    #[test]
-    fn publishing_from_the_offer_sends_then_publishes() {
-        let (window, session, root) = keyless(650.0);
-        let state = window.global::<State>();
-        let received = record_calls(&session);
-        begin(&session);
-        let folder = finished_scan(&session, root.path(), 110.8);
-        state.invoke_publish_offer();
-        assert!(!state.get_offer_shown());
-        assert_eq!(calls(&received, 1), ["tok submit the shown scan"]);
-        session.answered(&folder, Ok(Reply::Sent(answer("private", "unverified"))));
-        assert_eq!(calls(&received, 1), ["tok publish abc"]);
-        session.answered(&folder, Ok(Reply::Sent(answer("public", "unverified"))));
-        assert_eq!(state.get_sent_state(), "Published \u{b7} checking");
-        assert!(!state.get_offer_shown());
-    }
-
-    #[test]
-    fn with_own_keys_no_offer_is_made() {
-        let (window, session, root) = session(650.0);
-        let state = window.global::<State>();
-        begin(&session);
-        finished_scan(&session, root.path(), 110.8);
-        assert!(!state.get_offer_shown());
-    }
-
-    #[test]
-    fn a_scan_that_lost_no_pp_offers_nothing() {
-        let (window, session, root) = keyless(650.0);
-        let state = window.global::<State>();
-        begin(&session);
-        finished_scan(&session, root.path(), 0.2);
-        assert!(!state.get_offer_shown());
-    }
-
-    #[test]
     fn deleting_a_sent_scan_says_its_server_copy_stays() {
         let _files = files();
         let (window, session, _root) = keyless(650.0);
@@ -5643,20 +5273,5 @@ mod tests {
         session.cancel_delete();
         std::fs::remove_dir_all(older).unwrap();
         std::fs::remove_dir_all(newer).unwrap();
-    }
-
-    #[test]
-    fn a_declined_offer_stays_hidden_after_the_status_refresh() {
-        let (window, session, root) = keyless(650.0);
-        let state = window.global::<State>();
-        begin(&session);
-        let folder = finished_scan(&session, root.path(), 110.8);
-        state.invoke_dismiss_offer();
-        let scan = history::load(&folder).unwrap();
-        session.handle(Message::Refreshed(Some(Box::new(Finished {
-            scan,
-            folder,
-        }))));
-        assert!(!state.get_offer_shown());
     }
 }

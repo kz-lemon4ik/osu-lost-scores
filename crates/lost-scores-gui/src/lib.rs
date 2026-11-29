@@ -816,33 +816,6 @@ mod tests {
         }
     }
 
-    #[test]
-    fn the_upload_sheet_reports_the_checkbox() {
-        i_slint_backend_testing::init_no_event_loop();
-        let window = MainWindow::new().unwrap();
-        window.show().unwrap();
-        window.window().set_size(LogicalSize::new(650.0, 800.0));
-        let state = window.global::<State>();
-        let answers = Rc::new(std::cell::RefCell::new(Vec::new()));
-        let log = answers.clone();
-        state.on_confirm_upload(move |remember| log.borrow_mut().push(remember));
-        state.set_upload_confirm_open(true);
-        i_slint_backend_testing::mock_elapsed_time(std::time::Duration::from_millis(250));
-
-        let upload = || {
-            ElementHandle::find_by_accessible_label(&window, "Upload")
-                .next()
-                .unwrap()
-        };
-        upload().mock_single_click(PointerEventButton::Left);
-        ElementHandle::find_by_accessible_label(&window, "Don't ask again")
-            .next()
-            .unwrap()
-            .mock_single_click(PointerEventButton::Left);
-        upload().mock_single_click(PointerEventButton::Left);
-        assert_eq!(*answers.borrow(), [false, true]);
-    }
-
     fn press(window: &MainWindow, key: Key) {
         let text = SharedString::from(key);
         window
@@ -874,7 +847,6 @@ mod tests {
         state.on_confirm_delete(record("confirm-delete"));
         state.on_cancel_clear_cache(record("cancel-cache"));
         state.on_confirm_clear_cache(record("confirm-cache"));
-        state.on_cancel_upload(record("cancel-upload"));
         state.on_close_about(record("close-about"));
         state.on_back(record("back"));
         let searches = calls.clone();
@@ -885,8 +857,6 @@ mod tests {
                 "search-edited"
             })
         });
-        let uploads = calls.clone();
-        state.on_confirm_upload(move |_| uploads.borrow_mut().push("confirm-upload"));
         (window, calls)
     }
 
@@ -904,7 +874,6 @@ mod tests {
         for open in [
             State::set_confirm_open,
             State::set_delete_confirm_open,
-            State::set_unsend_confirm_open,
             State::set_cache_confirm_open,
         ] {
             open(&state, true);
@@ -1108,10 +1077,6 @@ mod tests {
             let calls = calls.clone();
             move || calls.borrow_mut().push(name)
         };
-        state.on_publish_offer(record("publish-offer"));
-        state.on_share(record("share"));
-        state.on_unpublish_scan(record("unpublish"));
-        state.on_ask_unsend(record("ask-unsend"));
         state.on_open_scan_folder(record("open-scan-folder"));
         state.set_has_results(true);
         state.set_show_results(true);
@@ -1185,6 +1150,29 @@ mod tests {
                 "select-scan-other"
             })
         });
+    }
+
+    #[test]
+    fn a_scan_only_tells_whether_it_is_published() {
+        let (window, _calls) = keyboard_window();
+        let state = window.global::<State>();
+        state.set_has_results(true);
+        state.set_show_results(true);
+        state.set_logged_in(true);
+        state.set_sent_state("Published \u{b7} checking".into());
+        state.set_sent_public(true);
+        settle();
+        let shown = |label: &str| ElementHandle::find_by_accessible_label(&window, label).count();
+        assert_eq!(shown("Published \u{b7} checking"), 1);
+        for label in [
+            "Share",
+            "Unpublish",
+            "Delete from the server",
+            "Publish",
+            "Not now",
+        ] {
+            assert_eq!(shown(label), 0, "{label}");
+        }
     }
 
     #[test]
@@ -1318,59 +1306,6 @@ mod tests {
     }
 
     #[test]
-    fn the_share_warning_works_without_a_mouse() {
-        let (window, calls) = results_window();
-        let state = window.global::<State>();
-        state.set_upload_confirm_open(true);
-        settle();
-        let remember: Vec<_> =
-            ElementHandle::find_by_accessible_label(&window, "Don't ask again").collect();
-        assert_eq!(remember.len(), 1);
-        assert_eq!(
-            remember[0].accessible_role(),
-            Some(AccessibleRole::Checkbox)
-        );
-        assert_eq!(remember[0].accessible_checked(), Some(false));
-        remember[0].invoke_accessible_default_action();
-        settle();
-        assert_eq!(remember[0].accessible_checked(), Some(true));
-        activate(&window, "Upload");
-        state.set_upload_confirm_open(true);
-        settle();
-        activate(&window, "Cancel");
-        assert_eq!(*calls.borrow(), ["confirm-upload", "cancel-upload"]);
-    }
-
-    #[test]
-    fn share_unpublish_and_delete_are_buttons() {
-        let (window, calls) = results_window();
-        let state = window.global::<State>();
-        assert!(
-            ElementHandle::find_by_accessible_label(&window, "Delete from the server")
-                .next()
-                .is_none()
-        );
-        activate(&window, "Share");
-        state.set_sent_state("Private".into());
-        settle();
-        activate(&window, "Delete from the server");
-        state.set_sent_state("Published \u{b7} checking".into());
-        state.set_sent_public(true);
-        settle();
-        assert!(
-            ElementHandle::find_by_accessible_label(&window, "Copy link to all")
-                .next()
-                .is_none()
-        );
-        activate(&window, "Unpublish");
-        activate(&window, "Delete from the server");
-        assert_eq!(
-            *calls.borrow(),
-            ["share", "ask-unsend", "unpublish", "ask-unsend"]
-        );
-    }
-
-    #[test]
     fn the_scan_menu_opens_with_one_scan_and_opens_its_folder() {
         let (window, calls) = results_window();
         let state = window.global::<State>();
@@ -1383,27 +1318,6 @@ mod tests {
         click_label(&window, "Open the scan folder");
         assert!(!state.get_scans_open());
         assert_eq!(*calls.borrow(), ["open-scan-folder"]);
-    }
-
-    #[test]
-    fn the_replay_box_on_the_card_reads_as_a_checkbox_and_toggles_from_its_text() {
-        let (window, _calls) = results_window();
-        let state = window.global::<State>();
-        state.set_offer_shown(true);
-        state.set_replays_in_top(1);
-        state.set_offer_with_replays(true);
-        settle();
-        let label = "Share the replay too";
-        let found: Vec<_> = ElementHandle::find_by_accessible_label(&window, label).collect();
-        assert_eq!(found.len(), 1);
-        assert_eq!(found[0].accessible_role(), Some(AccessibleRole::Checkbox));
-        assert_eq!(found[0].accessible_checked(), Some(true));
-        found[0].mock_single_click(PointerEventButton::Left);
-        settle();
-        assert!(!state.get_offer_with_replays());
-        found[0].invoke_accessible_default_action();
-        settle();
-        assert!(state.get_offer_with_replays());
     }
 
     #[test]
@@ -1703,18 +1617,6 @@ mod tests {
         assert!(calls.borrow().is_empty(), "{:?}", calls.borrow());
         press(&window, Key::Escape);
         assert_eq!(*calls.borrow(), ["cancel-keys"]);
-    }
-
-    #[test]
-    fn enter_never_uploads_but_escape_cancels_the_upload_sheet() {
-        let (window, calls) = keyboard_window();
-        let state = window.global::<State>();
-        state.set_upload_confirm_open(true);
-        settle();
-        press(&window, Key::Return);
-        assert!(calls.borrow().is_empty());
-        press(&window, Key::Escape);
-        assert_eq!(*calls.borrow(), ["cancel-upload"]);
     }
 
     #[test]

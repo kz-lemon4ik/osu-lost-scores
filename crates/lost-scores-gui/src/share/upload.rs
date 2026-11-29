@@ -29,33 +29,9 @@ pub fn webp_of(png: &[u8]) -> Result<Vec<u8>> {
     Ok(webp)
 }
 
-#[derive(Clone, Copy, Debug)]
-pub struct Consent {
-    remembered: bool,
-}
-
-impl Consent {
-    pub fn new(remembered: bool) -> Self {
-        Self { remembered }
-    }
-
-    pub fn must_ask(&self) -> bool {
-        !self.remembered
-    }
-
-    pub fn accept(&mut self, dont_ask_again: bool) {
-        self.remembered |= dont_ask_again;
-    }
-
-    pub fn remembered(&self) -> bool {
-        self.remembered
-    }
-}
-
 #[derive(Default)]
 pub struct Choices {
     shown: Vec<ShareImage>,
-    pending: Vec<ShareImage>,
 }
 
 impl Choices {
@@ -69,15 +45,6 @@ impl Choices {
 
     pub fn get(&self, index: usize) -> Option<ShareImage> {
         self.shown.get(index).cloned()
-    }
-
-    pub fn hold_all(&mut self) -> bool {
-        self.pending = self.shown.clone();
-        !self.pending.is_empty()
-    }
-
-    pub fn release(&mut self) -> Vec<ShareImage> {
-        std::mem::take(&mut self.pending)
     }
 }
 
@@ -133,7 +100,6 @@ pub fn progress_label(done: usize, total: usize) -> String {
 #[cfg(test)]
 mod tests {
     use std::io::Cursor;
-    use std::path::PathBuf;
 
     #[test]
     fn a_picture_too_tall_for_webp_says_what_to_change() {
@@ -151,8 +117,7 @@ mod tests {
     use image::{ImageFormat, Rgba, RgbaImage};
     use osu_api::Picture;
 
-    use super::{Choices, Consent, pictures_summary, progress_label, webp_of};
-    use crate::share::render::ShareImage;
+    use super::{pictures_summary, progress_label, webp_of};
 
     const PAGE: &str = "https://lost.lemon4ik.kz/pictures/7";
 
@@ -181,49 +146,6 @@ mod tests {
             .into_rgba8();
         assert_eq!(back, drawn);
         assert!(webp_of(b"not a png").is_err());
-    }
-
-    #[test]
-    fn the_first_upload_asks_first() {
-        let mut consent = Consent::new(false);
-        assert!(consent.must_ask());
-        consent.accept(false);
-        assert!(consent.must_ask());
-        assert!(!consent.remembered());
-        consent.accept(true);
-        assert!(!consent.must_ask());
-        assert!(consent.remembered());
-        assert!(!Consent::new(true).must_ask());
-    }
-
-    fn image(label: &'static str, kind: &'static str, path: &str) -> ShareImage {
-        ShareImage {
-            label,
-            kind,
-            section: "",
-            path: PathBuf::from(path),
-        }
-    }
-
-    #[test]
-    fn the_sheet_keeps_every_picture_it_was_shown_with() {
-        let mut choices = Choices::default();
-        choices.replace(vec![
-            image("Badge", "badge", "/a/badge.png"),
-            image("Lost Scores", "lost", "/a/lost.png"),
-        ]);
-        assert!(choices.hold_all());
-        choices.replace(vec![image("Lost Scores", "lost", "/b/lost.png")]);
-        assert_eq!(
-            choices.release(),
-            [
-                image("Badge", "badge", "/a/badge.png"),
-                image("Lost Scores", "lost", "/a/lost.png")
-            ]
-        );
-        assert!(choices.release().is_empty());
-        choices.replace(Vec::new());
-        assert!(!choices.hold_all());
     }
 
     #[test]

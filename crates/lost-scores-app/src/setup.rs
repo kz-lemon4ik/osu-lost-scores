@@ -28,7 +28,6 @@ pub struct Settings {
     pub check_missing: bool,
     pub show_lost_in_top_image: bool,
     pub scores_to_show: u16,
-    pub pictures_confirmed: bool,
     pub update_checked_at: Option<i64>,
     pub update_leftovers: Vec<PathBuf>,
     pub window_size: Option<(u32, u32)>,
@@ -44,7 +43,6 @@ impl Default for Settings {
             check_missing: false,
             show_lost_in_top_image: false,
             scores_to_show: DEFAULT_SCORES_TO_SHOW,
-            pictures_confirmed: false,
             update_checked_at: None,
             update_leftovers: Vec::new(),
             window_size: None,
@@ -244,8 +242,8 @@ mod tests {
     use std::fs;
 
     use super::{
-        Settings, UserConfig, load_settings, parse_scores_to_show, player, read_user_config,
-        save_settings, scores_to_show_typed, songs_dir,
+        Settings, TERMS_VERSION, UserConfig, load_settings, parse_scores_to_show, player,
+        read_user_config, save_settings, scores_to_show_typed, songs_dir,
     };
 
     #[test]
@@ -266,16 +264,25 @@ mod tests {
     }
 
     #[test]
-    fn the_pictures_answer_is_off_until_stored() {
+    fn the_terms_answer_is_off_until_stored_and_old_answers_are_dropped() {
         let dir = tempfile::tempdir().unwrap();
         let path = dir.path().join("config.json");
-        fs::write(&path, r#"{"scores_to_show":5,"catbox_confirmed":true}"#).unwrap();
+        fs::write(
+            &path,
+            r#"{"scores_to_show":5,"catbox_confirmed":true,"pictures_confirmed":true}"#,
+        )
+        .unwrap();
         let mut settings = load_settings(&path);
         assert_eq!(settings.scores_to_show, 5);
-        assert!(!settings.pictures_confirmed);
-        settings.pictures_confirmed = true;
+        assert_eq!(settings.terms_agreed, None);
+        settings.terms_agreed = Some(TERMS_VERSION.to_owned());
         save_settings(&path, &settings).unwrap();
-        assert!(load_settings(&path).pictures_confirmed);
+        let stored = fs::read_to_string(&path).unwrap();
+        assert!(!stored.contains("confirmed"), "{stored}");
+        assert_eq!(
+            load_settings(&path).terms_agreed.as_deref(),
+            Some(TERMS_VERSION)
+        );
     }
 
     #[test]

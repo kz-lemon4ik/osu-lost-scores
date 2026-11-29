@@ -145,8 +145,6 @@ export global State {
     callback history-view-picked(int);
     callback history-star-kind-picked(int);
     callback open-map(int);
-    in-out property <int> replays-in-top;
-    in-out property <bool> offer-with-replays;
     in-out property <string> osu-dir;
     in-out property <bool> busy;
     in-out property <string> status;
@@ -236,7 +234,6 @@ export global State {
     in-out property <[Preview]> previews;
     in-out property <bool> prev-picture-ok;
     in-out property <bool> next-picture-ok;
-    in-out property <bool> upload-confirm-open;
     in-out property <bool> delete-confirm-open;
     in-out property <string> delete-message;
     in-out property <string> sent-state;
@@ -244,13 +241,6 @@ export global State {
     in-out property <bool> sent-verified;
     in-out property <bool> sent-blocked;
     in-out property <bool> sending;
-    in-out property <bool> unsend-confirm-open;
-    in-out property <bool> offer-shown;
-    in-out property <string> offer-lost;
-    in-out property <string> offer-before;
-    in-out property <string> offer-after;
-    out property <bool> can-send: self.logged-in && !self.own-keys;
-    out property <string> share-tip: self.own-keys ? "Sharing works only with the osu! login" : !self.logged-in ? "Log in with osu! to share scans" : self.busy ? "Wait for the scan to finish" : "Publish this scan in the Hall of Copium";
 
     callback pick-folder();
     callback start-scan();
@@ -282,16 +272,6 @@ export global State {
     callback open-image(int);
     callback copy-image(int);
     callback upload-all();
-    callback confirm-upload(bool);
-    callback cancel-upload();
-    callback publish-scan();
-    callback unpublish-scan();
-    callback ask-unsend();
-    callback confirm-unsend();
-    callback cancel-unsend();
-    callback publish-offer();
-    callback share();
-    callback dismiss-offer();
     callback open-beatmap(int);
     callback copy-row(int);
     callback ask-clear-cache();

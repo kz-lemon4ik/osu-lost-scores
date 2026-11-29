@@ -448,6 +448,32 @@ component HeaderCell inherits Rectangle {
     }
 }
 
+component SentStatus inherits Rectangle {
+    width: row.preferred-width + 16px;
+    height: 40px;
+    row := HorizontalLayout {
+        x: 8px;
+        spacing: 8px;
+        alignment: center;
+        VerticalLayout {
+            alignment: center;
+            Rectangle {
+                width: 8px;
+                height: 8px;
+                border-radius: 4px;
+                background: State.sent-blocked ? T.down : (State.sent-verified ? T.up : (State.sent-public ? T.acc : T.meta));
+            }
+        }
+        Text {
+            text: State.sent-state;
+            color: T.k2;
+            font-size: T.text-meta;
+            font-weight: 600;
+            vertical-alignment: center;
+        }
+    }
+}
+
 export component BackButton inherits Rectangle {
     callback clicked;
     width: 42px;
@@ -606,252 +632,6 @@ component SearchToggle inherits VerticalLayout {
                 State.search-changed("");
             } else {
                 State.search-open = true;
-            }
-        }
-    }
-}
-
-component SendPill inherits Rectangle {
-    in property <string> text;
-    in property <string> tip;
-    in property <image> icon;
-    in property <bool> enabled: true;
-    in property <bool> marked;
-    in property <color> mark;
-    in property <bool> compact;
-    callback clicked;
-    width: row.preferred-width + 26px;
-    height: 40px;
-    border-radius: 10px;
-    background: T.btn;
-    opacity: root.enabled ? 1 : 0.45;
-    border-width: 2px;
-    border-color: root.enabled && ta.has-hover ? T.acc : transparent;
-    animate border-color { duration: 150ms; }
-    row := HorizontalLayout {
-        x: 13px;
-        width: parent.width - 26px;
-        spacing: 8px;
-        alignment: center;
-        if root.marked: VerticalLayout {
-            alignment: center;
-            Rectangle {
-                width: 8px;
-                height: 8px;
-                border-radius: 4px;
-                background: root.mark;
-            }
-        }
-        VerticalLayout {
-            alignment: center;
-            Image {
-                source: root.icon;
-                width: 18px;
-                height: 16px;
-                image-fit: contain;
-                colorize: #ffffff;
-            }
-        }
-        if !root.compact: Text {
-            accessible-role: none;
-            text: root.text;
-            color: #ffffff;
-            font-size: 14px;
-            font-weight: 600;
-            vertical-alignment: center;
-        }
-    }
-    ta := TipArea {
-        accessible-role: button;
-        accessible-label: root.text;
-        tip: root.tip;
-        anchor: root.absolute-position;
-        anchor-height: root.height;
-        mouse-cursor: root.enabled ? MouseCursor.pointer : MouseCursor.default;
-        clicked => {
-            if (root.enabled) {
-                root.clicked();
-            }
-        }
-    }
-}
-
-component TrashPill inherits Rectangle {
-    in property <bool> enabled: true;
-    width: 38px;
-    height: 40px;
-    border-radius: 10px;
-    background: T.btn;
-    opacity: root.enabled ? 1 : 0.45;
-    border-width: 2px;
-    border-color: root.enabled && ta.has-hover ? T.acc : transparent;
-    animate border-color { duration: 150ms; }
-    Image {
-        width: 16px;
-        height: 16px;
-        source: @image-url("../assets/i-trash.svg");
-        colorize: #ffffff;
-        image-fit: contain;
-    }
-    ta := TipArea {
-        accessible-role: button;
-        accessible-label: "Delete from the server";
-        tip: "Delete this scan from the Lost Scores server";
-        anchor: root.absolute-position;
-        anchor-height: root.height;
-        mouse-cursor: root.enabled ? MouseCursor.pointer : MouseCursor.default;
-        clicked => {
-            if (root.enabled) {
-                State.ask-unsend();
-            }
-        }
-    }
-}
-
-component SendButton inherits HorizontalLayout {
-    in property <bool> narrow;
-    property <bool> ready: State.can-send && !State.busy && !State.sending;
-    spacing: 4px;
-    if !State.sent-public: VerticalLayout {
-        alignment: center;
-        SendPill {
-            text: "Share";
-            icon: @image-url("../assets/i-cloud-up.svg");
-            enabled: root.ready;
-            tip: State.share-tip;
-            clicked => {
-                State.share();
-            }
-        }
-    }
-    if State.sent-public: VerticalLayout {
-        alignment: center;
-        SendPill {
-            text: "Unpublish";
-            icon: @image-url("../assets/i-eye-slash.svg");
-            marked: true;
-            mark: State.sent-blocked ? T.down : (State.sent-verified ? T.up : T.acc);
-            compact: root.narrow;
-            enabled: root.ready;
-            tip: State.sent-state;
-            clicked => {
-                State.unpublish-scan();
-            }
-        }
-    }
-    if State.sent-state != "": VerticalLayout {
-        alignment: center;
-        TrashPill {
-            enabled: root.ready;
-        }
-    }
-}
-
-component OfferCard inherits Rectangle {
-    height: body.preferred-height;
-    border-radius: 12px;
-    background: T.card;
-    border-width: 2px;
-    border-color: T.acc;
-    body := VerticalLayout {
-        padding: 16px;
-        spacing: 10px;
-        HorizontalLayout {
-            spacing: 10px;
-            alignment: start;
-            VerticalLayout {
-                alignment: center;
-                Image {
-                    source: @image-url("../assets/i-trend-down.svg");
-                    width: 26px;
-                    height: 26px;
-                    image-fit: contain;
-                    colorize: T.lost;
-                }
-            }
-            Text {
-                text: "Hall of Copium";
-                color: #ffffff;
-                font-size: 22px;
-                font-weight: 600;
-                vertical-alignment: center;
-            }
-        }
-        StyledText {
-            text: @markdown("You lost \{State.offer-lost} pp (\{State.offer-before} \u{2192} <font color=\"\{T.up}\">\{State.offer-after} pp</font>). Show it to other players?");
-            default-color: T.ftext;
-            default-font-size: 17px;
-        }
-        HorizontalLayout {
-            spacing: 10px;
-            if State.replays-in-top > 0: VerticalLayout {
-                alignment: center;
-                choice := Rectangle {
-                    property <string> label: State.replays-in-top == 1 ? "Share the replay too" : "Share \{State.replays-in-top} replays too";
-                    width: choice-row.preferred-width;
-                    height: choice-row.preferred-height;
-                    choice-row := HorizontalLayout {
-                        spacing: 10px;
-                        Rectangle {
-                            width: 22px;
-                            height: 22px;
-                            border-radius: 6px;
-                            background: State.offer-with-replays ? T.acc2 : T.tog;
-                            border-width: 1.5px;
-                            border-color: State.offer-with-replays ? T.acc : T.togb;
-                            if State.offer-with-replays: Image {
-                                x: 3px;
-                                y: 3px;
-                                width: 16px;
-                                height: 16px;
-                                source: @image-url("../assets/i-check.svg");
-                                colorize: #ffffff;
-                                image-fit: contain;
-                            }
-                        }
-                        Text {
-                            text: choice.label;
-                            accessible-role: none;
-                            color: T.ftext;
-                            font-size: 14px;
-                            vertical-alignment: center;
-                        }
-                    }
-                    TouchArea {
-                        accessible-role: checkbox;
-                        accessible-checked: State.offer-with-replays;
-                        accessible-label: choice.label;
-                        accessible-action-default => {
-                            State.offer-with-replays = !State.offer-with-replays;
-                        }
-                        mouse-cursor: pointer;
-                        clicked => {
-                            State.offer-with-replays = !State.offer-with-replays;
-                        }
-                    }
-                }
-            }
-            Rectangle {
-                horizontal-stretch: 1;
-            }
-            SecondaryButton {
-                width: 110px;
-                height: 40px;
-                text: "Not now";
-                text-size: 15px;
-                clicked => {
-                    State.dismiss-offer();
-                }
-            }
-            PrimaryButton {
-                width: 150px;
-                height: 40px;
-                text: "Publish";
-                enabled: State.can-send && !State.busy && !State.sending;
-                tip: State.busy ? "Wait for the scan to finish" : "Send this scan and show it in the Hall of Copium";
-                clicked => {
-                    State.publish-offer();
-                }
             }
         }
     }
@@ -1088,11 +868,6 @@ export component ResultsPanel inherits Rectangle {
     property <bool> tight: true;
     property <bool> split-foot: root.narrow && State.foot.length > 3;
     property <int> jump: State.jump-serial;
-    property <float> offer-t: State.has-results && State.offer-shown ? 1 : 0;
-    animate offer-t {
-        duration: 220ms;
-        easing: ease-out;
-    }
     init => {
         root.narrow = root.width < 980px;
         root.tight = root.width < 760px;
@@ -1153,26 +928,13 @@ export component ResultsPanel inherits Rectangle {
                     }
                 }
                 if State.has-results && !(root.narrow && self.searching): ScanSelector { }
-                if State.has-results && !(root.narrow && self.searching): SendButton {
-                narrow: root.tight;
-            }
+                if State.has-results && State.sent-state != "" && !self.searching: SentStatus { }
                 if !self.searching: Rectangle { horizontal-stretch: 1; }
                 if self.searching: SearchField {
                     horizontal-stretch: 1;
                     min-width: 120px;
                 }
                 if State.has-results: SearchToggle { }
-            }
-            offer-slot := Rectangle {
-                visible: root.offer-t > 0;
-                height: (12px + offer-card.preferred-height) * root.offer-t;
-                clip: true;
-                offer-card := OfferCard {
-                    y: 12px;
-                    width: parent.width;
-                    height: self.preferred-height;
-                    opacity: root.offer-t;
-                }
             }
         }
         if !State.has-results: EmptyState {

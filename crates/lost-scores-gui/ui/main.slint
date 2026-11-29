@@ -6,7 +6,6 @@ import { LogBox } from "log.slint";
 import { StartScan, ProgressBar, StatusLine } from "controls.slint";
 import { KeysSheet } from "keys.slint";
 import { ConfirmSheet } from "confirm.slint";
-import { UploadSheet } from "upload.slint";
 import { ResultsPanel } from "results.slint";
 import { Roster } from "hub.slint";
 import { PicturesPanel } from "pictures.slint";
@@ -52,7 +51,7 @@ export component MainWindow inherits Window {
     default-font-family: "Fredoka";
     default-font-size: 14px;
 
-    property <int> layers: (State.picture-menu-index >= 0 ? 1 : 0) + (State.scans-open ? 1 : 0) + (State.keys-open ? 1 : 0) + (State.confirm-open ? 1 : 0) + (State.upload-confirm-open ? 1 : 0) + (State.delete-confirm-open ? 1 : 0) + (State.unsend-confirm-open ? 1 : 0) + (State.cache-confirm-open ? 1 : 0) + (State.about-open ? 1 : 0) + (State.show-results && !root.two-columns ? 1 : 0) + ((State.feature == 2 || State.feature == 4) && !root.two-columns ? 1 : 0) + (State.log-open ? 1 : 0);
+    property <int> layers: (State.picture-menu-index >= 0 ? 1 : 0) + (State.scans-open ? 1 : 0) + (State.keys-open ? 1 : 0) + (State.confirm-open ? 1 : 0) + (State.delete-confirm-open ? 1 : 0) + (State.terms-open ? 1 : 0) + (State.cache-confirm-open ? 1 : 0) + (State.about-open ? 1 : 0) + (State.show-results && !root.two-columns ? 1 : 0) + ((State.feature == 2 || State.feature == 4) && !root.two-columns ? 1 : 0) + (State.log-open ? 1 : 0);
     changed layers => {
         keys.focus();
     }
@@ -90,10 +89,6 @@ export component MainWindow inherits Window {
                     State.cancel-clear-cache();
                 } else if (State.delete-confirm-open) {
                     State.cancel-delete();
-                } else if (State.unsend-confirm-open) {
-                    State.cancel-unsend();
-                } else if (State.upload-confirm-open) {
-                    State.cancel-upload();
                 } else if (State.confirm-open) {
                     State.cancel-logout();
                 } else if (State.keys-open) {
@@ -114,16 +109,16 @@ export component MainWindow inherits Window {
                 return accept;
             }
             if (event.text == Key.Return) {
-                if (State.upload-confirm-open) {
-                    return accept;
+                if (State.terms-open && !State.confirm-open) {
+                    if (State.terms-ticked) {
+                        State.agree-terms();
+                    }
                 } else if (State.about-open) {
                     State.close-about();
                 } else if (State.cache-confirm-open) {
                     State.confirm-clear-cache();
                 } else if (State.delete-confirm-open) {
                     State.confirm-delete();
-                } else if (State.unsend-confirm-open) {
-                    State.confirm-unsend();
                 } else if (State.confirm-open) {
                     State.confirm-logout();
                 } else if (State.keys-open) {
@@ -403,16 +398,6 @@ export component MainWindow inherits Window {
                 State.confirm-logout();
             }
         }
-        if State.upload-confirm-open: UploadSheet {
-            width: root.width;
-            height: root.height;
-            cancel => {
-                State.cancel-upload();
-            }
-            ok(remember) => {
-                State.confirm-upload(remember);
-            }
-        }
         if State.delete-confirm-open: ConfirmSheet {
             width: root.width;
             height: root.height;
@@ -423,18 +408,6 @@ export component MainWindow inherits Window {
             }
             ok => {
                 State.confirm-delete();
-            }
-        }
-        if State.unsend-confirm-open: ConfirmSheet {
-            width: root.width;
-            height: root.height;
-            message: "Delete this scan from the Lost Scores server? It stays in your scan history.";
-            ok-text: "Delete";
-            cancel => {
-                State.cancel-unsend();
-            }
-            ok => {
-                State.confirm-unsend();
             }
         }
         if State.cache-confirm-open: ConfirmSheet {

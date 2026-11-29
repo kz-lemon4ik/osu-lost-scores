@@ -719,15 +719,8 @@ fn render_results_snapshots() {
     state.set_show_results(true);
     state.set_logged_in(true);
     state.set_own_keys(false);
-    state.set_offer_lost("111".into());
-    state.set_offer_before("8,557".into());
-    state.set_offer_after("8,668".into());
-    state.set_offer_shown(true);
     state.set_feature(4);
     state.set_has_images(true);
-    draw(&surface, &dir.join("27-results-offer.png"));
-    draw_sized(&surface, TWO_COLUMNS, &dir.join("28-two-columns-offer.png"));
-    state.set_offer_shown(false);
     state.set_show_results(true);
     draw(&surface, &dir.join("40-switch-count-images.png"));
     draw_sized(
@@ -768,9 +761,6 @@ fn render_results_snapshots() {
     state.set_sent_blocked(false);
     state.set_sent_state("Published \u{b7} checking".into());
     draw_sized(&surface, WIDE, &dir.join("33-results-published-wide.png"));
-    state.set_unsend_confirm_open(true);
-    draw(&surface, &dir.join("34-unsend-confirm.png"));
-    state.set_unsend_confirm_open(false);
     state.set_sent_state("".into());
     state.set_sent_public(false);
     state.set_logged_in(false);
@@ -778,10 +768,6 @@ fn render_results_snapshots() {
     draw(&surface, &dir.join("35-results-own-keys.png"));
     state.set_own_keys(false);
     state.set_logged_in(true);
-    state.set_replays_in_top(12);
-    state.set_offer_shown(true);
-    draw(&surface, &dir.join("36-replays-offer.png"));
-    state.set_offer_shown(false);
     results.table.borrow_mut().set_replays(&[(3, 3), (4, 4)]);
     results.present(&state, &scan, Tab::Lost);
     state.set_sent_state("Published \u{b7} checking".into());
@@ -1065,9 +1051,6 @@ fn render_switch_snapshots() {
     );
     state.set_pictures_label("Copy link to all".into());
     state.set_pictures_busy(false);
-    state.set_upload_confirm_open(true);
-    draw_sized(&surface, LOGICAL, &dir.join("switch3-share-warning.png"));
-    state.set_upload_confirm_open(false);
     state.set_sent_state("".into());
     state.set_sent_public(false);
     state.set_scan_date("14 Nov 2026".into());
