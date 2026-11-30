@@ -670,6 +670,14 @@ pub fn chart_in(
         let x = vx(time);
         (x, curve.y_at(x))
     };
+    let inside = |moments: &[(i64, u32)]| -> Vec<(i64, u32)> {
+        moments
+            .iter()
+            .copied()
+            .filter(|(time, _)| (start..=end).contains(time))
+            .collect()
+    };
+    let (firsts, again) = (&inside(firsts), &inside(again));
     let mut taken = Taken::default();
     let firsts = marks(firsts, first_name, FIRST_LETTER, &at, (&mut taken, height));
     let again = marks(
@@ -846,6 +854,19 @@ mod tests {
 
     fn labels(marks: &[super::Mark]) -> Vec<&str> {
         marks.iter().map(|mark| mark.label.as_str()).collect()
+    }
+
+    #[test]
+    fn a_milestone_from_before_the_chart_starts_gets_no_mark_on_it() {
+        let shown = timeline();
+        let start = shown.points[0].time;
+        let drawn = |firsts: &[(i64, u32)]| {
+            let size = (f64::from(CHART_WIDTH), f64::from(CHART_HEIGHT));
+            let chart = chart_in(&shown, firsts, &|m| m.to_string(), firsts, size).unwrap();
+            (chart.firsts.len(), chart.again.len())
+        };
+        assert_eq!(drawn(&[(start - 86_400, 300)]), (0, 0));
+        assert_eq!(drawn(&[(start - 86_400, 300), (start, 400)]), (1, 1));
     }
 
     #[test]
