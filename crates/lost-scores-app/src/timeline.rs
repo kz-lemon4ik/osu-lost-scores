@@ -1116,6 +1116,27 @@ pub(crate) mod tests {
     }
 
     #[test]
+    fn one_covered_month_among_thousands_of_missing_plays_is_too_few() {
+        let mut counts = year_of_plays(2_000);
+        counts[5].count = 20;
+        let found = coverage(&replays_in(&[5], &counts), &counts, &POSSIBLE);
+        assert_eq!(found.kind, CoverageKind::None);
+        assert_eq!(found.first, Some(counts[5].time + 86_400));
+        counts[5].count = 190;
+        let enough: Vec<ScannedReplay> = replays_in(&[5; 8], &counts);
+        counts.truncate(6);
+        counts[0].count = 1_000;
+        counts[1].count = 0;
+        counts[2].count = 0;
+        counts[3].count = 0;
+        counts[4].count = 0;
+        assert_eq!(
+            coverage(&enough, &counts, &POSSIBLE).kind,
+            CoverageKind::Partial
+        );
+    }
+
+    #[test]
     fn a_month_with_one_replay_for_thousands_of_plays_is_not_covered() {
         let mut counts = year_of_plays(100);
         counts[0].count = 2_000;
