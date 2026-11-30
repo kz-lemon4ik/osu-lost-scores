@@ -132,12 +132,25 @@ export component ScoreSheet inherits Rectangle {
                             vertical-alignment: bottom;
                         }
                     }
-                    if State.score.loss != "": Text {
-                        text: State.score.loss;
-                        color: T.down;
-                        font-size: T.text-body;
-                        font-weight: 500;
-                        horizontal-alignment: right;
+                    if State.score.loss != "": HorizontalLayout {
+                        alignment: end;
+                        spacing: 4px;
+                        VerticalLayout {
+                            alignment: center;
+                            loss-arrow := Image {
+                                source: @image-url("../assets/i-trend-down.svg");
+                                width: 14px;
+                                height: 14px;
+                                image-fit: contain;
+                                colorize: T.down;
+                            }
+                        }
+                        Text {
+                            text: State.score.loss;
+                            color: T.down;
+                            font-size: T.text-body;
+                            font-weight: 500;
+                        }
                     }
                     if State.score.weight != "": Text {
                         text: State.score.weight;
@@ -237,7 +250,7 @@ export component ScoreSheet inherits Rectangle {
             }
             if State.score.kept != "": Rectangle {
                 border-radius: 12px;
-                background: State.score.loss != "" || State.score.status-icon == 3 ? T.row-lost : T.row;
+                background: State.score.loss != "" ? T.row-lost : T.row;
                 VerticalLayout {
                     padding: 12px;
                     padding-left: 14px;

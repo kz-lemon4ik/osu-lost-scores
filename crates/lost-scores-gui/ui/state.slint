@@ -316,6 +316,17 @@ export global State {
     in-out property <ScoreInfo> score;
     in-out property <bool> score-open;
     callback open-score(int);
+    in-out property <int> lost-ranked;
+    in-out property <int> lost-loved;
+    in-out property <int> lost-unranked;
+    in-out property <bool> pick-ranked: true;
+    in-out property <bool> pick-loved: true;
+    in-out property <bool> pick-unranked: true;
+    callback pick-status(int, bool);
+    in-out property <string> empty-title;
+    in-out property <string> empty-text;
+    in-out property <[string]> tab-labels: ["Lost plays", "Potential Top"];
+    in-out property <string> scan-player;
     callback copy-score();
     callback search-changed(string);
     callback select-scan(int);

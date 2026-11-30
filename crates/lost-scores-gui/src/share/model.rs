@@ -3,7 +3,6 @@ use lost_scores_app::history::SavedScan;
 use lost_scores_app::pipeline::PotentialResult;
 use lost_scores_app::rows::{mod_acronyms, thousands};
 use lost_scores_core::grade::Grade;
-use lost_scores_core::maps::MapStatus;
 
 use crate::share::rasters::CoverKey;
 use crate::share::stars::StarChoice;
@@ -100,7 +99,7 @@ pub fn lost_rows(scan: &SavedScan, options: &ShareOptions) -> Vec<ShareRow> {
                 pp: format!("{:.0}", row.pp),
                 sub_red: lost_text(row.pp, row.counted()),
                 lost: false,
-                mark: status_mark(Some(row.status), row.status == MapStatus::Loved).0,
+                mark: status_mark(Some(row.status)).0,
             }
         })
         .collect()
@@ -132,9 +131,12 @@ pub fn potential_rows(scan: &SavedScan, options: &ShareOptions) -> Vec<ShareRow>
             mods: mod_acronyms(&row.mods),
             accuracy: format!("{:.2}%", row.accuracy),
             pp: format!("{:.0}", row.pp),
-            sub_red: String::new(),
+            sub_red: row
+                .kept_pp
+                .filter(|_| row.lost)
+                .map_or_else(String::new, |kept| lost_text(row.pp, kept)),
             lost: row.lost,
-            mark: status_mark(Some(row.status), row.lost).0,
+            mark: status_mark(Some(row.status)).0,
         })
         .collect()
 }
@@ -458,7 +460,13 @@ mod tests {
                 lost(100.0, MapStatus::Graveyard, ""),
             ],
             Some(potential(
-                vec![weighted(1, true, ""), weighted(2, false, "")],
+                vec![
+                    PotentialRow {
+                        kept_pp: Some(300.0),
+                        ..weighted(1, true, "")
+                    },
+                    weighted(2, false, ""),
+                ],
                 Some(1),
             )),
         );
@@ -470,8 +478,16 @@ mod tests {
         );
         assert_eq!(
             marks(potential_rows(&shown, &options(10, true, false))),
-            [3, 1]
+            [1, 1]
         );
+        let losses = |rows: Vec<super::ShareRow>| {
+            rows.iter()
+                .map(|row| row.sub_red.clone())
+                .collect::<Vec<_>>()
+        };
+        let top = losses(potential_rows(&shown, &options(10, true, false)));
+        assert!(top[0].starts_with('\u{2212}'), "{top:?}");
+        assert_eq!(top[1], "");
     }
 
     #[test]

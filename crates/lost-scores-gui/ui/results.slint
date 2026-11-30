@@ -1,7 +1,7 @@
 import { ListView } from "std-widgets.slint";
 import { T } from "theme.slint";
 import { State, ScoreRow, FootItem } from "state.slint";
-import { EmptyState, IconButton, KeyFocus, Segments, TipArea, HintArea } from "widgets.slint";
+import { EmptyState, IconButton, KeyFocus, LabeledTick, Segments, TipArea, HintArea } from "widgets.slint";
 import { GradeArt, StatusMark } from "marks.slint";
 
 component TitleLine inherits Rectangle {
@@ -598,6 +598,13 @@ export component ScanSelector inherits Rectangle {
             font-weight: 600;
             vertical-alignment: center;
         }
+        if State.scan-player != "": Text {
+            text: State.scan-player;
+            color: T.k;
+            font-size: T.text-body;
+            font-weight: 500;
+            vertical-alignment: center;
+        }
         if State.scan-selected == 0 && State.scans.length > 1: Text {
             accessible-role: none;
             text: "latest";
@@ -923,6 +930,7 @@ component OrderSegments inherits Segments {
 
 export component ResultsPanel inherits Rectangle {
     in property <bool> show-back: false;
+    property <int> kinds: (State.lost-ranked > 0 ? 1 : 0) + (State.lost-loved > 0 ? 1 : 0) + (State.lost-unranked > 0 ? 1 : 0);
     property <bool> tight: true;
     property <bool> split-foot: root.tight && State.foot.length > 3;
     property <int> jump: State.jump-serial;
@@ -1044,7 +1052,7 @@ export component ResultsPanel inherits Rectangle {
                         vertical-alignment: center;
                     }
                     Segments {
-                        options: ["Lost plays", "Potential Top"];
+                        options: State.tab-labels;
                         current: State.tab;
                         group: "Lost scores";
                         picked(index) => {
@@ -1058,6 +1066,35 @@ export component ResultsPanel inherits Rectangle {
             if root.tight && State.tab == 0: HorizontalLayout {
                 alignment: start;
                 OrderSegments { }
+            }
+            if State.tab == 0 && root.kinds > 1: HorizontalLayout {
+                alignment: start;
+                spacing: 20px;
+                height: 26px;
+                if State.lost-ranked > 0: LabeledTick {
+                    height: 26px;
+                    label: "Ranked \u{b7} " + State.lost-ranked;
+                    checked: State.pick-ranked;
+                    toggled(on) => {
+                        State.pick-status(0, on);
+                    }
+                }
+                if State.lost-loved > 0: LabeledTick {
+                    height: 26px;
+                    label: "Loved \u{b7} " + State.lost-loved;
+                    checked: State.pick-loved;
+                    toggled(on) => {
+                        State.pick-status(1, on);
+                    }
+                }
+                if State.lost-unranked > 0: LabeledTick {
+                    height: 26px;
+                    label: "Unranked \u{b7} " + State.lost-unranked;
+                    checked: State.pick-unranked;
+                    toggled(on) => {
+                        State.pick-status(2, on);
+                    }
+                }
             }
         }
         if State.has-results: Rectangle {
@@ -1104,11 +1141,18 @@ export component ResultsPanel inherits Rectangle {
         }
         Rectangle {
             vertical-stretch: 1;
+            if State.empty-title != "": EmptyState {
+                width: root.table-width;
+                height: parent.height;
+                title: State.empty-title;
+                text: State.empty-text;
+            }
             list := ListView {
                 x: 0px;
                 y: 0px;
                 width: root.table-width;
                 height: parent.height;
+                visible: State.empty-title == "";
                 for entry[i] in State.rows: Rectangle {
                     height: 64px;
                     RowView {

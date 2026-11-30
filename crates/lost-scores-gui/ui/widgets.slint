@@ -596,3 +596,37 @@ export component Link inherits Rectangle {
         }
     }
 }
+
+export component LabeledTick inherits Rectangle {
+    in property <string> label;
+    in property <bool> checked;
+    callback toggled(bool);
+    height: 38px;
+    words := TouchArea {
+        mouse-cursor: pointer;
+        clicked => {
+            root.toggled(!root.checked);
+        }
+    }
+    HorizontalLayout {
+        spacing: 9px;
+        VerticalLayout {
+            alignment: center;
+            TickBox {
+                checked: root.checked;
+                label: root.label;
+                pointed: words.has-hover;
+                toggled(on) => {
+                    root.toggled(on);
+                }
+            }
+        }
+        Text {
+            accessible-role: none;
+            text: root.label;
+            color: T.lbl;
+            font-size: T.text-body;
+            vertical-alignment: center;
+        }
+    }
+}

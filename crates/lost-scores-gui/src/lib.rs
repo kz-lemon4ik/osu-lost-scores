@@ -1773,6 +1773,97 @@ mod tests {
     }
 
     #[test]
+    fn the_ticks_of_lost_plays_stand_over_the_list_and_only_for_statuses_it_has() {
+        i_slint_backend_testing::init_no_event_loop();
+        for width in [650.0, 1440.0] {
+            let window = table_window(width, vec![score_row("Title", "Insane", &["HD"], "", "")]);
+            let state = window.global::<State>();
+            let count =
+                |label: &str| ElementHandle::find_by_accessible_label(&window, label).count();
+            state.set_lost_ranked(237);
+            settle();
+            assert_eq!(count("Ranked \u{b7} 237"), 0, "one status needs no ticks");
+            state.set_lost_loved(35);
+            settle();
+            assert_eq!(count("Ranked \u{b7} 237"), 1, "{width}");
+            assert_eq!(count("Loved \u{b7} 35"), 1);
+            assert_eq!(count("Unranked \u{b7} 0"), 0);
+            let seen = Rc::new(std::cell::RefCell::new(Vec::new()));
+            let picked = seen.clone();
+            state.on_pick_status(move |status, on| picked.borrow_mut().push((status, on)));
+            click_label(&window, "Loved \u{b7} 35");
+            activate_as(&window, "Ranked \u{b7} 237", AccessibleRole::Checkbox);
+            assert_eq!(*seen.borrow(), [(1, false), (0, false)]);
+            let tick = ElementHandle::find_by_accessible_label(&window, "Loved \u{b7} 35")
+                .next()
+                .unwrap();
+            let row = ElementHandle::find_by_accessible_label(&window, "Title [Insane]")
+                .next()
+                .unwrap();
+            assert!(tick.absolute_position().y + tick.size().height <= row.absolute_position().y);
+            state.set_tab(1);
+            settle();
+            assert_eq!(
+                count("Loved \u{b7} 35"),
+                0,
+                "the Potential Top has no ticks"
+            );
+        }
+    }
+
+    #[test]
+    fn an_empty_list_shows_its_reason_and_the_tabs_their_counts() {
+        i_slint_backend_testing::init_no_event_loop();
+        let window = table_window(1440.0, Vec::new());
+        let state = window.global::<State>();
+        state.set_empty_title("No lost plays".into());
+        state.set_empty_text("No replays from before 9 October 2024".into());
+        state.set_tab_labels(ModelRc::new(VecModel::from(vec![
+            "Lost plays \u{b7} 337".into(),
+            "Potential Top \u{b7} 200".into(),
+        ])));
+        state.set_scan_player("mrekk".into());
+        settle();
+        for label in [
+            "No lost plays",
+            "No replays from before 9 October 2024",
+            "Lost scores: Lost plays \u{b7} 337",
+            "Lost scores: Potential Top \u{b7} 200",
+            "mrekk",
+        ] {
+            assert!(
+                ElementHandle::find_by_accessible_label(&window, label).count() > 0,
+                "{label}"
+            );
+        }
+        state.set_empty_title("".into());
+        state.set_scan_player("".into());
+        settle();
+        assert_eq!(
+            ElementHandle::find_by_accessible_label(&window, "mrekk").count(),
+            0
+        );
+    }
+
+    #[test]
+    fn the_sheet_of_a_lost_play_draws_the_arrow_of_the_loss() {
+        i_slint_backend_testing::init_no_event_loop();
+        let window = table_window(1440.0, vec![score_row("Title", "Insane", &["HD"], "", "")]);
+        let state = window.global::<State>();
+        let arrows =
+            || ElementHandle::find_by_element_id(&window, "ScoreSheet::loss-arrow").count();
+        state.set_score_open(true);
+        settle();
+        assert_eq!(arrows(), 0);
+        state.set_score(ScoreInfo {
+            loss: "\u{2212}83.2 pp".into(),
+            ..ScoreInfo::default()
+        });
+        settle();
+        assert_eq!(arrows(), 1);
+    }
+
+    #[test]
     fn lost_plays_can_be_ordered_by_pp_or_by_pp_lost() {
         i_slint_backend_testing::init_no_event_loop();
         let window = table_window(1440.0, vec![score_row("Title", "Insane", &["HD"], "", "")]);
@@ -2220,7 +2311,7 @@ mod tests {
         let picked = seen.clone();
         state.on_stars_loved_picked(move |on| picked.borrow_mut().push(on));
         settle();
-        let tick = ElementHandle::find_by_element_type_name(&window, "StarTick")
+        let tick = ElementHandle::find_by_element_type_name(&window, "LabeledTick")
             .next()
             .expect("the tick is shown");
         assert!(tick.size().width > 60.0);

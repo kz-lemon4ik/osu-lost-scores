@@ -84,6 +84,8 @@ fn weight_tip(weight: f64, weighted: f64) -> String {
     )
 }
 
+const LOVED_LOSS: &str = "osu! gives no pp on Loved maps, so the loss counts as if it did";
+
 pub const MOD_PILL_WIDTH: f32 = 30.0;
 pub const MOD_PILL_GAP: f32 = 2.0;
 
@@ -94,21 +96,16 @@ thread_local! {
         .collect();
 }
 
-pub fn status_mark(status: Option<MapStatus>, lost: bool) -> (i32, &'static str) {
-    match (status, lost) {
-        (Some(MapStatus::Loved), true) => (
-            2,
-            "Lost play on a Loved map: osu! gives no pp there, so the loss counts as if it did",
-        ),
-        (_, true) => (3, "Lost play"),
-        (Some(MapStatus::Ranked), _) => (1, "Ranked"),
-        (Some(MapStatus::Approved), _) => (1, "Approved"),
-        (Some(MapStatus::Loved), _) => (2, "Loved"),
-        (Some(MapStatus::Qualified), _) => (0, "Qualified"),
-        (Some(MapStatus::Pending), _) => (0, "Pending"),
-        (Some(MapStatus::Wip), _) => (0, "Work in progress"),
-        (Some(MapStatus::Graveyard), _) => (0, "Graveyard"),
-        (Some(MapStatus::Unknown) | None, _) => (0, "Unknown status"),
+pub fn status_mark(status: Option<MapStatus>) -> (i32, &'static str) {
+    match status {
+        Some(MapStatus::Ranked) => (1, "Ranked"),
+        Some(MapStatus::Approved) => (1, "Approved"),
+        Some(MapStatus::Loved) => (2, "Loved"),
+        Some(MapStatus::Qualified) => (0, "Qualified"),
+        Some(MapStatus::Pending) => (0, "Pending"),
+        Some(MapStatus::Wip) => (0, "Work in progress"),
+        Some(MapStatus::Graveyard) => (0, "Graveyard"),
+        Some(MapStatus::Unknown) | None => (0, "Unknown status"),
     }
 }
 
@@ -145,13 +142,6 @@ fn mod_pills(mods: &str) -> ModelRc<ModPill> {
     ModelRc::new(VecModel::from(pills))
 }
 
-fn marked_lost(item: &Item) -> bool {
-    match &item.detail {
-        Detail::Lost { .. } => item.status == Some(MapStatus::Loved),
-        Detail::Weighted { lost, .. } => *lost,
-    }
-}
-
 pub fn row(item: &Item) -> ScoreRow {
     let (grade, rank) = grade_mark(item.grade);
     let (place, sub_red, pp_tip, lost) = match &item.detail {
@@ -161,7 +151,12 @@ pub fn row(item: &Item) -> ScoreRow {
         } => (
             String::new(),
             lost_text(item.pp, *counted_pp),
-            kept_tip(*kept_pp, *counted_pp),
+            match item.status {
+                Some(MapStatus::Loved) => {
+                    format!("{} \u{b7} {LOVED_LOSS}", kept_tip(*kept_pp, *counted_pp))
+                }
+                _ => kept_tip(*kept_pp, *counted_pp),
+            },
             false,
         ),
         Detail::Weighted {
@@ -171,12 +166,21 @@ pub fn row(item: &Item) -> ScoreRow {
             lost,
         } => (
             place.to_string(),
-            String::new(),
-            weight_tip(*weight, *weighted),
+            item.kept_pp
+                .filter(|_| *lost)
+                .map_or_else(String::new, |kept| lost_text(item.pp, kept)),
+            match item.kept_pp.filter(|_| *lost) {
+                Some(kept) => format!(
+                    "{} \u{b7} {}",
+                    kept_tip(kept, kept),
+                    weight_tip(*weight, *weighted)
+                ),
+                None => weight_tip(*weight, *weighted),
+            },
             *lost,
         ),
     };
-    let mark = status_mark(item.status, marked_lost(item));
+    let mark = status_mark(item.status);
     ScoreRow {
         rank: rank.into(),
         grade,
@@ -221,15 +225,20 @@ pub fn score_info(item: &Item) -> ScoreInfo {
             },
         ),
         Detail::Weighted {
-            weight, weighted, ..
+            weight,
+            weighted,
+            lost,
+            ..
         } => (
-            String::new(),
+            item.kept_pp
+                .filter(|_| *lost)
+                .map_or_else(String::new, |kept| lost_text(item.pp, kept)),
             weight_tip(*weight, *weighted),
             item.kept_pp
                 .map_or_else(String::new, |kept| kept_tip(kept, kept)),
         ),
     };
-    let mark = status_mark(item.status, false);
+    let mark = status_mark(item.status);
     ScoreInfo {
         rank: rank.into(),
         grade,
@@ -300,7 +309,7 @@ pub fn milestone_info(sheet: &Sheet, zone: &TimeZone) -> ScoreInfo {
         .map(|text| sentence(text))
         .collect();
     let (status_icon, status_tip) = if details.loved {
-        status_mark(Some(MapStatus::Loved), false)
+        status_mark(Some(MapStatus::Loved))
     } else {
         (0, "")
     };
@@ -442,7 +451,8 @@ impl Model for RowsModel {
 mod tests {
     use jiff::tz::TimeZone;
     use lost_scores_app::history::{SavedScan, VERSION};
-    use lost_scores_app::rows::{Hits, LostRow};
+    use lost_scores_app::pipeline::PotentialResult;
+    use lost_scores_app::rows::{Hits, LostRow, PotentialRow};
     use lost_scores_core::grade::Grade;
     use lost_scores_core::maps::MapStatus;
     use slint::Model;
@@ -701,35 +711,131 @@ mod tests {
         assert_eq!(shown.artist, "Кино");
         assert_eq!(shown.title, "ようこそジャパリパークへ");
         assert_eq!(shown.sub_red, "\u{2212}11.9 pp");
-        assert_eq!(shown.pp_tip, "osu! kept 100.0 pp");
+        assert!(shown.pp_tip.starts_with("osu! kept 100.0 pp \u{b7} "));
         assert_eq!(shown.status_icon, 2);
         assert_eq!(shown.link, "b/5");
         assert_eq!(shown.mods.row_count(), 2);
+    }
+
+    fn saved(lost: Vec<LostRow>) -> SavedScan {
+        SavedScan {
+            version: VERSION,
+            made_at: 1_725_406_740,
+            player_id: 1,
+            player_name: "Player".into(),
+            include_all: true,
+            check_missing: false,
+            lost_total: lost.len(),
+            lost_ranked: lost.len(),
+            lost,
+            before_cutoff: None,
+            timeline: None,
+            coverage: None,
+            profile: None,
+            potential: None,
+        }
+    }
+
+    fn potential_row(place: usize, pp: f64, status: MapStatus) -> PotentialRow {
+        PotentialRow {
+            place,
+            pp,
+            weight: 1.0,
+            weighted: pp,
+            lost: false,
+            beatmap_id: 7,
+            beatmapset_id: None,
+            artist: "A".into(),
+            title: "T".into(),
+            version: "V".into(),
+            creator: "C".into(),
+            mods: String::new(),
+            accuracy: 99.0,
+            unix_time: 1_725_406_740,
+            played: "2024-09-03".into(),
+            hits: Hits {
+                n300: 400,
+                n100: 10,
+                n50: 1,
+                misses: 0,
+            },
+            score: 2_000_000,
+            grade: Grade::A,
+            status,
+            kept_pp: None,
+        }
+    }
+
+    fn potential(rows: Vec<PotentialRow>) -> PotentialResult {
+        PotentialResult {
+            current_pp: 8479.0,
+            potential_pp: 8668.0,
+            current_accuracy: 98.38,
+            potential_accuracy: 97.95,
+            global_rank: Some(14_856),
+            lost_in_top: 1,
+            rows,
+            online: Vec::new(),
+            unranked: None,
+        }
+    }
+
+    #[test]
+    fn a_lost_row_of_the_top_is_marked_by_its_status_and_tells_its_loss() {
+        let mut scan = saved(Vec::new());
+        let weighted = |place, pp, lost, status, kept_pp| PotentialRow {
+            lost,
+            kept_pp,
+            ..potential_row(place, pp, status)
+        };
+        scan.potential = Some(potential(vec![
+            weighted(1, 415.0, true, MapStatus::Ranked, Some(331.8)),
+            weighted(2, 400.0, false, MapStatus::Ranked, None),
+        ]));
+        let table = Table::in_zone(&scan, &TimeZone::UTC);
+        let rows = table.rows(Tab::Top);
+        let (lost, plain) = (row(&rows[0]), row(&rows[1]));
+        assert_eq!((lost.status_icon, lost.status_tip.as_str()), (1, "Ranked"));
+        assert_eq!(lost.sub_red, "\u{2212}83.2 pp");
+        assert!(lost.lost);
+        assert!(
+            lost.pp_tip.contains("osu! kept 331.8 pp"),
+            "{}",
+            lost.pp_tip
+        );
+        assert!(lost.pp_tip.contains("weighted 100%"), "{}", lost.pp_tip);
+        assert_eq!((plain.sub_red.as_str(), plain.status_icon), ("", 1));
+        let sheet = score_info(&rows[0]);
+        assert_eq!(sheet.loss, "\u{2212}83.2 pp");
+        assert_eq!(sheet.weight, "weighted 100% \u{2192} 415.0 pp");
+        assert_eq!(score_info(&rows[1]).loss, "");
+    }
+
+    #[test]
+    fn a_loss_on_a_loved_map_says_that_osu_gives_no_pp_there() {
+        let mut play = lost_row();
+        play.status = MapStatus::Loved;
+        let table = Table::in_zone(&saved(vec![play]), &TimeZone::UTC);
+        let shown = row(&table.rows(Tab::Lost)[0]);
+        assert_eq!((shown.status_icon, shown.status_tip.as_str()), (2, "Loved"));
+        assert!(
+            shown
+                .pp_tip
+                .ends_with("osu! gives no pp on Loved maps, so the loss counts as if it did"),
+            "{}",
+            shown.pp_tip
+        );
     }
 
     #[test]
     fn rows_mark_their_status_with_the_icons_of_the_site() {
         use super::status_mark;
 
-        assert_eq!(status_mark(Some(MapStatus::Ranked), false), (1, "Ranked"));
-        assert_eq!(
-            status_mark(Some(MapStatus::Approved), false),
-            (1, "Approved")
-        );
-        assert_eq!(status_mark(Some(MapStatus::Loved), false), (2, "Loved"));
-        assert_eq!(
-            status_mark(Some(MapStatus::Graveyard), false),
-            (0, "Graveyard")
-        );
-        assert_eq!(status_mark(None, false), (0, "Unknown status"));
-        assert_eq!(status_mark(Some(MapStatus::Ranked), true), (3, "Lost play"));
-        assert_eq!(
-            status_mark(Some(MapStatus::Loved), true),
-            (
-                2,
-                "Lost play on a Loved map: osu! gives no pp there, so the loss counts as if it did"
-            )
-        );
+        assert_eq!(status_mark(Some(MapStatus::Ranked)), (1, "Ranked"));
+        assert_eq!(status_mark(Some(MapStatus::Approved)), (1, "Approved"));
+        assert_eq!(status_mark(Some(MapStatus::Loved)), (2, "Loved"));
+        assert_eq!(status_mark(Some(MapStatus::Graveyard)), (0, "Graveyard"));
+        assert_eq!(status_mark(None), (0, "Unknown status"));
         let lost_ranked = LostRow {
             status: MapStatus::Ranked,
             ..lost_row()

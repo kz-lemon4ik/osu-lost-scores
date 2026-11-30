@@ -98,6 +98,8 @@ struct Session {
     cover_fetcher: RefCell<Option<CoverFetcher>>,
     redrawn: RefCell<HashSet<PathBuf>>,
     opened: Cell<Opened>,
+    no_lost: RefCell<String>,
+    shown_name: RefCell<String>,
     sheets: RefCell<Vec<crate::history_panel::Sheet>>,
     timeline: RefCell<Option<lost_scores_app::timeline::SavedTimeline>>,
     epoch: Cell<u64>,
@@ -263,6 +265,8 @@ impl Session {
             cover_fetcher: RefCell::new(None),
             redrawn: RefCell::new(HashSet::new()),
             opened: Cell::new(Opened::Row(0)),
+            no_lost: RefCell::new(String::new()),
+            shown_name: RefCell::new(String::new()),
             sheets: RefCell::new(Vec::new()),
             timeline: RefCell::new(None),
             epoch: Cell::new(0),
@@ -708,6 +712,8 @@ impl Session {
         let session = self.clone();
         state.on_open_score(move |index| session.open_score(index as usize));
         let session = self.clone();
+        state.on_pick_status(move |status, on| session.pick_status(status, on));
+        let session = self.clone();
         state.on_copy_score(move || match session.opened.get() {
             Opened::Row(index) => session.copy_row(index),
             Opened::Milestone(sheet) => session.copy_milestone(sheet),
@@ -1014,6 +1020,12 @@ impl Session {
         self.marks.borrow_mut().clear();
         self.relist(index);
         state.set_scan_date(when_short(scan.made_at, &zone).into());
+        *self.shown_name.borrow_mut() = scan.player_name.clone();
+        self.name_scan_player();
+        *self.no_lost.borrow_mut() = scan
+            .zero_reason()
+            .unwrap_or_else(|| "This scan found no plays that a higher score replaced.".into());
+        self.show_picks();
         state.set_has_results(true);
         self.show_history(scan);
         self.refresh_shared();
@@ -1851,13 +1863,76 @@ impl Session {
         let state = self.window.global::<State>();
         state.set_tab(tab.index() as i32);
         state.set_foot(foot(&self.table.borrow(), tab));
-        let lost = self.table.borrow().rows(Tab::Lost).len();
+        let lost = self.table.borrow().lost_total();
         state.set_lost_count(lost as i32);
+        self.show_empty(tab);
         state.set_tile_lost(thousands(lost as f64).into());
         self.rows.show(tab);
         self.show_sorting();
         state.set_mods_width(mods_width(self.table.borrow().rows(tab)));
         self.reset_search();
+    }
+
+    fn name_scan_player(&self) {
+        let shown = self.shown_player.get();
+        let mine = shown.is_none() || self.player.get() == shown;
+        let name = self.shown_name.borrow();
+        self.window
+            .global::<State>()
+            .set_scan_player(if mine { "" } else { name.as_str() }.into());
+    }
+
+    fn show_picks(&self) {
+        let state = self.window.global::<State>();
+        let table = self.table.borrow();
+        let counts = table.status_counts();
+        state.set_lost_ranked(counts.ranked as i32);
+        state.set_lost_loved(counts.loved as i32);
+        state.set_lost_unranked(counts.unranked as i32);
+        let picked = table.statuses();
+        state.set_pick_ranked(picked.ranked);
+        state.set_pick_loved(picked.loved);
+        state.set_pick_unranked(picked.unranked);
+        let label = |name: &str, count: usize| match count {
+            0 => slint::SharedString::from(name),
+            count => format!("{name} \u{b7} {}", thousands(count as f64)).into(),
+        };
+        state.set_tab_labels(ModelRc::new(VecModel::from(vec![
+            label("Lost plays", table.lost_total()),
+            label("Potential Top", table.rows(Tab::Top).len()),
+        ])));
+    }
+
+    fn show_empty(&self, tab: Tab) {
+        let state = self.window.global::<State>();
+        let table = self.table.borrow();
+        let (title, text) = match tab {
+            _ if !table.rows(tab).is_empty() => ("", String::new()),
+            Tab::Lost if table.lost_total() > 0 => (
+                "Nothing is ticked",
+                "Tick a map status above to see its lost plays.".to_owned(),
+            ),
+            Tab::Lost => ("No lost plays", self.no_lost.borrow().clone()),
+            Tab::Top => (
+                "No Potential Top",
+                "This scan was made without the online top.".to_owned(),
+            ),
+        };
+        state.set_empty_title(title.into());
+        state.set_empty_text(text.into());
+    }
+
+    fn pick_status(&self, status: i32, on: bool) {
+        let mut picked = self.table.borrow().statuses();
+        match status {
+            0 => picked.ranked = on,
+            1 => picked.loved = on,
+            _ => picked.unranked = on,
+        }
+        self.table.borrow_mut().pick(picked);
+        self.show_picks();
+        self.show_rows(Tab::Lost);
+        self.jump(0, false);
     }
 
     fn reset_search(&self) {
@@ -2217,6 +2292,7 @@ impl Session {
 
     fn show_profile(&self, profile: &Profile) {
         self.player.set(Some(profile.player_id));
+        self.name_scan_player();
         let state = self.window.global::<State>();
         state.set_perf_now(profile.texts.performance.clone().into());
         state.set_rank(profile.texts.rank.clone().into());
@@ -4942,6 +5018,156 @@ mod tests {
             folder: scan_folder(root.path(), false),
         })));
         assert!(!state.get_history_busy(), "there is nothing to count");
+    }
+
+    fn scan_of_every_status() -> history::SavedScan {
+        let mut scan = saved_scan();
+        let base = lost_scores_app::rows::LostRow {
+            pp: 500.0,
+            kept_pp: 400.0,
+            counted_pp: None,
+            score: 900_000,
+            kept_score: 1_000_000,
+            mods: "HD".into(),
+            unix_time: 1_700_000_000,
+            played: "2023-11-14".into(),
+            status: lost_scores_core::maps::MapStatus::Ranked,
+            beatmap_md5: "0b577cbe9bc774600d20cfa17c0aa94c".into(),
+            beatmap_id: Some(5),
+            beatmapset_id: None,
+            artist: "Artist".into(),
+            title: "Title".into(),
+            version: "Insane".into(),
+            file: "a.osr".into(),
+            creator: "Mapper".into(),
+            hits: lost_scores_app::rows::Hits {
+                n300: 400,
+                n100: 12,
+                n50: 3,
+                misses: 1,
+            },
+            accuracy: 98.5,
+            grade: lost_scores_core::grade::Grade::A,
+            max_combo: 500,
+        };
+        let play = |status, pp: f64| lost_scores_app::rows::LostRow {
+            status,
+            pp,
+            unix_time: base.unix_time + pp as i64,
+            ..base.clone()
+        };
+        use lost_scores_core::maps::MapStatus::{Approved, Graveyard, Loved, Ranked, Unknown};
+        scan.lost = vec![
+            play(Ranked, 500.0),
+            play(Approved, 490.0),
+            play(Loved, 480.0),
+            play(Graveyard, 470.0),
+            play(Unknown, 460.0),
+        ];
+        scan.lost_total = 5;
+        scan.lost_ranked = 2;
+        scan
+    }
+
+    #[test]
+    fn lost_plays_are_picked_by_status_and_the_tile_does_not_change() {
+        let (_window, session, _root) = session(1440.0);
+        let state = session.window.global::<State>();
+        session.bind_extras(&state);
+        session.show_scan(0, None, &scan_of_every_status());
+        assert_eq!(
+            (
+                state.get_lost_ranked(),
+                state.get_lost_loved(),
+                state.get_lost_unranked()
+            ),
+            (2, 1, 2)
+        );
+        let rows = || session.rows.row_count();
+        assert_eq!(rows(), 5);
+        let tile = state.get_tile_lost();
+        assert_eq!(tile, "5");
+        for (status, left) in [(0, 3), (1, 2), (2, 0)] {
+            state.invoke_pick_status(status, false);
+            assert_eq!(rows(), left, "{status}");
+            assert_eq!(state.get_tile_lost(), tile);
+            assert_eq!(
+                state.get_tab_labels().row_data(0).unwrap(),
+                "Lost plays \u{b7} 5"
+            );
+        }
+        assert!(!state.get_pick_ranked() && !state.get_pick_loved() && !state.get_pick_unranked());
+        assert_eq!(state.get_empty_title(), "Nothing is ticked");
+        state.invoke_pick_status(1, true);
+        assert!(state.get_pick_loved());
+        assert_eq!((rows(), state.get_empty_title().as_str()), (1, ""));
+        session.show_scan(0, None, &scan_of_every_status());
+        assert!(state.get_pick_ranked() && state.get_pick_loved() && state.get_pick_unranked());
+        assert_eq!(rows(), 5);
+    }
+
+    #[test]
+    fn a_scan_without_lost_plays_says_why() {
+        let (_window, session, _root) = session(1440.0);
+        let state = session.window.global::<State>();
+        let mut scan = saved_scan();
+        scan.lost.clear();
+        scan.lost_total = 0;
+        scan.lost_ranked = 0;
+        scan.before_cutoff = Some(812);
+        session.show_scan(0, None, &scan);
+        assert_eq!(state.get_empty_title(), "No lost plays");
+        assert_eq!(
+            state.get_empty_text(),
+            "No lost plays among your 812 replays from before 9 October 2024"
+        );
+        scan.before_cutoff = None;
+        session.show_scan(0, None, &scan);
+        assert_eq!(
+            state.get_empty_text(),
+            "This scan found no plays that a higher score replaced."
+        );
+        scan.potential = None;
+        session.show_scan(0, None, &scan);
+        session.show_tab(Tab::Top);
+        assert_eq!(state.get_empty_title(), "No Potential Top");
+        assert_eq!(state.get_tab_labels().row_data(0).unwrap(), "Lost plays");
+        assert_eq!(state.get_tab_labels().row_data(1).unwrap(), "Potential Top");
+        session.show_scan(0, None, &scan_of_every_status());
+        session.show_tab(Tab::Lost);
+        assert_eq!(state.get_empty_title(), "");
+    }
+
+    #[test]
+    fn the_scan_of_another_player_is_named_next_to_its_date() {
+        let (_window, session, _root) = session(1440.0);
+        let state = session.window.global::<State>();
+        let mut scan = saved_scan();
+        scan.player_name = "Synthetic".into();
+        session.player.set(Some(scan.player_id));
+        session.show_scan(0, None, &scan);
+        assert_eq!(state.get_scan_player(), "");
+        session.player.set(Some(scan.player_id + 1));
+        session.show_scan(0, None, &scan);
+        assert_eq!(state.get_scan_player(), "Synthetic");
+        session.player.set(None);
+        session.show_scan(0, None, &scan);
+        assert_eq!(state.get_scan_player(), "Synthetic");
+        let mut profile = Profile::from_player(&Player {
+            id: scan.player_id,
+            names: vec!["Synthetic".into()],
+            pp: Some(1.0),
+            accuracy: Some(99.0),
+            global_rank: None,
+            playcounts: Vec::new(),
+            rank_highest: None,
+            rank_before: None,
+        });
+        session.show_profile(&profile);
+        assert_eq!(state.get_scan_player(), "");
+        profile.player_id += 1;
+        session.show_profile(&profile);
+        assert_eq!(state.get_scan_player(), "Synthetic");
     }
 
     #[test]

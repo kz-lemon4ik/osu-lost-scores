@@ -254,7 +254,56 @@ struct TabRows {
 pub struct Table {
     tabs: [TabRows; 2],
     lost_pool: Vec<Item>,
-    include_all: bool,
+    statuses: Statuses,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Statuses {
+    pub ranked: bool,
+    pub loved: bool,
+    pub unranked: bool,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Group {
+    Ranked,
+    Loved,
+    Unranked,
+}
+
+fn group_of(status: Option<MapStatus>) -> Group {
+    match status {
+        Some(status) if status.gives_pp() => Group::Ranked,
+        Some(MapStatus::Loved) => Group::Loved,
+        _ => Group::Unranked,
+    }
+}
+
+impl Statuses {
+    fn shows(self, status: Option<MapStatus>) -> bool {
+        match group_of(status) {
+            Group::Ranked => self.ranked,
+            Group::Loved => self.loved,
+            Group::Unranked => self.unranked,
+        }
+    }
+}
+
+impl Default for Statuses {
+    fn default() -> Self {
+        Self {
+            ranked: true,
+            loved: true,
+            unranked: true,
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct StatusCounts {
+    pub ranked: usize,
+    pub loved: usize,
+    pub unranked: usize,
 }
 
 const MONTHS: [&str; 12] = [
@@ -363,7 +412,6 @@ impl Table {
     pub fn in_zone(scan: &SavedScan, zone: &TimeZone) -> Self {
         let mut table = Table {
             lost_pool: lost_items(scan, zone),
-            include_all: true,
             ..Table::default()
         };
         table.rebuild_lost();
@@ -376,11 +424,31 @@ impl Table {
         table
     }
 
-    pub fn set_include_all(&mut self, include_all: bool) {
-        if self.include_all != include_all {
-            self.include_all = include_all;
+    pub fn pick(&mut self, statuses: Statuses) {
+        if self.statuses != statuses {
+            self.statuses = statuses;
             self.rebuild_lost();
         }
+    }
+
+    pub fn statuses(&self) -> Statuses {
+        self.statuses
+    }
+
+    pub fn status_counts(&self) -> StatusCounts {
+        let mut counts = StatusCounts::default();
+        for item in &self.lost_pool {
+            match group_of(item.status) {
+                Group::Ranked => counts.ranked += 1,
+                Group::Loved => counts.loved += 1,
+                Group::Unranked => counts.unranked += 1,
+            }
+        }
+        counts
+    }
+
+    pub fn lost_total(&self) -> usize {
+        self.lost_pool.len()
     }
 
     pub fn set_replays(&mut self, states: &[(usize, i32)]) {
@@ -399,7 +467,7 @@ impl Table {
         let mut items: Vec<Item> = self
             .lost_pool
             .iter()
-            .filter(|item| self.include_all || item.status.is_some_and(MapStatus::gives_pp))
+            .filter(|item| self.statuses.shows(item.status))
             .cloned()
             .collect();
         let previous = &self.tabs[Tab::Lost.index()].items;
@@ -715,7 +783,10 @@ mod tests {
     use lost_scores_core::grade::Grade;
     use lost_scores_core::maps::MapStatus;
 
-    use super::{Column, Tab, Table, anchor_index, signed_pp, tone, when, when_day, when_short};
+    use super::{
+        Column, Statuses, Tab, Table, anchor_index, lost_items, signed_pp, tone, when, when_day,
+        when_short,
+    };
 
     const SEPTEMBER_2024: i64 = 1_725_406_740;
 
@@ -1028,6 +1099,40 @@ mod tests {
         }
     }
 
+    const RANKED: Statuses = Statuses {
+        ranked: true,
+        loved: false,
+        unranked: false,
+    };
+
+    #[test]
+    fn every_status_is_counted_and_picked_apart_from_the_others() {
+        let mut table = mixed_table();
+        let mut unknown = lost(90.0, 80.0, "E", "unknown", "");
+        unknown.status = MapStatus::Unknown;
+        table
+            .lost_pool
+            .push(lost_items(&scan(vec![unknown], None), &TimeZone::UTC).remove(0));
+        table.rebuild_lost();
+        let counts = table.status_counts();
+        assert_eq!((counts.ranked, counts.loved, counts.unranked), (2, 1, 2));
+        let picked = |ranked, loved, unranked| Statuses {
+            ranked,
+            loved,
+            unranked,
+        };
+        table.pick(picked(false, true, false));
+        assert_eq!(titles(&table), ["loved"]);
+        table.pick(picked(false, false, true));
+        assert_eq!(titles(&table), ["grave", "unknown"]);
+        table.pick(picked(false, false, false));
+        assert!(titles(&table).is_empty());
+        assert_eq!(table.status_counts(), counts);
+        assert_eq!(table.lost_total(), 5);
+        table.pick(Statuses::default());
+        assert_eq!(titles(&table).len(), 5);
+    }
+
     fn mixed_table() -> Table {
         let mut loved = lost(200.0, 190.0, "B", "loved", "");
         loved.status = MapStatus::Loved;
@@ -1052,23 +1157,23 @@ mod tests {
     }
 
     #[test]
-    fn the_lost_tab_shows_ranked_plays_unless_include() {
+    fn the_lost_tab_shows_the_plays_of_the_ticked_statuses() {
         let mut table = mixed_table();
         assert_eq!(table.rows(Tab::Lost).len(), 4);
-        table.set_include_all(false);
+        table.pick(RANKED);
         assert_eq!(titles(&table), ["ranked", "approved"]);
         table.sort(Tab::Lost, Column::Beatmap);
-        table.set_include_all(true);
+        table.pick(Statuses::default());
         assert_eq!(titles(&table), ["approved", "grave", "loved", "ranked"]);
         assert_eq!(table.sorting(Tab::Lost), (Column::Beatmap, false));
-        table.set_include_all(false);
+        table.pick(RANKED);
         assert_eq!(titles(&table), ["approved", "ranked"]);
     }
 
     #[test]
     fn the_footer_counts_the_shown_rows() {
         let mut table = mixed_table();
-        table.set_include_all(false);
+        table.pick(RANKED);
         assert_eq!(
             table.footer(Tab::Lost),
             [
@@ -1077,7 +1182,7 @@ mod tests {
                 ("Average loss".to_owned(), "15.0 pp".to_owned()),
             ]
         );
-        table.set_include_all(true);
+        table.pick(Statuses::default());
         assert_eq!(
             table.footer(Tab::Lost),
             [
@@ -1154,7 +1259,7 @@ mod tests {
         }
         let mut table = table(rows);
         let all = table.rows(Tab::Lost).to_vec();
-        table.set_include_all(false);
+        table.pick(RANKED);
         let ranked = table.rows(Tab::Lost).to_vec();
         assert_eq!(ranked.len(), 3);
         assert_eq!(anchor_index(&all, &ranked, 0), Some(0));
@@ -1167,7 +1272,7 @@ mod tests {
         assert_eq!(anchor_index(&tail, &ranked, 0), None);
         assert_eq!(anchor_index(&all, &ranked, 9), Some(2));
         assert_eq!(anchor_index(&[], &ranked, 0), None);
-        table.set_include_all(true);
+        table.pick(Statuses::default());
         assert!(
             table
                 .rows(Tab::Lost)
