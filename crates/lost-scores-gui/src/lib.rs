@@ -488,6 +488,7 @@ mod tests {
         {
             let window = make_images_window(width, &["Lost Scores"]);
             let state = window.global::<State>();
+            state.set_lost_ranked(9);
             state.set_foot(ModelRc::new(VecModel::from(vec![FootItem {
                 label: "Lost plays".into(),
                 value: "9".into(),
@@ -1483,6 +1484,44 @@ mod tests {
     }
 
     #[test]
+    fn a_player_without_lost_plays_sees_neither_the_order_nor_the_foot() {
+        i_slint_backend_testing::init_no_event_loop();
+        for width in [650.0, 1440.0] {
+            let (window, _calls) = make_keyboard_window();
+            window.window().set_size(LogicalSize::new(width, 820.0));
+            let state = window.global::<State>();
+            state.set_has_results(true);
+            state.set_show_results(true);
+            state.set_feature(1);
+            state.set_tab(0);
+            state.set_foot(ModelRc::new(VecModel::from(vec![
+                crate::FootItem::default(),
+            ])));
+            let shown =
+                |kind: &str| ElementHandle::find_by_element_type_name(&window, kind).count();
+            state.set_empty_title("No lost plays".into());
+            settle();
+            assert_eq!(
+                (shown("OrderSegments"), shown("FootPair")),
+                (0, 0),
+                "{width}"
+            );
+            state.set_lost_loved(2);
+            state.set_empty_title("".into());
+            settle();
+            assert_eq!(
+                (shown("OrderSegments"), shown("FootPair")),
+                (1, 1),
+                "{width}"
+            );
+            state.set_lost_loved(0);
+            state.set_tab(1);
+            settle();
+            assert_eq!(shown("FootPair"), 1, "the top has its own foot at {width}");
+        }
+    }
+
+    #[test]
     fn about_says_that_the_cache_is_cleared() {
         let (window, calls) = keyboard_window();
         let state = window.global::<State>();
@@ -1995,6 +2034,8 @@ mod tests {
         i_slint_backend_testing::init_no_event_loop();
         let window = table_window(1440.0, vec![score_row("Title", "Insane", &["HD"], "", "")]);
         let state = window.global::<State>();
+        state.set_lost_ranked(1);
+        settle();
         let orders = Rc::new(std::cell::RefCell::new(Vec::new()));
         let seen = orders.clone();
         state.on_order_lost(move |index| seen.borrow_mut().push(index));
@@ -2013,6 +2054,8 @@ mod tests {
     fn the_controls_above_the_rows_end_where_the_rows_end() {
         i_slint_backend_testing::init_no_event_loop();
         let window = table_window(2560.0, vec![score_row("Title", "Insane", &["HD"], "", "")]);
+        window.global::<State>().set_lost_ranked(1);
+        settle();
         let right = |label: &str| {
             let found = ElementHandle::find_by_accessible_label(&window, label)
                 .next()

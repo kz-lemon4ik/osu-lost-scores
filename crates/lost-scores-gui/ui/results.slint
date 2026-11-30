@@ -1060,10 +1060,10 @@ export component ResultsPanel inherits Rectangle {
                         }
                     }
                     Rectangle { horizontal-stretch: 1; }
-                    if !root.tight && State.tab == 0: OrderSegments { }
+                    if !root.tight && State.tab == 0 && root.kinds > 0: OrderSegments { }
                 }
             }
-            if root.tight && State.tab == 0: HorizontalLayout {
+            if root.tight && State.tab == 0 && root.kinds > 0: HorizontalLayout {
                 alignment: start;
                 OrderSegments { }
             }
@@ -1177,7 +1177,7 @@ export component ResultsPanel inherits Rectangle {
                 }
             }
         }
-        if State.has-results: Rectangle {
+        if State.has-results && (State.tab != 0 || root.kinds > 0): Rectangle {
             height: root.split-foot ? 76px : 46px;
             min-width: 0px;
             preferred-width: 0px;
