@@ -932,7 +932,7 @@ export component ResultsPanel inherits Rectangle {
     in property <bool> show-back: false;
     property <int> kinds: (State.lost-ranked > 0 ? 1 : 0) + (State.lost-loved > 0 ? 1 : 0) + (State.lost-unranked > 0 ? 1 : 0);
     property <bool> tight: true;
-    property <bool> split-foot: root.tight && State.foot.length > 3;
+    property <bool> split-foot: root.table-width < 860px && State.foot.length > 3;
     property <int> jump: State.jump-serial;
     property <length> mods: State.mods-col;
     property <length> table-width: 600px;
@@ -1181,7 +1181,7 @@ export component ResultsPanel inherits Rectangle {
             height: root.split-foot ? 76px : 46px;
             min-width: 0px;
             preferred-width: 0px;
-            Rectangle {
+            foot-card := Rectangle {
                 x: 0px;
                 width: root.table-width;
                 border-radius: 10px;

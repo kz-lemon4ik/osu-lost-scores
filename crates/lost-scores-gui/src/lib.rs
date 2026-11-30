@@ -1867,6 +1867,43 @@ mod tests {
     }
 
     #[test]
+    fn the_foot_of_the_top_ends_before_its_edge_at_every_width() {
+        i_slint_backend_testing::init_no_event_loop();
+        let pair = |label: &str, value: &str, tail: &str| FootItem {
+            label: label.into(),
+            value: value.into(),
+            tail: tail.into(),
+            tone: 0,
+        };
+        for width in [650.0, 1300.0, 1366.0, 1440.0, 1500.0, 1600.0, 2000.0] {
+            let window = table_window(width, vec![score_row("Title", "Insane", &["HD"], "", "")]);
+            let state = window.global::<State>();
+            state.set_tab(1);
+            state.set_foot(ModelRc::new(VecModel::from(vec![
+                pair("Now", "18,479 pp", ""),
+                pair("With lost plays", "18,533 pp", ""),
+                pair("Gain", "+154.2 pp", ""),
+                pair("Accuracy", "98.52% \u{2192}", "98.41%"),
+                pair("Lost plays in your top", "155", ""),
+            ])));
+            settle();
+            let edge = ElementHandle::find_by_element_id(&window, "ResultsPanel::foot-card")
+                .map(|card| card.absolute_position().x + card.size().width)
+                .fold(0.0, f32::max);
+            assert!(edge > 0.0, "{width}");
+            for label in ["98.41%", "155"] {
+                let end = ElementHandle::find_by_accessible_label(&window, label)
+                    .map(|text| text.absolute_position().x + text.size().width)
+                    .fold(0.0, f32::max);
+                assert!(
+                    end > 0.0 && end <= edge - 14.0,
+                    "{width} {label}: {end} of {edge}"
+                );
+            }
+        }
+    }
+
+    #[test]
     fn lost_plays_can_be_ordered_by_pp_or_by_pp_lost() {
         i_slint_backend_testing::init_no_event_loop();
         let window = table_window(1440.0, vec![score_row("Title", "Insane", &["HD"], "", "")]);
