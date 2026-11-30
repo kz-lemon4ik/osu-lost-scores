@@ -55,6 +55,27 @@ pub fn clear(cache_root: &Path) -> Result<usize> {
     Ok(removed)
 }
 
+pub fn size(cache_root: &Path) -> u64 {
+    [AVATARS, COVERS]
+        .iter()
+        .map(|name| bytes_in(&cache_root.join(name)))
+        .sum()
+}
+
+fn bytes_in(dir: &Path) -> u64 {
+    let Ok(entries) = fs::read_dir(dir) else {
+        return 0;
+    };
+    entries
+        .flatten()
+        .map(|entry| match entry.metadata() {
+            Ok(found) if found.is_dir() => bytes_in(&entry.path()),
+            Ok(found) => found.len(),
+            Err(_) => 0,
+        })
+        .sum()
+}
+
 fn count_files(dir: &Path) -> io::Result<usize> {
     let entries = match fs::read_dir(dir) {
         Ok(entries) => entries,
@@ -79,7 +100,7 @@ mod tests {
 
     use lost_scores_core::timeline::{RatedPlays, Rating};
 
-    use super::{clear, load_rated, save_rated};
+    use super::{clear, load_rated, save_rated, size};
 
     #[test]
     fn rated_pp_survive_a_round_trip_and_a_broken_file_starts_over() {
@@ -122,7 +143,9 @@ mod tests {
             fs::create_dir_all(path(file).parent().unwrap()).unwrap();
             fs::write(path(file), b"x").unwrap();
         }
+        assert_eq!(size(root.path()), 3);
         assert_eq!(clear(root.path()).unwrap(), 3);
+        assert_eq!(size(root.path()), 0);
         assert!(!path("avatars").exists() && !path("covers").exists());
         for kept in [
             "osu/4.osu",

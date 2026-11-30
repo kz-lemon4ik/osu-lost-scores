@@ -1,5 +1,5 @@
 import { T } from "theme.slint";
-import { StatusMark } from "marks.slint";
+import { CornerMarks, StatusMark } from "marks.slint";
 
 export struct ShareMod {
     icon: image,
@@ -552,13 +552,13 @@ component BadgeStat inherits VerticalLayout {
     Text {
         text: root.value;
         color: root.tone;
-        font-size: 22px;
+        font-size: 24px;
         font-weight: 600;
     }
     Text {
         text: root.label;
         color: T.k;
-        font-size: 12px;
+        font-size: 12.5px;
     }
 }
 
@@ -569,15 +569,13 @@ export component ShareBadge inherits Window {
     in property <image> avatar;
     in property <ShareArt> art;
     in property <string> nick;
-    in property <string> rank;
-    in property <string> pp;
     in property <string> date;
     in property <string> lost;
     in property <string> reworks;
     in property <int> reworks-tone;
     in property <string> peak;
     out property <length> image-height: 140px;
-    out property <bool> summary-fits: stats.preferred-width <= stats.width && line.preferred-width <= line.width;
+    out property <bool> summary-fits: stats.preferred-width <= stats.width;
     width: 520px;
     height: 140px;
     background: transparent;
@@ -593,13 +591,12 @@ export component ShareBadge inherits Window {
         }
         VerticalLayout {
             x: 140px;
-            y: 14px;
+            y: 16px;
             width: 362px;
-            height: 112px;
-            alignment: center;
-            spacing: 2px;
+            alignment: start;
+            spacing: 8px;
             HorizontalLayout {
-                spacing: 8px;
+                spacing: 12px;
                 Text {
                     text: root.nick;
                     color: #ffffff;
@@ -608,68 +605,39 @@ export component ShareBadge inherits Window {
                     overflow: elide;
                     horizontal-stretch: 1;
                 }
-                VerticalLayout {
-                    alignment: center;
-                    Image {
-                        source: root.art.lemon-large;
-                        width: 24px;
-                        height: 24px;
-                    }
-                }
-            }
-            line := HorizontalLayout {
-                spacing: 6px;
-                if root.rank != "": Text {
-                    text: root.rank;
-                    color: #ffffff;
-                    font-size: 15px;
-                    font-weight: 600;
-                }
-                if root.rank != "" && root.pp != "": Text {
-                    text: "\u{b7}";
-                    color: T.arrow;
-                    font-size: 15px;
-                }
-                if root.pp != "": Text {
-                    text: root.pp + " pp";
-                    color: #ffffff;
-                    font-size: 15px;
-                    font-weight: 600;
-                }
-                if root.peak != "": Text {
-                    text: "\u{b7}";
-                    color: T.arrow;
-                    font-size: 15px;
-                }
-                if root.peak != "": Text {
-                    text: "peak " + root.peak;
-                    color: T.k;
-                    font-size: 15px;
-                    font-weight: 600;
-                }
-                Rectangle { horizontal-stretch: 1; }
-                Text {
+                day := Text {
                     text: root.date;
                     color: T.meta;
                     font-size: 12.5px;
                     vertical-alignment: center;
                 }
             }
-            Rectangle { height: 4px; }
             stats := HorizontalLayout {
                 spacing: 24px;
                 alignment: start;
-                if root.reworks != "": BadgeStat {
-                    value: root.reworks;
-                    label: "pp from reworks";
-                    tone: root.reworks-tone == 1 ? T.up : root.reworks-tone == 2 ? T.down : #ffffff;
+                if root.peak != "": BadgeStat {
+                    value: root.peak;
+                    label: "peak pp";
+                    tone: T.up;
                 }
                 if root.lost != "": BadgeStat {
                     value: root.lost;
                     label: "lost pp";
                     tone: T.lost;
                 }
+                if root.reworks != "": BadgeStat {
+                    value: root.reworks;
+                    label: "pp from reworks";
+                    tone: root.reworks-tone == 1 ? T.up : root.reworks-tone == 2 ? T.down : #ffffff;
+                }
             }
+        }
+        lemon := Image {
+            x: parent.width - 18px - self.width;
+            y: parent.height - 14px - self.height;
+            width: 24px;
+            height: 24px;
+            source: root.art.lemon-large;
         }
     }
 }
@@ -694,6 +662,8 @@ export struct ShareMilestonePlay {
     mods: [ShareMod],
     beatmap-id: int,
     note: string,
+    loved: bool,
+    overweighted: bool,
     sheet: int,
 }
 
@@ -771,6 +741,12 @@ export component MilestonePlayView inherits Rectangle {
         height: 56px;
         ring: root.play.ring;
     }
+    corner := CornerMarks {
+        x: parent.width - self.room - 8px;
+        y: 8px;
+        loved: root.play.loved;
+        overweighted: root.play.overweighted;
+    }
     if root.play.ring == 3: Text {
         x: 76px;
         y: 0;
@@ -788,12 +764,16 @@ export component MilestonePlayView inherits Rectangle {
         height: parent.height;
         alignment: center;
         spacing: 0px;
-        Text {
-            text: root.play.title;
-            color: #ffffff;
-            font-size: 12.5px;
-            font-weight: 600;
-            overflow: elide;
+        HorizontalLayout {
+            Text {
+                horizontal-stretch: 1;
+                text: root.play.title;
+                color: #ffffff;
+                font-size: 12.5px;
+                font-weight: 600;
+                overflow: elide;
+            }
+            Rectangle { width: corner.room; }
         }
         Text {
             text: root.play.version;

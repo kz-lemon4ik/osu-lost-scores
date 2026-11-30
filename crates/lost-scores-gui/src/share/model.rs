@@ -207,7 +207,7 @@ fn lost_pp(gain: f64) -> String {
     if gain < 0.05 {
         "0".to_owned()
     } else {
-        format!("\u{2212}{}", tenths(gain))
+        format!("+{}", tenths(gain))
     }
 }
 
@@ -590,7 +590,7 @@ mod tests {
     }
 
     #[test]
-    fn the_player_summary_tells_the_rank_pp_now_and_peak_then_the_changes() {
+    fn the_player_summary_tells_the_peak_what_could_be_and_the_reworks() {
         use lost_scores_app::timeline::{SavedSystem, SavedTimeline};
         use lost_scores_core::timeline::{ReworkChange, TimelinePoint};
 
@@ -598,7 +598,7 @@ mod tests {
         let empty = super::player_summary(&shown);
         assert_eq!(
             (empty.rank.as_str(), empty.pp.as_str(), empty.lost.as_str()),
-            ("#14,856", "5,000", "\u{2212}12.5")
+            ("#14,856", "5,000", "+12.5")
         );
         assert_eq!((empty.reworks.as_str(), empty.peak.as_str()), ("", ""));
         let point = |time: i64, kept: f64| TimelinePoint {
@@ -648,8 +648,7 @@ mod tests {
         assert_eq!(full.reworks_tone, crate::share::milestones::Tone::Down);
         let unranked = super::player_summary(&scan(Vec::new(), None));
         assert_eq!((unranked.rank.as_str(), unranked.lost.as_str()), ("", ""));
-        for (potential_pp, expected) in [(5_000.44, "0"), (4_990.0, "0"), (5_000.5, "\u{2212}0.1")]
-        {
+        for (potential_pp, expected) in [(5_000.44, "0"), (4_990.0, "0"), (5_000.5, "+0.1")] {
             shown.potential.as_mut().unwrap().potential_pp = potential_pp;
             assert_eq!(
                 super::player_summary(&shown).lost,

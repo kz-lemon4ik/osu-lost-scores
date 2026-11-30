@@ -130,22 +130,27 @@ component Connect inherits HorizontalLayout {
             vertical-alignment: center;
         }
         Rectangle { height: 8px; }
-        AgreeLine {
-            height: 22px;
-            centered: true;
-        }
-        Rectangle { height: 10px; }
         PrimaryButton {
             text: State.logging-in ? "Finish logging in in your browser…" : "Log in with osu!";
             enabled: !State.busy && State.terms-ticked && !State.logging-in;
-            tip: State.logging-in ? "" : (State.terms-ticked ? "Log in with your osu! account in the browser" : "Tick the box above to log in");
+            tip: State.logging-in ? "" : (State.terms-ticked ? "Log in with your osu! account in the browser" : "Tick the box below to log in");
             clicked => {
                 State.log-in();
             }
         }
         Rectangle { height: 10px; }
+        AgreeLine {
+            height: 22px;
+            centered: true;
+        }
+        Rectangle { height: 12px; }
+        line := Rectangle {
+            height: 1px;
+            background: T.togb;
+        }
+        Rectangle { height: 12px; }
         Rectangle {
-            height: 92px;
+            height: 65px;
             if State.logging-in: HorizontalLayout {
                 y: 0px;
                 width: parent.width;
@@ -168,19 +173,10 @@ component Connect inherits HorizontalLayout {
             if !State.logging-in: VerticalLayout {
                 y: 0px;
                 width: parent.width;
-                Text {
-                    height: 17px;
-                    text: "or";
-                    color: T.k;
-                    font-size: T.text-body;
-                    horizontal-alignment: center;
-                    vertical-alignment: center;
-                }
-                Rectangle { height: 10px; }
                 SecondaryButton {
                     text: "Use your own API keys";
                     enabled: !State.busy;
-                    tip: "If you made your own osu! OAuth app";
+                    tip: "With your own osu! OAuth app. Nothing is sent to Lost Scores.";
                     clicked => {
                         State.open-keys();
                     }
@@ -188,7 +184,7 @@ component Connect inherits HorizontalLayout {
                 Rectangle { height: 6px; }
                 Text {
                     height: 15px;
-                    text: "Nothing is sent to Lost Scores";
+                    text: "Anonymous mode";
                     color: T.k;
                     font-size: T.text-small;
                     horizontal-alignment: center;
@@ -335,7 +331,7 @@ component Profile inherits HorizontalLayout {
             font-size: T.text-body;
             font-italic: true;
         }
-        if State.stats-ready || State.has-results: HorizontalLayout {
+        if (State.stats-ready || State.has-results) && State.summary-lost == "" && State.summary-peak == "": HorizontalLayout {
             spacing: 8px;
             alignment: start;
             if State.rank != "": Text {
@@ -355,30 +351,24 @@ component Profile inherits HorizontalLayout {
                 font-size: T.text-number;
                 font-weight: 600;
             }
-            if State.summary-peak != "": Text {
-                text: "\u{b7}";
-                color: T.arrow;
-                font-size: T.text-number;
-            }
-            if State.summary-peak != "": Text {
-                text: "peak " + State.summary-peak;
-                color: T.k;
-                font-size: T.text-number;
-                font-weight: 600;
-            }
         }
-        if State.has-results && (State.summary-lost != "" || State.summary-reworks != ""): HorizontalLayout {
+        if State.has-results && (State.summary-lost != "" || State.summary-peak != ""): HorizontalLayout {
             spacing: 26px;
             alignment: start;
-            if State.summary-reworks != "": SummaryStat {
-                value: State.summary-reworks;
-                label: "pp from reworks";
-                tone: State.summary-reworks-tone == 1 ? T.up : State.summary-reworks-tone == 3 ? T.down : #ffffff;
+            if State.summary-peak != "": SummaryStat {
+                value: State.summary-peak;
+                label: "peak pp";
+                tone: T.up;
             }
             if State.summary-lost != "": SummaryStat {
                 value: State.summary-lost;
                 label: "lost pp";
                 tone: T.lost;
+            }
+            if State.summary-reworks != "": SummaryStat {
+                value: State.summary-reworks;
+                label: "pp from reworks";
+                tone: State.summary-reworks-tone == 1 ? T.up : State.summary-reworks-tone == 3 ? T.down : #ffffff;
             }
         }
         HorizontalLayout {

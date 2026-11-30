@@ -280,7 +280,8 @@ fn a_scan_with_a_history_gets_a_milestones_picture_a_row_taller_for_each_row_of_
     assert_eq!((picture.width, picture.height), (1960, (498 + 4 * 90) * 2));
     let timeline = scan.timeline.as_mut().unwrap();
     timeline.firsts_then[1].deleted = true;
-    timeline.regains[2].overweighted = true;
+    timeline.regains[1].overweighted = true;
+    timeline.regains[2].deleted = true;
     let images = render_images(&scan, &options, &Prepared::default(), &TimeZone::UTC).unwrap();
     let noted = images
         .iter()

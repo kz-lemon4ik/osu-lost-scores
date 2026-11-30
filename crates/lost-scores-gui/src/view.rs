@@ -284,6 +284,14 @@ fn sentence(text: &str) -> String {
     })
 }
 
+fn notes_of(sheet: &Sheet) -> String {
+    match (sheet.first.overweighted, sheet.note.is_empty()) {
+        (true, true) => "overweighted map".to_owned(),
+        (true, false) => format!("overweighted map \u{b7} {}", sheet.note),
+        (false, _) => sheet.note.clone(),
+    }
+}
+
 pub fn milestone_info(sheet: &Sheet, zone: &TimeZone) -> ScoreInfo {
     let first = &sheet.first;
     let Some(details) = first.details.as_deref() else {
@@ -319,7 +327,7 @@ pub fn milestone_info(sheet: &Sheet, zone: &TimeZone) -> ScoreInfo {
         unit: unit.into(),
         loss: SharedString::new(),
         weight: now.into(),
-        kept: sentence(&sheet.note).into(),
+        kept: sentence(&notes_of(sheet)).into(),
         date: when(first.time, zone).into(),
         status_icon,
         status_tip: status_tip.into(),
@@ -512,11 +520,18 @@ mod tests {
     #[test]
     fn the_sheet_of_a_milestone_says_what_its_card_notes() {
         let mut noted = sheet(Scale::Pp, 527.0, 219.0);
-        noted.note = "overweighted map \u{b7} earlier: 5 Sep 2018".to_owned();
+        noted.note = "earlier: 5 Sep 2018".to_owned();
+        noted.first.overweighted = true;
         noted.first.details.as_mut().unwrap().score_page = None;
         noted.first.beatmap_id = 0;
         let shown = milestone_info(&noted, &TimeZone::UTC);
         assert_eq!(shown.kept, "Overweighted map \u{b7} earlier: 5 Sep 2018");
+        noted.note = String::new();
+        let shown = milestone_info(&noted, &TimeZone::UTC);
+        assert_eq!(shown.kept, "Overweighted map");
+        noted.first.overweighted = false;
+        assert_eq!(milestone_info(&noted, &TimeZone::UTC).kept, "");
+        let shown = milestone_info(&noted, &TimeZone::UTC);
         assert_eq!((shown.page.as_str(), shown.beatmap_id), ("", 0));
     }
 

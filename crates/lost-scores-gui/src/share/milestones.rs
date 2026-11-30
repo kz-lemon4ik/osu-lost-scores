@@ -73,6 +73,8 @@ pub struct MilestonePlay {
     pub mods: Vec<String>,
     pub beatmap_id: u32,
     pub note: String,
+    pub loved: bool,
+    pub overweighted: bool,
     pub first: Option<Box<SavedFirst>>,
 }
 
@@ -431,6 +433,8 @@ fn card(
             .collect(),
         beatmap_id: play.beatmap_id,
         note: note(play, zone),
+        loved: play.details.as_ref().is_some_and(|details| details.loved),
+        overweighted: play.overweighted,
         first: Some(Box::new(play.clone())),
     }
 }
@@ -456,11 +460,6 @@ fn note(play: &SavedFirst, zone: &TimeZone) -> String {
         .map(|earlier| format!("earlier: {}", stamp(earlier.time, zone, "%-d %b %Y")));
     [
         play.deleted.then(|| "deleted by osu!".to_owned()),
-        play.overweighted.then(|| "overweighted map".to_owned()),
-        play.details
-            .as_ref()
-            .is_some_and(|details| details.loved)
-            .then(|| "Loved map".to_owned()),
         play.from_profile
             .then(|| "from the osu! profile".to_owned()),
         earlier,
@@ -972,11 +971,12 @@ mod tests {
         assert_eq!(
             captions(&lane),
             [
-                (Ring::First, "Song 1", "overweighted map"),
+                (Ring::First, "Song 1", ""),
                 (Ring::First, "Song 2", "first without overweighted"),
                 (Ring::Missing, "", ""),
             ]
         );
+        assert!(lane.plays[0].overweighted && !lane.plays[1].overweighted);
         let card = &lane.plays[1];
         assert_eq!((card.then.as_str(), card.now.as_str()), ("503", "492"));
         assert_eq!(card.day, "8 Sep 2018");
@@ -996,7 +996,7 @@ mod tests {
         assert_eq!(
             captions(&lane),
             [
-                (Ring::First, "Song 1", "overweighted map"),
+                (Ring::First, "Song 1", ""),
                 (Ring::Again, "Song 3", ""),
                 (Ring::Again, "Song 2", "first without overweighted"),
                 (Ring::Missing, "", ""),
@@ -1006,7 +1006,7 @@ mod tests {
         assert_eq!(
             captions(&lane),
             [
-                (Ring::First, "Song 1", "overweighted map"),
+                (Ring::First, "Song 1", ""),
                 (Ring::Today, "Song 2", "first without overweighted"),
             ]
         );
@@ -1045,10 +1045,25 @@ mod tests {
     }
 
     #[test]
-    fn a_play_on_a_loved_map_says_so() {
+    fn loved_and_overweighted_maps_are_marks_of_the_card_and_take_no_line() {
+        let shown = |first: &SavedFirst| {
+            let lane = lane_of(first.clone(), &[], &[]);
+            let card = &lane.plays[0];
+            (
+                card.loved,
+                card.overweighted,
+                card.note.clone(),
+                lane.lines(),
+            )
+        };
         let mut first = detailed(play(1, 8, JAN_2017, 8.25, 8.6));
+        assert_eq!(shown(&first), (false, false, String::new(), 0));
         first.details.as_mut().unwrap().loved = true;
-        assert_eq!(note(&first, &TimeZone::UTC), "Loved map");
+        assert_eq!(shown(&first), (true, false, String::new(), 0));
+        first.overweighted = true;
+        assert_eq!(shown(&first), (true, true, String::new(), 0));
+        first.deleted = true;
+        assert_eq!(shown(&first), (true, true, "deleted by osu!".to_owned(), 1));
     }
 
     #[test]

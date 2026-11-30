@@ -73,7 +73,7 @@ pub struct ShareImage {
     pub path: PathBuf,
 }
 
-pub const PICTURES_VERSION: u32 = 4;
+pub const PICTURES_VERSION: u32 = 5;
 const VERSION_FILE: &str = "pictures.version";
 
 pub fn drawn_version(folder: &Path) -> u32 {
@@ -340,8 +340,6 @@ pub fn render_images(
         badge.set_avatar(avatar(&prepared.badge_avatar));
         badge.set_art(share_art(&art));
         badge.set_nick(SharedString::from(scan.player_name.as_str()));
-        badge.set_rank(summary.rank.as_str().into());
-        badge.set_pp(summary.pp.as_str().into());
         badge.set_date(when_short(scan.made_at, zone).into());
         badge.set_lost(summary.lost.as_str().into());
         badge.set_reworks(summary.reworks.as_str().into());
@@ -533,6 +531,8 @@ pub fn lane_items(
                             ring: play.ring as i32,
                             beatmap_id: i32::try_from(play.beatmap_id).unwrap_or_default(),
                             note: play.note.as_str().into(),
+                            loved: play.loved,
+                            overweighted: play.overweighted,
                             sheet: sheet(play),
                             mods: ModelRc::new(VecModel::from(
                                 play.mods

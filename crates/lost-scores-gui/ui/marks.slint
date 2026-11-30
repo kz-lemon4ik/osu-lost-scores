@@ -25,3 +25,37 @@ export component GradeArt inherits Image {
     image-fit: contain;
     source: root.grade == 0 ? @image-url("../assets/osu-web/GradeSmall-SS-Silver.svg") : root.grade == 1 ? @image-url("../assets/osu-web/GradeSmall-SS.svg") : root.grade == 2 ? @image-url("../assets/osu-web/GradeSmall-S-Silver.svg") : root.grade == 3 ? @image-url("../assets/osu-web/GradeSmall-S.svg") : root.grade == 4 ? @image-url("../assets/osu-web/GradeSmall-A.svg") : root.grade == 5 ? @image-url("../assets/osu-web/GradeSmall-B.svg") : root.grade == 6 ? @image-url("../assets/osu-web/GradeSmall-C.svg") : @image-url("../assets/osu-web/GradeSmall-D.svg");
 }
+
+component CornerMark inherits Rectangle {
+    in property <image> icon;
+    in property <color> tone;
+    in property <string> name;
+    width: 18px;
+    height: 16px;
+    accessible-role: image;
+    accessible-label: root.name;
+    Image {
+        x: parent.width - self.width;
+        width: 14px;
+        height: 14px;
+        source: root.icon;
+        colorize: root.tone;
+        image-fit: contain;
+    }
+}
+
+export component CornerMarks inherits HorizontalLayout {
+    in property <bool> loved;
+    in property <bool> overweighted;
+    out property <length> room: (root.loved ? 18px : 0px) + (root.overweighted ? 18px : 0px);
+    if root.overweighted: CornerMark {
+        icon: @image-url("../assets/i-weight.svg");
+        tone: T.warn;
+        name: "Overweighted map";
+    }
+    if root.loved: CornerMark {
+        icon: @image-url("../assets/i-heart.svg");
+        tone: #ff66ab;
+        name: "Loved map";
+    }
+}

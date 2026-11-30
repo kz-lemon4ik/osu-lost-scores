@@ -59,8 +59,8 @@ fn the_login_panel_links_the_terms_and_the_privacy_policy_inside_the_narrowest_w
         "the line ends right of the button"
     );
     assert!(
-        lead.absolute_position().y < button.absolute_position().y,
-        "the agreement is not above the button"
+        lead.absolute_position().y >= button.absolute_position().y + button.size().height,
+        "the agreement is not under the button"
     );
 
     terms.invoke_accessible_default_action();

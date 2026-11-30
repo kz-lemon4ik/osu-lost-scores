@@ -33,7 +33,7 @@ use crate::log::{clock_now, stamp};
 use crate::newest::{load_newest, newest_of_player};
 use crate::previews::{Wanted, picture_tops, plan, render_all, step_target};
 use crate::scan::{LOGIN_EXPIRED, NEEDS_ACCOUNT, NEEDS_FOLDER, Phase, ScanState, check_folders};
-use crate::scans::{delete_folders, older_done, older_prompt, reread};
+use crate::scans::{delete_folders, older_done, older_prompt, reread, size_text};
 use crate::send::{self, Call, Courier, Reply};
 use crate::share::rasters::{self, CoverKey, HttpFetch};
 use crate::share::render::{PICTURES_VERSION, ShareImage, drawn_version, images_in};
@@ -824,6 +824,7 @@ impl Session {
         let session = self.clone();
         state.on_open_about(move || {
             session.close_popups();
+            session.show_cache_size();
             session.window.global::<State>().set_about_open(true);
         });
         let session = self.clone();
@@ -858,6 +859,13 @@ impl Session {
         });
     }
 
+    fn show_cache_size(&self) {
+        let bytes = setup::cache_root().map_or(0, |root| cache::size(&root));
+        self.window
+            .global::<State>()
+            .set_cache_size(size_text(bytes).into());
+    }
+
     fn clear_cache(&self) {
         let Some(root) = setup::cache_root() else {
             self.log("Could not find the cache folder");
@@ -866,7 +874,6 @@ impl Session {
         match cache::clear(&root) {
             Ok(removed) => {
                 self.log(&format!("Cache cleared: {removed} files removed"));
-                self.toast("Cache cleared");
             }
             Err(error) => {
                 self.log(&format!("Could not clear the cache: {error:#}"));
@@ -874,6 +881,7 @@ impl Session {
             }
         }
         self.refresh_history_covers();
+        self.show_cache_size();
         self.fetch_history_covers();
     }
 
@@ -1839,6 +1847,9 @@ impl Session {
         );
         *self.sheets.borrow_mut() = sheets;
         self.redraw_chart();
+        if self.window.global::<State>().get_about_open() {
+            self.show_cache_size();
+        }
     }
 
     fn show_tab(&self, tab: Tab) {
@@ -4475,7 +4486,7 @@ mod tests {
         }
         let notes = i_slint_backend_testing::ElementHandle::find_by_accessible_label(
             &window,
-            "overweighted map",
+            "Overweighted map",
         )
         .count();
         assert_eq!(notes, 1);
@@ -4757,13 +4768,13 @@ mod tests {
             scan
         };
         session.show_scan(0, None, &scan_of(1, 1_010.0));
-        assert_eq!(state.get_summary_lost(), "\u{2212}10.0");
+        assert_eq!(state.get_summary_lost(), "+10.0");
         session.show_profile(&profile("Two", 2));
         assert_eq!(state.get_summary_lost(), "");
         session.show_scan(0, None, &scan_of(1, 1_010.0));
         assert_eq!(state.get_summary_lost(), "");
         session.show_scan(0, None, &scan_of(2, 1_022.5));
-        assert_eq!(state.get_summary_lost(), "\u{2212}22.5");
+        assert_eq!(state.get_summary_lost(), "+22.5");
     }
 
     #[test]
@@ -4813,7 +4824,7 @@ mod tests {
                 state.get_summary_peak().to_string(),
             ),
             (
-                "\u{2212}58.4".to_owned(),
+                "+58.4".to_owned(),
                 "\u{2212}80".to_owned(),
                 3,
                 "1,200".to_owned()
@@ -4825,9 +4836,8 @@ mod tests {
         for label in [
             "lost pp",
             "pp from reworks",
-            "peak 1,200",
-            "#14,856",
-            "1,200 pp",
+            "peak pp",
+            "1,200",
             "Pictures",
             "My page",
         ] {
@@ -4838,7 +4848,8 @@ mod tests {
             "Accuracy",
             "Hall of Copium",
             "Clear cache",
-            "peak pp",
+            "#14,856",
+            "1,200 pp",
         ] {
             assert_eq!(shown(label), 0, "{label}");
         }
@@ -4849,9 +4860,6 @@ mod tests {
                     .unwrap();
             (found.absolute_position(), found.size())
         };
-        let (pp, _) = place("1,200 pp");
-        let (peak, size) = place("peak 1,200");
-        assert!(peak.x > pp.x && (peak.y - pp.y).abs() < 4.0);
         let card = i_slint_backend_testing::ElementHandle::find_by_element_type_name(
             &window,
             "AccountCard",
@@ -4859,14 +4867,12 @@ mod tests {
         .next()
         .unwrap();
         let end = card.absolute_position().x + card.size().width;
-        assert!(
-            peak.x + size.width <= end,
-            "{} > {end}",
-            peak.x + size.width
-        );
-        let (reworks, _) = place("pp from reworks");
-        let (lost, _) = place("lost pp");
-        assert!(reworks.x < lost.x && reworks.y > peak.y);
+        let order = ["peak pp", "lost pp", "pp from reworks"].map(place);
+        for two in order.windows(2) {
+            assert!(two[0].0.x + two[0].1.width < two[1].0.x);
+            assert!((two[0].0.y - two[1].0.y).abs() < 1.0);
+        }
+        assert!(order[2].0.x + order[2].1.width <= end);
         let pictures: Vec<_> =
             i_slint_backend_testing::ElementHandle::find_by_accessible_label(&window, "Pictures")
                 .collect();
@@ -4973,7 +4979,7 @@ mod tests {
         let lanes = state.get_history_lanes();
         assert_eq!(lanes.row_count(), 1);
         let card = lanes.row_data(0).unwrap().plays.row_data(0).unwrap();
-        assert_eq!(card.note, "overweighted map");
+        assert!(card.overweighted && card.note.is_empty());
     }
 
     #[test]
@@ -5443,12 +5449,20 @@ mod tests {
         assert_ne!(card_centre(&state), [91, 72, 147]);
         let asked = covers_from_a_stub(&session);
         session.bind_extras(&state);
+        let root = lost_scores_app::setup::cache_root().unwrap();
+        std::fs::write(dir.join("big.jpg"), vec![0; 3 << 20]).unwrap();
+        state.invoke_open_about();
+        let shown = || lost_scores_app::cache::size(&root);
+        assert!(shown() >= 3 << 20);
+        assert_eq!(state.get_cache_size(), crate::scans::size_text(shown()));
         state.invoke_clear_cache();
-        assert_eq!(state.get_copied_text(), "Cache cleared");
+        assert_eq!(state.get_cache_size(), "0.0 MB");
         let wait = std::time::Duration::from_secs(5);
         assert_eq!(asked.recv_timeout(wait).unwrap(), [CoverKey::Set(4242)]);
+        std::fs::write(dir.join("big.jpg"), vec![0; 2 << 20]).unwrap();
         session.refresh_history_covers();
         assert_ne!(card_centre(&state), [91, 72, 147]);
+        assert_eq!(state.get_cache_size(), crate::scans::size_text(shown()));
     }
 
     #[test]

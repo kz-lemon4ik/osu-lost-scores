@@ -109,8 +109,8 @@ export component AboutSheet inherits Rectangle {
                         State.clear-cache();
                     }
                 }
-                if State.copied: Text {
-                    text: State.copied-text;
+                Text {
+                    text: State.cache-size;
                     color: T.k2;
                     font-size: T.text-body;
                     vertical-alignment: center;

@@ -1399,7 +1399,7 @@ mod tests {
     }
 
     #[test]
-    fn the_login_button_ends_where_the_avatar_ends() {
+    fn the_agreement_ends_where_the_avatar_ends() {
         let (window, _calls) = keyboard_window();
         for (width, height) in [(650.0, 820.0), (650.0, 660.0), (1440.0, 820.0)] {
             window.window().set_size(LogicalSize::new(width, height));
@@ -1414,9 +1414,11 @@ mod tests {
                 (top, top + handle.size().height)
             };
             let login = found("Log in with osu!");
+            let agree = found("I agree to the Terms and Privacy policy");
+            assert!(login.1 < agree.0, "{login:?} {agree:?}");
             assert!(
-                (login.1 - (avatar + 120.0)).abs() <= 1.0,
-                "{width}: {login:?} next to an avatar at {avatar}"
+                (agree.1 - (avatar + 120.0)).abs() <= 2.0,
+                "{width}: {agree:?} next to an avatar at {avatar}"
             );
             let middle = |label: &str| {
                 let (top, bottom) = found(label);
@@ -1430,8 +1432,22 @@ mod tests {
                 );
             }
             let keys = found("Use your own API keys");
-            let note = found("Nothing is sent to Lost Scores");
-            assert!(login.1 < keys.0 && keys.1 <= note.0, "{keys:?} {note:?}");
+            let note = found("Anonymous mode");
+            assert!(agree.1 < keys.0 && keys.1 <= note.0, "{keys:?} {note:?}");
+            let line = ElementHandle::find_by_element_id(&window, "Connect::line")
+                .next()
+                .expect("a line between the two ways");
+            let button = ElementHandle::find_by_accessible_label(&window, "Log in with osu!")
+                .next()
+                .unwrap();
+            assert_eq!(line.size().width, button.size().width);
+            assert!(line.absolute_position().y > agree.1 && line.absolute_position().y < keys.0);
+            for old in ["or", "Nothing is sent to Lost Scores"] {
+                assert_eq!(
+                    ElementHandle::find_by_accessible_label(&window, old).count(),
+                    0
+                );
+            }
         }
     }
 
@@ -1522,32 +1538,92 @@ mod tests {
     }
 
     #[test]
-    fn about_says_that_the_cache_is_cleared() {
+    fn about_shows_how_much_the_cache_takes() {
         let (window, calls) = keyboard_window();
         let state = window.global::<State>();
+        state.set_cache_size("3.4 MB".into());
         state.set_about_open(true);
         settle();
-        let shown = || {
-            ElementHandle::find_by_element_type_name(&window, "AboutSheet")
+        let found = |label: &str| {
+            ElementHandle::find_by_accessible_label(&window, label)
                 .next()
-                .unwrap()
-                .query_descendants()
-                .match_predicate(|found| {
-                    found.accessible_label().as_deref() == Some("Cache cleared")
-                })
-                .find_all()
-                .len()
+                .unwrap_or_else(|| panic!("no {label}"))
         };
-        assert_eq!(shown(), 0);
+        let (button, size) = (found("Clear cache"), found("3.4 MB"));
+        assert!(size.absolute_position().x > button.absolute_position().x + button.size().width);
         click_label(&window, "Clear cache");
         assert_eq!(*calls.borrow(), ["clear-cache"]);
-        state.set_copied_text("Cache cleared".into());
-        state.set_copied(true);
+    }
+
+    #[test]
+    fn the_card_shows_rank_and_pp_only_until_a_scan_gives_its_numbers() {
+        let (window, _calls) = keyboard_window();
+        let state = window.global::<State>();
+        state.set_connected(true);
+        state.set_stats_ready(true);
+        state.set_rank("#14,856".into());
+        state.set_perf_now("8,557".into());
         settle();
-        assert_eq!(shown(), 1);
-        state.set_copied(false);
+        let shown = |label: &str| ElementHandle::find_by_accessible_label(&window, label).count();
+        assert_eq!((shown("#14,856"), shown("8,557 pp")), (1, 1));
+        state.set_summary_lost("+54.2".into());
+        state.set_has_results(true);
         settle();
-        assert_eq!(shown(), 0);
+        assert_eq!((shown("#14,856"), shown("8,557 pp")), (0, 0));
+        assert_eq!(shown("lost pp"), 1);
+    }
+
+    #[test]
+    fn loved_and_overweighted_stand_in_the_corner_of_the_card() {
+        i_slint_backend_testing::init_no_event_loop();
+        let window = milestones_window(1440.0, 900.0);
+        let state = window.global::<State>();
+        let card = |loved: bool, overweighted: bool| {
+            lanes_of_cards(vec![ShareMilestonePlay {
+                title: "A title that is far too long for the card it stands on and more".into(),
+                version: "Insane".into(),
+                loved,
+                overweighted,
+                beatmap_id: 5,
+                ..Default::default()
+            }])
+        };
+        let find = |label: &str| ElementHandle::find_by_accessible_label(&window, label).next();
+        state.set_history_lanes(card(false, false));
+        settle();
+        assert!(find("Loved map").is_none() && find("Overweighted map").is_none());
+        state.set_history_lanes(card(true, true));
+        settle();
+        let frame = ElementHandle::find_by_element_type_name(&window, "MilestoneCard")
+            .next()
+            .unwrap();
+        let (top, right) = (
+            frame.absolute_position().y,
+            frame.absolute_position().x + frame.size().width,
+        );
+        let tips = window.global::<crate::Tip>();
+        let mark = find("Loved map").unwrap();
+        window
+            .window()
+            .dispatch_event(slint::platform::WindowEvent::PointerMoved {
+                position: slint::LogicalPosition::new(
+                    mark.absolute_position().x + 9.0,
+                    mark.absolute_position().y + 8.0,
+                ),
+            });
+        i_slint_backend_testing::mock_elapsed_time(std::time::Duration::from_millis(600));
+        assert_eq!(tips.get_text(), "Overweighted map, Loved map");
+        let title = find("A title that is far too long for the card it stands on and more")
+            .filter(|found| found.accessible_role() == Some(AccessibleRole::Text));
+        for label in ["Loved map", "Overweighted map"] {
+            let mark = find(label).unwrap_or_else(|| panic!("no {label}"));
+            let place = mark.absolute_position();
+            assert!(place.y - top <= 16.0, "{label} {}", place.y - top);
+            assert!(right - (place.x + mark.size().width) <= 40.0, "{label}");
+            if let Some(title) = &title {
+                assert!(title.absolute_position().x + title.size().width <= place.x);
+            }
+        }
     }
 
     #[test]

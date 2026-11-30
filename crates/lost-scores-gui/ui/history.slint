@@ -2,6 +2,7 @@ import { T } from "theme.slint";
 import { CountItem, State } from "state.slint";
 import { BackButton, ScanSelector, ScansMenu } from "results.slint";
 import { EmptyState, HintArea, KeyFocus, LabeledTick, Segments } from "widgets.slint";
+import { CornerMarks } from "marks.slint";
 import { MilestoneFrame, MilestonesChart, MilestonesLegend, ShareMilestoneLane, ShareMilestonePlay } from "share.slint";
 
 component ChartKey inherits HorizontalLayout {
@@ -426,6 +427,12 @@ component MilestoneCard inherits Rectangle {
         height: root.cover;
         ring: root.play.ring;
     }
+    corner := CornerMarks {
+        x: parent.width - self.room - 12px;
+        y: 11px;
+        loved: root.play.loved;
+        overweighted: root.play.overweighted;
+    }
     if root.play.ring == 3: Text {
         x: 90px;
         height: parent.height;
@@ -442,12 +449,16 @@ component MilestoneCard inherits Rectangle {
         height: parent.height;
         alignment: center;
         spacing: 1px;
-        Text {
-            text: root.play.title;
-            color: #ffffff;
-            font-size: T.text-title;
-            font-weight: 600;
-            overflow: elide;
+        HorizontalLayout {
+            Text {
+                horizontal-stretch: 1;
+                text: root.play.title;
+                color: #ffffff;
+                font-size: T.text-title;
+                font-weight: 600;
+                overflow: elide;
+            }
+            Rectangle { width: corner.room; }
         }
         Text {
             text: root.play.version;
@@ -560,6 +571,19 @@ component MilestoneCard inherits Rectangle {
         }
         changed has-hover => {
             root.hovered = self.has-hover;
+        }
+    }
+    if corner.room > 0px: HintArea {
+        x: corner.x - 6px;
+        y: 4px;
+        width: corner.room + 12px;
+        height: 28px;
+        tip: root.play.overweighted && root.play.loved ? "Overweighted map, Loved map" : root.play.overweighted ? "Overweighted map" : "Loved map";
+        anchor: self.absolute-position;
+        anchor-height: self.height;
+        mouse-cursor: MouseCursor.pointer;
+        clicked => {
+            root.open();
         }
     }
 }
