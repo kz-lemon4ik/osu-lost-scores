@@ -73,7 +73,7 @@ pub struct ShareImage {
     pub path: PathBuf,
 }
 
-pub const PICTURES_VERSION: u32 = 3;
+pub const PICTURES_VERSION: u32 = 4;
 const VERSION_FILE: &str = "pictures.version";
 
 pub fn drawn_version(folder: &Path) -> u32 {

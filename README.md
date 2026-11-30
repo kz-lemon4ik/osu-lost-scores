@@ -54,7 +54,7 @@ You need osu!stable with your replays, and either your osu! account or the keys 
 The window runs the same scan as the command line. "Log in with osu!" opens osu!'s login in the browser once you tick "I agree to the Terms and Privacy policy": the scans you make, their pictures and the replays of their lost plays become public on the Lost Scores site. After it, the scan goes through the Lost Scores server under your account, and a wait in its queue counts down in the status line. While the window waits for the browser you can open it again or cancel. When a login expires, the window says so and returns to the login. "Use your own API keys" saves the keys of your own osu! OAuth application instead; the sheet lists the steps, and the keys are checked before they are saved. With your own keys the player name comes from the osu! config, and the pen next to the name lets you type another name, an ID or a profile link in its place; a player that is not found leaves the name as it was. The door next to the name logs out and deletes the saved login and keys, so you can switch between your account and your own keys. The card only shows the numbers of the player it names.
 
 - The osu! folder is found the same way as in the command line and remembered; the folder button picks another one.
-- The player card sums you up the way the badge picture and the site do: your rank and pp now, then lost pp, pp from reworks and peak pp. Pictures on the card opens the share pictures of the shown scan, and My page opens your page on the Lost Scores site.
+- The player card sums you up the way the badge picture and the site do: your rank, pp now and peak, then pp from reworks and lost pp. Pictures on the card opens the share pictures of the shown scan, and My page opens your page on the Lost Scores site.
 - Under it, a tile for each part of the program: Milestones, Unranked PP, Lost scores and Restore maps. Unranked PP and Restore maps come in the next versions and wait as dimmed tiles that say soon. A click opens a tile, next to the tiles in a wide window or over them in a narrow one.
 - Start scan becomes Cancel scan while a scan runs. The status tells the step, and in red what stopped it, with Details for the log. Every finished scan is kept in the scan history, and any panel opens an earlier one.
 - A finished scan opens Milestones. Lost scores shows Lost plays, numbered and ordered by pp or by the pp they lost, and Potential Top. A row shows the status of its map with the same icon as the site, its mods, the accuracy and the pp; hover the pp to see what osu! kept or how much the play weighs. A click on a row opens the whole score, with Open on osu! and Copy; a right click copies it as text. A click on a column header sorts by it and a second click reverses the order. The magnifier, or Ctrl+F, opens a search that keeps only the plays whose title, artist, difficulty, mapper, mods or date match. The date button lists your scans and opens the folder of the shown scan.
@@ -72,7 +72,7 @@ On Linux the launcher entry and the icons come from `install.sh`. It copies `kz.
 
 After every scan the window saves these pictures into the scan's folder:
 
-- `summary_badge.png`: the player summary, as on the player card: rank and pp now, lost pp, pp from reworks and peak pp;
+- `summary_badge.png`: the player summary, as on the player card: rank, pp now and peak, then pp from reworks and lost pp;
 - `lost_scores.png`: your lost plays on ranked maps, or on all maps when the scan included unranked and loved ones;
 - `potential_top.png`: your top 200 as it would be with the lost plays kept, with the pp and accuracy it would give;
 - `milestones.png` (Plays), when the scan has a pp history: your pp over time and a row for each 100 pp milestone. A row starts with the play that first got the milestone, goes on with every play that got it again after a rework took it, and ends with the first play worth it by today's formula, or a note that no play is worth it today. Each play shows its pp by the formula of that day and today's, with today's in red when it is worth less than the milestone now, and an approximate sign when the formula of that day is an estimate. A play deleted by osu!, set on an overweighted map, taken from the osu! profile or beaten earlier on a map that was not ranked yet says so under its pp. Above the rows: the year you started, your pp now, your peak and what the reworks did in total.
@@ -80,7 +80,7 @@ After every scan the window saves these pictures into the scan's folder:
 - `milestones_stars.png` (Stars), when the scan has star milestones: your first pass, full combo and perfect play at each star rating.
 
 <p align="center">
-  <img src="docs/images/summary-badge.webp" width="520" alt="The badge picture: rank and pp now, lost pp, pp from reworks and peak pp"><br>
+  <img src="docs/images/summary-badge.webp" width="520" alt="The badge picture: rank, pp now and peak, then pp from reworks and lost pp"><br>
   <img src="docs/images/potential-top.webp" width="700" alt="The Potential Top picture: the top plays with the lost ones kept">
 </p>
 

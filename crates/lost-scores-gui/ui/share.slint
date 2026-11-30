@@ -636,6 +636,17 @@ export component ShareBadge inherits Window {
                     font-size: 15px;
                     font-weight: 600;
                 }
+                if root.peak != "": Text {
+                    text: "\u{b7}";
+                    color: T.arrow;
+                    font-size: 15px;
+                }
+                if root.peak != "": Text {
+                    text: "peak " + root.peak;
+                    color: T.k;
+                    font-size: 15px;
+                    font-weight: 600;
+                }
                 Rectangle { horizontal-stretch: 1; }
                 Text {
                     text: root.date;
@@ -648,20 +659,15 @@ export component ShareBadge inherits Window {
             stats := HorizontalLayout {
                 spacing: 24px;
                 alignment: start;
-                if root.lost != "": BadgeStat {
-                    value: root.lost;
-                    label: "lost pp";
-                    tone: T.lost;
-                }
                 if root.reworks != "": BadgeStat {
                     value: root.reworks;
                     label: "pp from reworks";
                     tone: root.reworks-tone == 1 ? T.up : root.reworks-tone == 2 ? T.down : #ffffff;
                 }
-                if root.peak != "": BadgeStat {
-                    value: root.peak;
-                    label: "peak pp";
-                    tone: T.up;
+                if root.lost != "": BadgeStat {
+                    value: root.lost;
+                    label: "lost pp";
+                    tone: T.lost;
                 }
             }
         }

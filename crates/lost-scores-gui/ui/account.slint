@@ -344,24 +344,30 @@ component Profile inherits HorizontalLayout {
                 font-size: T.text-number;
                 font-weight: 600;
             }
+            if State.summary-peak != "": Text {
+                text: "\u{b7}";
+                color: T.arrow;
+                font-size: T.text-number;
+            }
+            if State.summary-peak != "": Text {
+                text: "peak " + State.summary-peak;
+                color: T.k;
+                font-size: T.text-number;
+                font-weight: 600;
+            }
         }
-        if State.has-results && (State.summary-lost != "" || State.summary-peak != ""): HorizontalLayout {
+        if State.has-results && (State.summary-lost != "" || State.summary-reworks != ""): HorizontalLayout {
             spacing: 26px;
             alignment: start;
-            if State.summary-lost != "": SummaryStat {
-                value: State.summary-lost;
-                label: "lost pp";
-                tone: T.lost;
-            }
             if State.summary-reworks != "": SummaryStat {
                 value: State.summary-reworks;
                 label: "pp from reworks";
                 tone: State.summary-reworks-tone == 1 ? T.up : State.summary-reworks-tone == 3 ? T.down : #ffffff;
             }
-            if State.summary-peak != "": SummaryStat {
-                value: State.summary-peak;
-                label: "peak pp";
-                tone: T.up;
+            if State.summary-lost != "": SummaryStat {
+                value: State.summary-lost;
+                label: "lost pp";
+                tone: T.lost;
             }
         }
         HorizontalLayout {

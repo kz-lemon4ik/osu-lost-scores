@@ -4708,13 +4708,13 @@ mod tests {
             scan
         };
         session.show_scan(0, None, &scan_of(1, 1_010.0));
-        assert_eq!(state.get_summary_lost(), "10.0");
+        assert_eq!(state.get_summary_lost(), "\u{2212}10.0");
         session.show_profile(&profile("Two", 2));
         assert_eq!(state.get_summary_lost(), "");
         session.show_scan(0, None, &scan_of(1, 1_010.0));
         assert_eq!(state.get_summary_lost(), "");
         session.show_scan(0, None, &scan_of(2, 1_022.5));
-        assert_eq!(state.get_summary_lost(), "22.5");
+        assert_eq!(state.get_summary_lost(), "\u{2212}22.5");
     }
 
     #[test]
@@ -4764,7 +4764,7 @@ mod tests {
                 state.get_summary_peak().to_string(),
             ),
             (
-                "58.4".to_owned(),
+                "\u{2212}58.4".to_owned(),
                 "\u{2212}80".to_owned(),
                 3,
                 "1,200".to_owned()
@@ -4776,16 +4776,48 @@ mod tests {
         for label in [
             "lost pp",
             "pp from reworks",
-            "peak pp",
+            "peak 1,200",
             "#14,856",
+            "1,200 pp",
             "Pictures",
             "My page",
         ] {
             assert_eq!(shown(label), 1, "{label}");
         }
-        for label in ["Performance", "Accuracy", "Hall of Copium", "Clear cache"] {
+        for label in [
+            "Performance",
+            "Accuracy",
+            "Hall of Copium",
+            "Clear cache",
+            "peak pp",
+        ] {
             assert_eq!(shown(label), 0, "{label}");
         }
+        let place = |label: &str| {
+            let found =
+                i_slint_backend_testing::ElementHandle::find_by_accessible_label(&window, label)
+                    .next()
+                    .unwrap();
+            (found.absolute_position(), found.size())
+        };
+        let (pp, _) = place("1,200 pp");
+        let (peak, size) = place("peak 1,200");
+        assert!(peak.x > pp.x && (peak.y - pp.y).abs() < 4.0);
+        let card = i_slint_backend_testing::ElementHandle::find_by_element_type_name(
+            &window,
+            "AccountCard",
+        )
+        .next()
+        .unwrap();
+        let end = card.absolute_position().x + card.size().width;
+        assert!(
+            peak.x + size.width <= end,
+            "{} > {end}",
+            peak.x + size.width
+        );
+        let (reworks, _) = place("pp from reworks");
+        let (lost, _) = place("lost pp");
+        assert!(reworks.x < lost.x && reworks.y > peak.y);
         let pictures: Vec<_> =
             i_slint_backend_testing::ElementHandle::find_by_accessible_label(&window, "Pictures")
                 .collect();
