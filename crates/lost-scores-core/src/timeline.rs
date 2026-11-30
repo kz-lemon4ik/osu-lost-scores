@@ -32,6 +32,7 @@ pub struct Eras<'a> {
     pub starts: &'a [i64],
     pub breaks: &'a [i64],
     pub cutoff: i64,
+    pub from: i64,
     pub now: i64,
 }
 
@@ -439,7 +440,7 @@ pub fn build(plays: &[TimelinePlay], eras: &Eras, total: Total) -> Timeline {
         now: eras.now.max(latest),
         ..*eras
     };
-    let first = first.time;
+    let first = first.time.max(eras.from);
     let mut times: BTreeSet<i64> = BTreeSet::new();
     let mut at = first;
     while at < eras.now {
@@ -1085,6 +1086,7 @@ mod tests {
         starts: &[0],
         breaks: &[],
         cutoff: 5_000,
+        from: 0,
         now: 10_000,
     };
 
@@ -1092,6 +1094,7 @@ mod tests {
         starts: &[0, 1_000],
         breaks: &[],
         cutoff: 5_000,
+        from: 0,
         now: 10_000,
     };
 
@@ -1201,6 +1204,7 @@ mod tests {
             starts: &[0, 1_000, 2_000],
             breaks: &[],
             cutoff: 5_000,
+            from: 0,
             now: 10_000,
         };
         let plays = [play(0, "a", 0, 100, 100, &[550.0, 400.0, 520.0])];
@@ -1228,6 +1232,7 @@ mod tests {
             starts: &[0, 1_000, 2_000, 3_000],
             breaks: &[],
             cutoff: 5_000,
+            from: 0,
             now: 10_000,
         };
         let plays = [
@@ -1243,6 +1248,22 @@ mod tests {
                 regain(500, 3_500, 2, 530.0, 530.0),
             ]
         );
+    }
+
+    #[test]
+    fn a_history_that_starts_late_shows_nothing_from_before_its_start() {
+        let late = Eras { from: 2_000, ..TWO };
+        let plays = [
+            from_profile(play(0, "a", 0, 100, 100, &[350.0, 300.0])),
+            play(1, "b", 0, 100, 2_500, &[0.0, 420.0]),
+        ];
+        let timeline = build(&plays, &late, &sum);
+        assert_eq!(timeline.points[0].time, 2_000);
+        assert_eq!(timeline.points[0].kept, 300.0);
+        assert!(timeline.reworks.is_empty(), "the rework came before");
+        let whole = build(&plays, &TWO, &sum);
+        assert_eq!(whole.points[0].time, 100);
+        assert_eq!(whole.reworks.len(), 1);
     }
 
     #[test]
@@ -1675,6 +1696,7 @@ mod tests {
             starts: &[1_000, 5_000],
             breaks: &[],
             cutoff: 10_000,
+            from: 0,
             now: 20_000,
         };
         let plays = [
@@ -1878,6 +1900,7 @@ mod tests {
             starts: &[0],
             breaks: &[5_000],
             cutoff: 5_000,
+            from: 0,
             now: 10_000,
         };
         let timeline = build(&plays, &eras, &bonus_from_5000);

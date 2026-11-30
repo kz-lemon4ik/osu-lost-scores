@@ -366,10 +366,12 @@ pub fn history<F: Formulas>(
     let systems = formulas.systems();
     let starts: Vec<i64> = systems.iter().map(|system| system.start).collect();
     let breaks = formulas.breaks();
+    let from = covered.first.filter(|_| covered.late).unwrap_or_default();
     let eras = Eras {
         starts: &starts,
         breaks: &breaks,
         cutoff: SCORE_V1_END,
+        from,
         now,
     };
     let beatmap_of = |index: usize| {
@@ -384,7 +386,9 @@ pub fn history<F: Formulas>(
             .unwrap_or(0)
     };
     let total = |best: &[f64], at: i64| formulas.total(best, at);
-    let built = timeline::build(&plays, &eras, &total);
+    let mut built = timeline::build(&plays, &eras, &total);
+    built.totals_then.retain(|mark| mark.time > from);
+    built.totals_now.retain(|mark| mark.time > from);
     let named = |first: &FirstPlay, at: i64| {
         let replay = &replays[first.play];
         let info = catalog.get(&replay.header.beatmap_md5);
@@ -1156,6 +1160,50 @@ pub(crate) mod tests {
         let counts = year_of_plays(100);
         let found = coverage(&replays_in(&[4], &counts), &[], &POSSIBLE);
         assert_eq!((found.kind, found.missing), (CoverageKind::Full, 0.0));
+    }
+
+    #[test]
+    fn a_part_of_the_replays_dates_nothing_to_the_moment_they_start() {
+        let counts = year_of_plays(100);
+        let mut replays = replays_in(&[3, 4, 5], &counts);
+        replays[1].header.score = 2_100_000;
+        replays[1].header.beatmap_md5 = "b".into();
+        replays[2].header.score = 3_400_000;
+        replays[2].header.beatmap_md5 = "c".into();
+        let rows = [profile_row("p", 4_300_000, counts[0].time, "HDDT")];
+        let songs: HashMap<String, LocalBeatmap> = [song("p", "Euphorium")].into();
+        let mut catalog = ranked("m", 11, 21);
+        for (md5, id) in [("b", 12), ("c", 13), ("p", 14)] {
+            catalog.insert(
+                md5.to_owned(),
+                ranked(md5, id, id).get(md5).unwrap().clone(),
+            );
+        }
+        let saved = history(
+            Path::new("/osu"),
+            &replays,
+            Profile {
+                rows: &rows,
+                songs: &songs,
+                playcounts: &counts,
+            },
+            &catalog,
+            &TwoEras,
+            NOW,
+            &mut RatedPlays::default(),
+        )
+        .unwrap();
+        let start = counts[3].time + 86_400;
+        assert!(saved.partial);
+        assert_eq!(saved.points[0].time, start);
+        assert!(!saved.totals_then.is_empty());
+        for mark in saved.totals_then.iter().chain(&saved.totals_now) {
+            assert!(
+                mark.time > start,
+                "{} is dated to the start",
+                mark.milestone
+            );
+        }
     }
 
     #[test]
