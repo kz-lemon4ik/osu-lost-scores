@@ -101,6 +101,34 @@ component TextField inherits Rectangle {
     }
 }
 
+component AddressField inherits Rectangle {
+    in property <string> text;
+    width: 240px;
+    height: 34px;
+    border-radius: 8px;
+    background: T.field;
+    Text {
+        x: 12px;
+        height: parent.height;
+        text: root.text;
+        color: T.ftext;
+        font-size: T.text-body;
+        vertical-alignment: center;
+    }
+    GhostIconButton {
+        x: parent.width - self.width - 4px;
+        y: (parent.height - self.height) / 2;
+        width: 28px;
+        height: 28px;
+        icon: State.copied ? @image-url("../assets/i-check.svg") : @image-url("../assets/i-copy.svg");
+        tip: State.copied ? "Copied" : "Copy";
+        sheet: true;
+        clicked => {
+            State.copy-callback-url();
+        }
+    }
+}
+
 component Step inherits HorizontalLayout {
     in property <string> number;
     spacing: 10px;
@@ -179,6 +207,7 @@ export component KeysSheet inherits Rectangle {
                         height: 34px;
                         text: "Open osu! account settings";
                         text-size: T.text-body;
+                        icon: @image-url("../assets/i-external.svg");
                         sheet: true;
                         clicked => {
                             State.open-account-settings();
@@ -196,23 +225,8 @@ export component KeysSheet inherits Rectangle {
                 }
                 HorizontalLayout {
                     alignment: start;
-                    spacing: 10px;
-                    Text {
+                    AddressField {
                         text: "http://localhost";
-                        color: #ffffff;
-                        font-size: T.text-body;
-                        font-weight: 600;
-                        vertical-alignment: center;
-                    }
-                    SecondaryButton {
-                        width: 78px;
-                        height: 30px;
-                        text: State.copied ? "Copied" : "Copy";
-                        text-size: T.text-body;
-                        sheet: true;
-                        clicked => {
-                            State.copy-callback-url();
-                        }
                     }
                 }
             }

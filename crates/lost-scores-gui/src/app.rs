@@ -292,6 +292,7 @@ pub fn run_with(prepare: impl FnOnce(&MainWindow)) -> Result<()> {
         slint::CloseRequestResponse::HideWindow
     });
     crate::layout::bind(&window);
+    crate::shortcuts::bind(window.window());
     session.setup(&window);
     SESSION.with(|slot| *slot.borrow_mut() = Some(session.clone()));
     let opened = session.clone();

@@ -220,18 +220,34 @@ export component SecondaryButton inherits Rectangle {
     in property <bool> danger;
     in property <bool> sheet;
     in property <length> text-size: T.text-number;
+    in property <image> icon;
     callback clicked;
     height: 44px;
     border-radius: 10px;
     background: root.enabled && ta.pressed ? T.btn-down : root.enabled && ta.has-hover ? T.btn-hover : T.btn;
     opacity: root.enabled ? 1 : 0.45;
     animate background { duration: 120ms; }
-    Text {
-        accessible-role: none;
-        text: root.text;
-        color: root.danger ? T.down : #ffffff;
-        font-size: root.text-size;
-        font-weight: 600;
+    HorizontalLayout {
+        alignment: center;
+        spacing: 8px;
+        Text {
+            accessible-role: none;
+            text: root.text;
+            color: root.danger ? T.down : #ffffff;
+            font-size: root.text-size;
+            font-weight: 600;
+            vertical-alignment: center;
+        }
+        if root.icon.width > 0: VerticalLayout {
+            alignment: center;
+            Image {
+                source: root.icon;
+                width: 12px;
+                height: 12px;
+                image-fit: contain;
+                colorize: T.k2;
+            }
+        }
     }
     KeyFocus {
         active: root.enabled;

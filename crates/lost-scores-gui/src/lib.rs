@@ -12,6 +12,7 @@ pub mod scan;
 pub mod scans;
 pub mod send;
 pub mod share;
+pub mod shortcuts;
 pub mod table;
 pub mod timeline_view;
 pub mod update;
@@ -1291,6 +1292,47 @@ mod tests {
         settle();
         activate(&window, "Copy");
         assert_eq!(copied.get(), 1);
+        state.set_copied(true);
+        settle();
+        let shown = |label: &str| ElementHandle::find_by_accessible_label(&window, label).count();
+        assert_eq!((shown("Copied"), shown("Copy")), (1, 0));
+        let field = ElementHandle::find_by_element_type_name(&window, "AddressField")
+            .next()
+            .unwrap();
+        let address = ElementHandle::find_by_accessible_label(&window, "http://localhost")
+            .next()
+            .unwrap();
+        let (left, right) = (
+            field.absolute_position().x,
+            field.absolute_position().x + field.size().width,
+        );
+        assert!(address.absolute_position().x >= left + 10.0);
+        assert!(address.absolute_position().x + address.size().width <= right - 28.0);
+    }
+
+    #[test]
+    fn the_button_that_leaves_the_program_carries_an_icon() {
+        let (window, _calls) = keyboard_window();
+        let state = window.global::<State>();
+        state.set_keys_open(true);
+        settle();
+        let icons = |label: &'static str| {
+            ElementHandle::find_by_element_type_name(&window, "SecondaryButton")
+                .find(|button| {
+                    !button
+                        .query_descendants()
+                        .match_predicate(|found| found.accessible_label().as_deref() == Some(label))
+                        .find_all()
+                        .is_empty()
+                })
+                .unwrap()
+                .query_descendants()
+                .match_predicate(|found| found.type_name().as_deref() == Some("Image"))
+                .find_all()
+                .len()
+        };
+        assert_eq!(icons("Open osu! account settings"), 1);
+        assert_eq!(icons("Cancel"), 0);
     }
 
     #[test]
