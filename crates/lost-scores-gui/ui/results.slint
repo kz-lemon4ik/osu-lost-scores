@@ -1097,7 +1097,7 @@ export component ResultsPanel inherits Rectangle {
                 }
             }
         }
-        if State.has-results: Rectangle {
+        if State.has-results && State.empty-title == "": Rectangle {
             height: 24px;
             min-width: 0px;
             preferred-width: 0px;

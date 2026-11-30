@@ -1836,9 +1836,12 @@ mod tests {
                 "{label}"
             );
         }
+        let heads = || ElementHandle::find_by_accessible_label(&window, "Sort by Beatmap").count();
+        assert_eq!(heads(), 0, "an empty list has no columns");
         state.set_empty_title("".into());
         state.set_scan_player("".into());
         settle();
+        assert_eq!(heads(), 1);
         assert_eq!(
             ElementHandle::find_by_accessible_label(&window, "mrekk").count(),
             0
