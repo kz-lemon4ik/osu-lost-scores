@@ -218,7 +218,7 @@ fn render_snapshots() {
 
     state.set_keys_open(false);
     state.set_confirm_open(true);
-    draw(&surface, &dir.join("4-logout-confirm.png"));
+    draw(&surface, &dir.join("4-forget-keys.png"));
 
     state.set_confirm_open(false);
     state.set_connected(true);
@@ -687,11 +687,12 @@ fn render_results_snapshots() {
     state.set_version("0.1.0".into());
     state.set_about_open(true);
     draw(&surface, &dir.join("20-about-sheet.png"));
-    state.set_cache_confirm_open(true);
-    draw(&surface, &dir.join("21-clear-cache-confirm.png"));
+    state.set_copied_text("Cache cleared".into());
+    state.set_copied(true);
+    draw(&surface, &dir.join("21-cache-cleared.png"));
+    state.set_copied(false);
     state.set_about_open(false);
 
-    state.set_cache_confirm_open(false);
     state.set_show_results(true);
     draw_sized(
         &surface,

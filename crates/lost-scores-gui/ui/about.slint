@@ -95,6 +95,7 @@ export component AboutSheet inherits Rectangle {
             Rectangle { height: 16px; }
             HorizontalLayout {
                 alignment: start;
+                spacing: 12px;
                 SecondaryButton {
                     width: 150px;
                     height: 36px;
@@ -105,8 +106,14 @@ export component AboutSheet inherits Rectangle {
                     sheet: true;
                     enabled: !State.busy;
                     clicked => {
-                        State.ask-clear-cache();
+                        State.clear-cache();
                     }
+                }
+                if State.copied: Text {
+                    text: State.copied-text;
+                    color: T.k2;
+                    font-size: T.text-body;
+                    vertical-alignment: center;
                 }
             }
             Rectangle { height: 14px; }

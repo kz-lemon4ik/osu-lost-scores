@@ -144,45 +144,57 @@ component Connect inherits HorizontalLayout {
             }
         }
         Rectangle { height: 10px; }
-        if State.logging-in: HorizontalLayout {
-            alignment: center;
-            spacing: 18px;
-            Link {
-                text: "Open the browser again";
-                clicked => {
-                    State.log-in();
+        Rectangle {
+            height: 92px;
+            if State.logging-in: HorizontalLayout {
+                y: 0px;
+                width: parent.width;
+                height: 22px;
+                alignment: center;
+                spacing: 18px;
+                Link {
+                    text: "Open the browser again";
+                    clicked => {
+                        State.log-in();
+                    }
+                }
+                Link {
+                    text: "Cancel";
+                    clicked => {
+                        State.cancel-login();
+                    }
                 }
             }
-            Link {
-                text: "Cancel";
-                clicked => {
-                    State.cancel-login();
+            if !State.logging-in: VerticalLayout {
+                y: 0px;
+                width: parent.width;
+                Text {
+                    height: 17px;
+                    text: "or";
+                    color: T.k;
+                    font-size: T.text-body;
+                    horizontal-alignment: center;
+                    vertical-alignment: center;
+                }
+                Rectangle { height: 10px; }
+                SecondaryButton {
+                    text: "Use your own API keys";
+                    enabled: !State.busy;
+                    tip: "If you made your own osu! OAuth app";
+                    clicked => {
+                        State.open-keys();
+                    }
+                }
+                Rectangle { height: 6px; }
+                Text {
+                    height: 15px;
+                    text: "Nothing is sent to Lost Scores";
+                    color: T.k;
+                    font-size: T.text-small;
+                    horizontal-alignment: center;
+                    vertical-alignment: center;
                 }
             }
-        }
-        if !State.logging-in: Text {
-            height: 17px;
-            text: "or";
-            color: T.k;
-            font-size: T.text-body;
-            horizontal-alignment: center;
-            vertical-alignment: center;
-        }
-        if !State.logging-in: Rectangle { height: 10px; }
-        if !State.logging-in: SecondaryButton {
-            text: "Use your own API keys";
-            enabled: !State.busy;
-            tip: "If you made your own osu! OAuth app";
-            clicked => {
-                State.open-keys();
-            }
-        }
-        if !State.logging-in: Rectangle { height: 6px; }
-        if !State.logging-in: Text {
-            text: "Nothing is sent to Lost Scores";
-            color: T.k;
-            font-size: T.text-small;
-            horizontal-alignment: center;
         }
     }
 }
@@ -305,7 +317,6 @@ component Profile inherits HorizontalLayout {
             IconButton {
                 icon: @image-url("../assets/i-door.svg");
                 tip: "Log out";
-                enabled: !State.busy;
                 clicked => {
                     State.ask-logout();
                 }

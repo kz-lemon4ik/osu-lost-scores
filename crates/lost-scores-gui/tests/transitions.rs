@@ -110,7 +110,7 @@ fn every_change_of_the_window_moves_instead_of_jumping() {
     state.set_history_ready(true);
     state.set_scan_date("3 Sep 2024".into());
     state.set_previews(ModelRc::new(VecModel::from(Vec::new())));
-    let changes: [(&str, Change); 15] = [
+    let changes: [(&str, Change); 14] = [
         ("Milestones over the controls", |s, on| {
             s.set_feature(if on { 2 } else { 1 })
         }),
@@ -130,9 +130,8 @@ fn every_change_of_the_window_moves_instead_of_jumping() {
         }),
         ("the About sheet", |s, on| s.set_about_open(on)),
         ("the keys sheet", |s, on| s.set_keys_open(on)),
-        ("the log out sheet", |s, on| s.set_confirm_open(on)),
-        ("the clear cache sheet", |s, on| {
-            s.set_cache_confirm_open(on)
+        ("the sheet that forgets the keys", |s, on| {
+            s.set_confirm_open(on)
         }),
         ("the list of scans", |s, on| {
             s.set_show_results(true);

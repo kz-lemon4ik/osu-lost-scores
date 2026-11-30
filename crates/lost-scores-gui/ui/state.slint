@@ -238,7 +238,6 @@ export global State {
     in-out property <string> keys-error;
     in-out property <bool> keys-busy;
     in-out property <bool> confirm-open;
-    in-out property <bool> cache-confirm-open;
     in-out property <bool> about-open;
     in-out property <bool> terms-ticked;
     in-out property <bool> status-failed;
@@ -346,9 +345,7 @@ export global State {
     callback upload-all();
     callback open-beatmap(int);
     callback copy-row(int);
-    callback ask-clear-cache();
-    callback cancel-clear-cache();
-    callback confirm-clear-cache();
+    callback clear-cache();
     callback check-updates();
     callback open-about();
     callback close-about();

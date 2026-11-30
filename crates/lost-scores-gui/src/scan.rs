@@ -43,6 +43,7 @@ pub struct ScanState {
     pub waiting: bool,
     pub done: bool,
     stopping: bool,
+    logged_out: bool,
     check_missing: bool,
     maps: Option<(Step, usize, usize)>,
 }
@@ -54,6 +55,7 @@ impl ScanState {
         self.waiting = false;
         self.done = false;
         self.stopping = false;
+        self.logged_out = false;
         self.check_missing = check_missing;
         self.maps = None;
         self.status = "Starting the scan\u{2026}".to_owned();
@@ -85,12 +87,23 @@ impl ScanState {
         self.status = "Cancelling the scan\u{2026}".to_owned();
     }
 
+    pub fn logged_out(&mut self) {
+        self.cancelling();
+        self.logged_out = true;
+        self.status = "Stopping the scan\u{2026}".to_owned();
+    }
+
     pub fn cancelled(&mut self) {
         self.phase = Phase::Idle;
         self.progress = 0.0;
         self.waiting = false;
         self.stopping = false;
-        self.status = "Scan cancelled".to_owned();
+        self.status = if self.logged_out {
+            "Logged out: the scan was stopped".to_owned()
+        } else {
+            "Scan cancelled".to_owned()
+        };
+        self.logged_out = false;
     }
 
     pub fn queued(&mut self, seconds: u64, left: Option<Left>) {

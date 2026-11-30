@@ -429,7 +429,7 @@ impl Session {
         self.login_epoch.set(self.login_epoch.get() + 1);
         let epoch = self.login_epoch.get();
         state.set_logging_in(true);
-        self.say("Log in with osu! in the browser");
+        self.say("");
         self.launch_or(
             "the browser",
             pending.url.clone().into(),
@@ -677,7 +677,11 @@ impl Session {
         let session = self.clone();
         state.on_ask_logout(move || {
             session.close_popups();
-            session.window.global::<State>().set_confirm_open(true);
+            if session.window.global::<State>().get_own_keys() {
+                session.window.global::<State>().set_confirm_open(true);
+            } else {
+                session.log_out();
+            }
         });
         let session = self.clone();
         state.on_cancel_logout(move || session.window.global::<State>().set_confirm_open(false));
@@ -824,22 +828,7 @@ impl Session {
         let session = self.clone();
         state.on_close_about(move || session.window.global::<State>().set_about_open(false));
         let session = self.clone();
-        state.on_ask_clear_cache(move || {
-            session.close_popups();
-            session
-                .window
-                .global::<State>()
-                .set_cache_confirm_open(true);
-        });
-        let session = self.clone();
-        state.on_cancel_clear_cache(move || {
-            session
-                .window
-                .global::<State>()
-                .set_cache_confirm_open(false);
-        });
-        let session = self.clone();
-        state.on_confirm_clear_cache(move || session.clear_cache());
+        state.on_clear_cache(move || session.clear_cache());
         let session = self.clone();
         state.on_check_updates(move || session.check_updates(true));
     }
@@ -869,7 +858,6 @@ impl Session {
     }
 
     fn clear_cache(&self) {
-        self.window.global::<State>().set_cache_confirm_open(false);
         let Some(root) = setup::cache_root() else {
             self.log("Could not find the cache folder");
             return;
@@ -2630,7 +2618,8 @@ impl Session {
                 self.refreshing.set(false);
                 self.window.global::<State>().set_history_busy(false);
                 self.scan.borrow_mut().cancelled();
-                self.log("Scan cancelled");
+                let said = self.scan.borrow().status.clone();
+                self.log(&said);
             }
             Message::LoginExpired => {
                 self.refreshing.set(false);
@@ -2918,6 +2907,10 @@ impl Session {
         let state = self.window.global::<State>();
         state.set_confirm_open(false);
         state.set_terms_open(false);
+        if self.busy() {
+            self.cancel.borrow().store(true, Ordering::Relaxed);
+            self.scan.borrow_mut().logged_out();
+        }
         let login = self
             .login
             .borrow()
@@ -2942,6 +2935,7 @@ impl Session {
         }
         self.disconnect();
         self.log("Logged out");
+        self.sync();
     }
 
     fn disconnect(&self) {
@@ -3424,10 +3418,9 @@ mod tests {
             !lines.iter().any(|line| line.contains("/api/v1/auth/start")),
             "{lines:?}"
         );
-        assert_eq!(
-            window.global::<State>().get_status(),
-            "Log in with osu! in the browser"
-        );
+        let state = window.global::<State>();
+        assert!(state.get_logging_in());
+        assert_eq!(state.get_status(), "");
     }
 
     #[test]
@@ -3467,7 +3460,7 @@ mod tests {
             "{}",
             state.get_status()
         );
-        session.say("Log in with osu! in the browser");
+        session.say("Starting the scan\u{2026}");
         assert!(!state.get_status_failed());
         assert!(session.prepare_scan().is_none());
         assert!(state.get_status_failed());
@@ -3509,7 +3502,7 @@ mod tests {
         let (window, session, _root) = nobody(1400.0);
         let state = window.global::<State>();
         state.set_logging_in(true);
-        state.set_status("Log in with osu! in the browser".into());
+        state.set_status("Could not start the login".into());
         let epoch = session.login_epoch.get();
         let stop = session.renew_login_stop();
         session.cancel_login();
@@ -3663,6 +3656,61 @@ mod tests {
         assert!(!state.get_connected());
         assert_eq!(state.get_user_name(), "");
         assert_eq!(session.settings.borrow().player, None);
+    }
+
+    #[test]
+    fn logging_out_of_osu_asks_nothing() {
+        let _files = files();
+        let (window, session, _root) = keyless(650.0);
+        let state = window.global::<State>();
+        state.set_terms_open(true);
+        state.invoke_ask_logout();
+        assert!(!state.get_confirm_open() && !state.get_terms_open());
+        assert!(!state.get_connected());
+        assert!(session.login.borrow().is_none());
+    }
+
+    #[test]
+    fn logging_out_with_own_keys_asks_before_it_forgets_them() {
+        let _files = files();
+        let (window, session, _root) = session(650.0);
+        let state = window.global::<State>();
+        state.set_own_keys(true);
+        state.invoke_ask_logout();
+        assert!(state.get_confirm_open());
+        assert!(session.credentials.borrow().is_some() && state.get_connected());
+        state.invoke_cancel_logout();
+        assert!(!state.get_confirm_open() && state.get_connected());
+        state.invoke_ask_logout();
+        state.invoke_confirm_logout();
+        assert!(!state.get_confirm_open() && !state.get_connected());
+        assert!(session.credentials.borrow().is_none());
+    }
+
+    #[test]
+    fn logging_out_stops_the_running_scan_and_says_so() {
+        let _files = files();
+        let (window, session, _root) = keyless(650.0);
+        let state = window.global::<State>();
+        begin(&session);
+        let stop = session.cancel.borrow().clone();
+        state.invoke_ask_logout();
+        assert!(stop.load(std::sync::atomic::Ordering::Relaxed));
+        assert!(!state.get_connected());
+        assert_eq!(state.get_status(), "Stopping the scan\u{2026}");
+        session.handle(Message::Cancelled);
+        assert!(!state.get_busy());
+        assert_eq!(state.get_status(), "Logged out: the scan was stopped");
+        let last = session.log.row_data(session.log.row_count() - 1).unwrap();
+        assert!(
+            last.text.contains("Logged out: the scan was stopped"),
+            "{}",
+            last.text
+        );
+        session.scan.borrow_mut().start(false);
+        session.cancel_scan();
+        session.handle(Message::Cancelled);
+        assert_eq!(state.get_status(), "Scan cancelled");
     }
 
     #[test]
@@ -3894,9 +3942,9 @@ mod tests {
         let (window, session, _root) = session(1600.0);
         let state = window.global::<State>();
         session.bind_extras(&state);
-        let asks: [fn(&State); 4] = [
+        state.set_own_keys(true);
+        let asks: [fn(&State); 3] = [
             |state| state.invoke_ask_logout(),
-            |state| state.invoke_ask_clear_cache(),
             |state| state.invoke_open_about(),
             |state| state.invoke_open_keys(),
         ];
@@ -3905,7 +3953,7 @@ mod tests {
             ask(&state);
             assert!(!state.get_scans_open(), "ask {index}");
         }
-        assert!(state.get_confirm_open() && state.get_cache_confirm_open());
+        assert!(state.get_confirm_open());
         assert!(state.get_about_open() && state.get_keys_open());
     }
 
@@ -5393,7 +5441,8 @@ mod tests {
         session.show_scan(0, None, &scan);
         assert_ne!(card_centre(&state), [91, 72, 147]);
         let asked = covers_from_a_stub(&session);
-        session.clear_cache();
+        session.bind_extras(&state);
+        state.invoke_clear_cache();
         assert_eq!(state.get_copied_text(), "Cache cleared");
         let wait = std::time::Duration::from_secs(5);
         assert_eq!(asked.recv_timeout(wait).unwrap(), [CoverKey::Set(4242)]);

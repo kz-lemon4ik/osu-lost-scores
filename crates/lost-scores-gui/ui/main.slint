@@ -60,11 +60,11 @@ export component MainWindow inherits Window {
     default-font-family: "Fredoka";
     default-font-size: T.text-body;
 
-    property <int> layers: (State.picture-menu-index >= 0 ? 1 : 0) + (State.scans-open ? 1 : 0) + (State.keys-open ? 1 : 0) + (State.confirm-open ? 1 : 0) + (State.delete-confirm-open ? 1 : 0) + (State.terms-open ? 1 : 0) + (State.cache-confirm-open ? 1 : 0) + (State.about-open ? 1 : 0) + (State.show-results && !root.two-columns ? 1 : 0) + (State.feature >= 2 && !root.two-columns ? 1 : 0) + (State.log-open ? 1 : 0) + (State.score-open ? 1 : 0);
+    property <int> layers: (State.picture-menu-index >= 0 ? 1 : 0) + (State.scans-open ? 1 : 0) + (State.keys-open ? 1 : 0) + (State.confirm-open ? 1 : 0) + (State.delete-confirm-open ? 1 : 0) + (State.terms-open ? 1 : 0) + (State.about-open ? 1 : 0) + (State.show-results && !root.two-columns ? 1 : 0) + (State.feature >= 2 && !root.two-columns ? 1 : 0) + (State.log-open ? 1 : 0) + (State.score-open ? 1 : 0);
     changed layers => {
         keys.focus();
     }
-    property <bool> sheet-open: State.keys-open || State.confirm-open || State.delete-confirm-open || State.cache-confirm-open || State.terms-open || State.about-open || State.log-open || State.score-open;
+    property <bool> sheet-open: State.keys-open || State.confirm-open || State.delete-confirm-open || State.terms-open || State.about-open || State.log-open || State.score-open;
     changed sheet-open => {
         Focus.sheet = self.sheet-open;
     }
@@ -99,8 +99,6 @@ export component MainWindow inherits Window {
                     State.picture-menu-index = -1;
                 } else if (State.scans-open) {
                     State.scans-open = false;
-                } else if (State.cache-confirm-open) {
-                    State.cancel-clear-cache();
                 } else if (State.about-open) {
                     State.close-about();
                 } else if (State.delete-confirm-open) {
@@ -129,8 +127,6 @@ export component MainWindow inherits Window {
                     if (State.terms-ticked) {
                         State.agree-terms();
                     }
-                } else if (State.cache-confirm-open) {
-                    State.confirm-clear-cache();
                 } else if (State.about-open) {
                     State.close-about();
                 } else if (State.delete-confirm-open) {
@@ -432,9 +428,9 @@ export component MainWindow inherits Window {
         if State.confirm-open: ConfirmSheet {
             width: root.width;
             height: root.height;
-            message: "Log out?";
-            detail: "Your scans stay on this computer.";
-            ok-text: "Log out";
+            message: "Forget your API keys?";
+            detail: "You will need to enter them again.";
+            ok-text: "Forget keys";
             cancel => {
                 State.cancel-logout();
             }
@@ -458,19 +454,6 @@ export component MainWindow inherits Window {
         if State.about-open: AboutSheet {
             width: root.width;
             height: root.height;
-        }
-        if State.cache-confirm-open: ConfirmSheet {
-            width: root.width;
-            height: root.height;
-            message: "Clear cached avatars and covers?";
-            detail: "Scans and settings stay.";
-            ok-text: "Clear cache";
-            cancel => {
-                State.cancel-clear-cache();
-            }
-            ok => {
-                State.confirm-clear-cache();
-            }
         }
         Timer {
             running: Tip.text != "";

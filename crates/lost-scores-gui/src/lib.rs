@@ -876,8 +876,7 @@ mod tests {
         state.on_save_keys(record("save-keys"));
         state.on_cancel_delete(record("cancel-delete"));
         state.on_confirm_delete(record("confirm-delete"));
-        state.on_cancel_clear_cache(record("cancel-cache"));
-        state.on_confirm_clear_cache(record("confirm-cache"));
+        state.on_clear_cache(record("clear-cache"));
         state.on_close_about(record("close-about"));
         state.on_back(record("back"));
         let searches = calls.clone();
@@ -902,11 +901,7 @@ mod tests {
         let primary = || ElementHandle::find_by_element_type_name(&window, "PrimaryButton").count();
         settle();
         let before = primary();
-        for open in [
-            State::set_confirm_open,
-            State::set_delete_confirm_open,
-            State::set_cache_confirm_open,
-        ] {
+        for open in [State::set_confirm_open, State::set_delete_confirm_open] {
             open(&state, true);
             settle();
             assert_eq!(primary(), before);
@@ -1265,7 +1260,10 @@ mod tests {
         let state = window.global::<State>();
         state.set_confirm_open(true);
         settle();
-        for label in ["Log out?", "Your scans stay on this computer."] {
+        for label in [
+            "Forget your API keys?",
+            "You will need to enter them again.",
+        ] {
             assert_eq!(
                 ElementHandle::find_by_accessible_label(&window, label).count(),
                 1,
@@ -1279,7 +1277,7 @@ mod tests {
                 .size()
                 .height
         };
-        assert_eq!(height("Cancel"), height("Log out"));
+        assert_eq!(height("Cancel"), height("Forget keys"));
     }
 
     #[test]
@@ -1443,22 +1441,73 @@ mod tests {
     }
 
     #[test]
-    fn the_clear_cache_question_opens_over_about() {
+    fn about_says_that_the_cache_is_cleared() {
         let (window, calls) = keyboard_window();
         let state = window.global::<State>();
         state.set_about_open(true);
-        state.set_cache_confirm_open(true);
         settle();
-        click_label(&window, "Cancel");
+        let shown = || {
+            ElementHandle::find_by_element_type_name(&window, "AboutSheet")
+                .next()
+                .unwrap()
+                .query_descendants()
+                .match_predicate(|found| {
+                    found.accessible_label().as_deref() == Some("Cache cleared")
+                })
+                .find_all()
+                .len()
+        };
+        assert_eq!(shown(), 0);
+        click_label(&window, "Clear cache");
+        assert_eq!(*calls.borrow(), ["clear-cache"]);
+        state.set_copied_text("Cache cleared".into());
+        state.set_copied(true);
+        settle();
+        assert_eq!(shown(), 1);
+        state.set_copied(false);
+        settle();
+        assert_eq!(shown(), 0);
+    }
+
+    #[test]
+    fn the_login_card_keeps_its_height_while_the_player_logs_in() {
+        let (window, _calls) = keyboard_window();
+        let state = window.global::<State>();
+        state.set_connected(false);
+        state.set_terms_ticked(true);
+        for (width, height) in [(650.0, 820.0), (650.0, 660.0), (1440.0, 820.0)] {
+            window.window().set_size(LogicalSize::new(width, height));
+            state.set_logging_in(false);
+            settle();
+            let before = bounds(&window, "AccountCard");
+            let start = bounds(&window, "StartScan");
+            state.set_logging_in(true);
+            settle();
+            assert_eq!(bounds(&window, "AccountCard"), before, "{width}x{height}");
+            assert_eq!(bounds(&window, "StartScan"), start, "{width}x{height}");
+            let links = ElementHandle::find_by_accessible_label(&window, "Open the browser again")
+                .next()
+                .unwrap();
+            assert!(links.absolute_position().y + links.size().height <= before.1);
+        }
         assert_eq!(
-            *calls.borrow(),
-            ["cancel-cache"],
-            "a click goes to the question"
+            ElementHandle::find_by_accessible_label(&window, "Use your own API keys").count(),
+            0
         );
-        press(&window, Key::Escape);
-        assert_eq!(calls.borrow()[1..], ["cancel-cache"]);
-        press(&window, Key::Return);
-        assert_eq!(calls.borrow()[2..], ["confirm-cache"]);
+    }
+
+    #[test]
+    fn logging_out_is_possible_while_a_scan_runs() {
+        let (window, calls) = keyboard_window();
+        let state = window.global::<State>();
+        let asked = calls.clone();
+        state.on_ask_logout(move || asked.borrow_mut().push("ask-logout"));
+        state.set_connected(true);
+        state.set_logged_in(true);
+        state.set_busy(true);
+        settle();
+        activate(&window, "Log out");
+        assert_eq!(*calls.borrow(), ["ask-logout"]);
     }
 
     #[test]
@@ -1515,10 +1564,6 @@ mod tests {
     fn the_about_links_work_without_a_mouse() {
         let (window, calls) = keyboard_window();
         record_more(&window, &calls);
-        let asked = calls.clone();
-        window
-            .global::<State>()
-            .on_ask_clear_cache(move || asked.borrow_mut().push("ask-cache"));
         window.global::<State>().set_about_open(true);
         settle();
         for label in ["Made by KZ_Lemon4ik", "Check for updates", "Clear cache"] {
@@ -1526,7 +1571,7 @@ mod tests {
         }
         assert_eq!(
             *calls.borrow(),
-            ["open-developer-site", "check-updates", "ask-cache"]
+            ["open-developer-site", "check-updates", "clear-cache"]
         );
     }
 
@@ -2640,7 +2685,7 @@ mod tests {
     fn enter_presses_the_primary_button_of_the_sheet_on_top() {
         let (window, calls) = keyboard_window();
         type Open = fn(&MainWindow, bool);
-        let sheets: [(Open, &str); 5] = [
+        let sheets: [(Open, &str); 4] = [
             (
                 |w, v| w.global::<State>().set_delete_confirm_open(v),
                 "confirm-delete",
@@ -2648,10 +2693,6 @@ mod tests {
             (
                 |w, v| w.global::<State>().set_confirm_open(v),
                 "confirm-logout",
-            ),
-            (
-                |w, v| w.global::<State>().set_cache_confirm_open(v),
-                "confirm-cache",
             ),
             (|w, v| w.global::<State>().set_keys_open(v), "save-keys"),
             (|w, v| w.global::<State>().set_about_open(v), "close-about"),
