@@ -1,5 +1,6 @@
 use std::borrow::Cow;
-use std::collections::{HashMap, HashSet};
+use std::collections::{BTreeMap, HashMap, HashSet};
+use std::ops::RangeInclusive;
 use std::path::Path;
 use std::sync::LazyLock;
 
@@ -134,7 +135,8 @@ impl Coverage {
 }
 
 const PARTIAL_FROM: f64 = 0.05;
-const OSU_START: i64 = 1_167_609_600;
+const TOO_FEW_FROM: f64 = 0.95;
+const COVERED_FROM: f64 = 0.005;
 
 fn month_of(time: i64) -> Option<(i16, i8)> {
     let date = Timestamp::from_second(time)
@@ -144,42 +146,67 @@ fn month_of(time: i64) -> Option<(i16, i8)> {
     Some((date.year(), date.month()))
 }
 
-pub fn coverage(replays: &[ScannedReplay], playcounts: &[MonthPlays], now: i64) -> Coverage {
-    let possible = OSU_START..=now + DAY;
-    let times = || {
-        replays
-            .iter()
-            .map(|replay| replay.header.unix_time())
-            .filter(|time| possible.contains(time))
-    };
-    let (Some(first), Some(last)) = (times().min(), times().max()) else {
+pub fn coverage(
+    replays: &[ScannedReplay],
+    playcounts: &[MonthPlays],
+    possible: &RangeInclusive<i64>,
+) -> Coverage {
+    let mut months: BTreeMap<(i16, i8), (f64, i64)> = BTreeMap::new();
+    for time in replays.iter().map(|replay| replay.header.unix_time()) {
+        if let Some(month) = month_of(time).filter(|_| possible.contains(&time)) {
+            let (kept, first) = months.entry(month).or_insert((0.0, time));
+            *kept += 1.0;
+            *first = (*first).min(time);
+        }
+    }
+    let earliest = months.values().map(|(_, first)| *first).min();
+    let Some(earliest) = earliest else {
         return Coverage::NONE;
     };
-    let covered: HashSet<(i16, i8)> = times().filter_map(month_of).collect();
-    let (start, end) = (month_of(first), month_of(last));
-    let (mut total, mut missing, mut before) = (0.0, 0.0, 0.0);
+    for month in playcounts {
+        if let Some(at) = month_of(month.time)
+            && let Some((kept, _)) = months.get(&at)
+            && *kept < f64::from(month.count) * COVERED_FROM
+        {
+            months.remove(&at);
+        }
+    }
+    let (start, end) = (months.keys().next(), months.keys().next_back());
+    let (mut covered, mut missing, mut before) = (0.0, 0.0, 0.0);
     for month in playcounts {
         let at = month_of(month.time);
         let count = f64::from(month.count);
-        total += count;
-        if at > end || at.is_none_or(|at| covered.contains(&at)) {
-            continue;
-        }
-        missing += count;
-        if at < start {
-            before += count;
+        if at.as_ref().is_some_and(|at| months.contains_key(at)) {
+            covered += count;
+        } else if at.as_ref() <= end {
+            missing += count;
+            if at.as_ref() < start {
+                before += count;
+            }
         }
     }
-    let share = if total > 0.0 { missing / total } else { 0.0 };
+    let first = months.values().next().map(|(_, first)| *first);
+    let share = if covered + missing > 0.0 {
+        missing / (covered + missing)
+    } else {
+        0.0
+    };
+    if first.is_none() || share > TOO_FEW_FROM {
+        return Coverage {
+            first: Some(earliest),
+            ..Coverage::NONE
+        };
+    }
+    let partial = share >= PARTIAL_FROM;
     Coverage {
-        kind: if share >= PARTIAL_FROM {
+        kind: if partial {
             CoverageKind::Partial
         } else {
             CoverageKind::Full
         },
-        first: Some(first),
+        first,
         missing: share,
-        late: share >= PARTIAL_FROM && before * 2.0 >= missing,
+        late: partial && before * 2.0 >= missing,
     }
 }
 
@@ -295,7 +322,7 @@ fn with_profile_maps<'c>(catalog: &'c MapCatalog, profile: Profile<'_>) -> Cow<'
     Cow::Owned(known)
 }
 
-const DAY: i64 = 86_400;
+pub const DAY: i64 = 86_400;
 
 pub trait Formulas: Rater {
     fn systems(&self) -> Vec<SavedSystem>;
@@ -316,7 +343,9 @@ pub fn history<F: Formulas>(
     now: i64,
     rated: &mut RatedPlays,
 ) -> Option<SavedTimeline> {
-    if local.is_empty() {
+    let possible = formulas.earliest()..=now + DAY;
+    let covered = coverage(local, profile.playcounts, &possible);
+    if covered.kind == CoverageKind::None {
         return None;
     }
     let extra = profile_replays(local, profile);
@@ -330,7 +359,6 @@ pub fn history<F: Formulas>(
     for play in &mut plays {
         play.online = play.id >= local.len();
     }
-    let possible = formulas.earliest()..=now + DAY;
     plays.retain(|play| possible.contains(&play.time));
     if plays.iter().all(|play| play.early) {
         return None;
@@ -454,7 +482,7 @@ pub fn history<F: Formulas>(
         },
         formulas: built.formulas,
         playcounts: profile.playcounts.to_vec(),
-        partial: coverage(local, profile.playcounts, now).kind == CoverageKind::Partial,
+        partial: covered.kind == CoverageKind::Partial,
     })
 }
 
@@ -1006,6 +1034,7 @@ pub(crate) mod tests {
 
     const JULY_2020: i64 = 1_593_561_600;
     const NOW: i64 = 1_700_000_000;
+    const POSSIBLE: std::ops::RangeInclusive<i64> = 1_167_609_600..=NOW + 86_400;
 
     fn year_of_plays(each: u32) -> Vec<MonthPlays> {
         [0, 2_678_400, 5_356_800, 7_948_800, 10_627_200, 13_219_200]
@@ -1028,7 +1057,7 @@ pub(crate) mod tests {
     fn a_folder_without_replays_of_the_player_covers_nothing() {
         let counts = year_of_plays(100);
         assert_eq!(
-            coverage(&[], &counts, NOW),
+            coverage(&[], &counts, &POSSIBLE),
             Coverage {
                 kind: CoverageKind::None,
                 first: None,
@@ -1041,7 +1070,7 @@ pub(crate) mod tests {
     #[test]
     fn replays_that_start_late_cover_a_part_and_tell_when_they_start() {
         let counts = year_of_plays(100);
-        let found = coverage(&replays_in(&[3, 4, 5], &counts), &counts, NOW);
+        let found = coverage(&replays_in(&[3, 4, 5], &counts), &counts, &POSSIBLE);
         assert_eq!(found.kind, CoverageKind::Partial);
         assert_eq!(found.first, Some(counts[3].time + 86_400));
         assert_eq!(found.missing, 0.5);
@@ -1051,18 +1080,53 @@ pub(crate) mod tests {
     #[test]
     fn a_hole_in_the_middle_is_a_part_that_does_not_start_late() {
         let counts = year_of_plays(100);
-        let found = coverage(&replays_in(&[0, 1, 4, 5], &counts), &counts, NOW);
+        let found = coverage(&replays_in(&[0, 1, 4, 5], &counts), &counts, &POSSIBLE);
         assert_eq!(found.kind, CoverageKind::Partial);
         assert!((found.missing - 1.0 / 3.0).abs() < 1e-9);
         assert!(!found.late);
     }
 
     #[test]
+    fn a_few_replays_saved_from_another_player_cover_nothing() {
+        let counts = year_of_plays(9_000);
+        let replays = replays_in(&[3, 5], &counts);
+        let found = coverage(&replays, &counts, &POSSIBLE);
+        assert_eq!(found.kind, CoverageKind::None);
+        assert_eq!(found.first, Some(counts[3].time + 86_400));
+        let rows = [profile_row("m", 1_212_000, counts[0].time, "HDDT")];
+        let songs: HashMap<String, LocalBeatmap> = [song("m", "Euphorium")].into();
+        let saved = history(
+            Path::new("/osu"),
+            &replays,
+            Profile {
+                rows: &rows,
+                songs: &songs,
+                playcounts: &counts,
+            },
+            &ranked("m", 11, 21),
+            &TwoEras,
+            NOW,
+            &mut RatedPlays::default(),
+        );
+        assert_eq!(saved, None);
+    }
+
+    #[test]
+    fn a_month_with_one_replay_for_thousands_of_plays_is_not_covered() {
+        let mut counts = year_of_plays(100);
+        counts[0].count = 2_000;
+        let found = coverage(&replays_in(&[0, 2, 3, 4, 5], &counts), &counts, &POSSIBLE);
+        assert_eq!(found.kind, CoverageKind::Partial);
+        assert_eq!(found.first, Some(counts[2].time + 86_400));
+        assert!(found.late);
+    }
+
+    #[test]
     fn a_few_months_with_hardly_any_plays_leave_the_coverage_full() {
-        let mut counts = year_of_plays(1_000);
-        counts[2].count = 40;
+        let mut counts = year_of_plays(200);
+        counts[2].count = 10;
         counts[4].count = 1;
-        let found = coverage(&replays_in(&[0, 1, 3, 5], &counts), &counts, NOW);
+        let found = coverage(&replays_in(&[0, 1, 3, 5], &counts), &counts, &POSSIBLE);
         assert_eq!(found.kind, CoverageKind::Full);
         assert!(found.missing > 0.0 && found.missing < 0.05);
     }
@@ -1070,7 +1134,7 @@ pub(crate) mod tests {
     #[test]
     fn plays_after_the_last_replay_are_not_missed() {
         let counts = year_of_plays(100);
-        let found = coverage(&replays_in(&[0, 1, 2], &counts), &counts, NOW);
+        let found = coverage(&replays_in(&[0, 1, 2], &counts), &counts, &POSSIBLE);
         assert_eq!((found.kind, found.missing), (CoverageKind::Full, 0.0));
     }
 
@@ -1080,17 +1144,17 @@ pub(crate) mod tests {
         let mut replays = replays_in(&[0, 1, 2], &counts);
         replays.push(played("m", 150_000, NOW + 900_000_000, "Song"));
         replays.push(played("m", 150_000, 1_000_000_000, "Song"));
-        let found = coverage(&replays, &counts, NOW);
+        let found = coverage(&replays, &counts, &POSSIBLE);
         assert_eq!((found.kind, found.missing), (CoverageKind::Full, 0.0));
         assert_eq!(found.first, Some(counts[0].time + 86_400));
-        let none = coverage(&replays[3..], &counts, NOW);
+        let none = coverage(&replays[3..], &counts, &POSSIBLE);
         assert_eq!(none.kind, CoverageKind::None);
     }
 
     #[test]
     fn replays_of_a_player_whose_play_counts_are_hidden_count_as_all_of_them() {
         let counts = year_of_plays(100);
-        let found = coverage(&replays_in(&[4], &counts), &[], NOW);
+        let found = coverage(&replays_in(&[4], &counts), &[], &POSSIBLE);
         assert_eq!((found.kind, found.missing), (CoverageKind::Full, 0.0));
     }
 

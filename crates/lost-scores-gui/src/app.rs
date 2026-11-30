@@ -2667,14 +2667,20 @@ impl Session {
             .is_some_and(|timeline| timeline.partial);
         let gone = scan
             .coverage
-            .is_some_and(|found| found.kind == CoverageKind::None);
+            .filter(|found| found.kind == CoverageKind::None)
+            .map(|found| {
+                if found.first.is_some() {
+                    "Too few replays"
+                } else {
+                    "No replays"
+                }
+            });
         state.set_history_first(first_label(partial).into());
         state.set_history_note(coverage_note(scan.coverage, &TimeZone::system()).into());
-        state.set_history_gone(if gone {
-            format!("No replays of {} in this folder", scan.player_name).into()
-        } else {
-            slint::SharedString::new()
-        });
+        state.set_history_gone(gone.map_or_else(slint::SharedString::new, |gone| {
+            format!("{gone} of {} in this folder", scan.player_name).into()
+        }));
+        state.set_tile_gone(gone.unwrap_or_default().to_lowercase().into());
     }
 
     fn show_card(&self, scan: &history::SavedScan) {
@@ -4715,6 +4721,16 @@ mod tests {
         assert_eq!(shown("No replays of Synthetic in this folder"), 1);
         assert_eq!(shown("Scan again"), 0);
         assert_eq!(shown("no replays"), 1);
+        let mut few = scan.clone();
+        few.coverage = Some(lost_scores_app::timeline::Coverage {
+            first: Some(1_741_161_777),
+            ..lost_scores_app::timeline::Coverage::NONE
+        });
+        session.show_scan(0, None, &few);
+        slint::platform::update_timers_and_animations();
+        assert_eq!(shown("Too few replays of Synthetic in this folder"), 1);
+        assert_eq!(shown("too few replays"), 1);
+        session.show_scan(0, None, &scan);
         assert_eq!(state.get_summary_peak(), "");
         assert_eq!(state.get_summary_reworks(), "");
         begin(&session);
