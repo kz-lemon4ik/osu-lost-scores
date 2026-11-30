@@ -163,6 +163,22 @@ pub struct User {
     pub statistics: Option<UserStatistics>,
     #[serde(default)]
     pub monthly_playcounts: Vec<MonthlyPlaycount>,
+    #[serde(default)]
+    pub rank_highest: Option<RankHighest>,
+    #[serde(default)]
+    pub rank_history: Option<RankHistory>,
+}
+
+#[derive(Clone, Debug, PartialEq, Deserialize)]
+pub struct RankHighest {
+    pub rank: u32,
+    pub updated_at: String,
+}
+
+#[derive(Clone, Debug, PartialEq, Deserialize)]
+pub struct RankHistory {
+    #[serde(default)]
+    pub data: Vec<u32>,
 }
 
 #[derive(Clone, Debug, PartialEq, Deserialize)]
@@ -1606,6 +1622,8 @@ mod tests {
                 previous_usernames: vec!["Old".into()],
                 statistics: None,
                 monthly_playcounts: Vec::new(),
+                rank_highest: None,
+                rank_history: None,
             }
         );
         assert_eq!(
@@ -1721,6 +1739,28 @@ mod tests {
                 .page(),
             None
         );
+    }
+
+    #[test]
+    fn a_user_tells_the_best_rank_and_the_last_90_days_when_osu_knows_them() {
+        let user = |extra: &str| {
+            serde_json::from_str::<User>(&format!(r#"{{"id":7,"username":"Name"{extra}}}"#))
+                .unwrap()
+        };
+        let known = user(
+            r#","rank_highest":{"rank":1,"updated_at":"2022-03-03T10:00:00Z"},"rank_history":{"mode":"osu","data":[7,5,4]}"#,
+        );
+        assert_eq!(
+            known.rank_highest,
+            Some(super::RankHighest {
+                rank: 1,
+                updated_at: "2022-03-03T10:00:00Z".into(),
+            })
+        );
+        assert_eq!(known.rank_history.unwrap().data, [7, 5, 4]);
+        let unknown = user(r#","rank_highest":null,"rank_history":null"#);
+        assert_eq!((unknown.rank_highest, unknown.rank_history), (None, None));
+        assert_eq!(user("").rank_highest, None);
     }
 
     #[test]

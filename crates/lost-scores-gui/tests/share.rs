@@ -108,6 +108,7 @@ fn scan(lost_rows: Vec<LostRow>, potential: Option<PotentialResult>) -> SavedSca
         before_cutoff: None,
         timeline: None,
         coverage: None,
+        profile: None,
         lost: lost_rows,
         potential,
     }

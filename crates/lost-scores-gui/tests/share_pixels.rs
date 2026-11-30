@@ -396,6 +396,7 @@ fn synthetic_scan() -> SavedScan {
         before_cutoff: None,
         timeline: None,
         coverage: None,
+        profile: None,
         lost: lost_rows,
         potential: Some(PotentialResult {
             current_pp: 5000.0,

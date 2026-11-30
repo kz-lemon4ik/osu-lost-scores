@@ -11,7 +11,7 @@ use lost_scores_core::files::write_atomic;
 use osu_api::Submission;
 use serde::{Deserialize, Serialize};
 
-use crate::timeline::{Coverage, SavedTimeline};
+use crate::timeline::{Coverage, MonthPlays, SavedTimeline};
 
 use crate::pipeline::PotentialResult;
 use crate::rows::{LostRow, OnlineRow};
@@ -40,6 +40,37 @@ pub struct SavedScan {
     pub timeline: Option<SavedTimeline>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub coverage: Option<Coverage>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub profile: Option<SavedProfile>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct RankAt {
+    pub rank: u32,
+    pub time: i64,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct SavedProfile {
+    pub playcounts: Vec<MonthPlays>,
+    #[serde(default)]
+    pub rank_highest: Option<RankAt>,
+    #[serde(default)]
+    pub rank_before: Option<u32>,
+}
+
+impl SavedProfile {
+    pub fn of(player: &crate::online::Player) -> Option<Self> {
+        let found = Self {
+            playcounts: player.playcounts.clone(),
+            rank_highest: player.rank_highest,
+            rank_before: player.rank_before,
+        };
+        let empty = found.playcounts.is_empty()
+            && found.rank_highest.is_none()
+            && found.rank_before.is_none();
+        (!empty).then_some(found)
+    }
 }
 
 impl SavedScan {
@@ -400,6 +431,7 @@ mod tests {
             before_cutoff: None,
             timeline: None,
             coverage: None,
+            profile: None,
             potential: None,
         }
     }

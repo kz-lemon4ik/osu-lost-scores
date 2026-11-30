@@ -672,6 +672,7 @@ pub fn saved(
         before_cutoff: Some(found.before_cutoff),
         timeline: None,
         coverage: None,
+        profile: crate::history::SavedProfile::of(player),
     }
 }
 

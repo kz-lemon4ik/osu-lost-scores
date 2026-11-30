@@ -698,6 +698,7 @@ export struct ShareMilestonePlay {
     beatmap-id: int,
     note: string,
     without: string,
+    without-map: string,
     sheet: int,
 }
 
@@ -763,14 +764,14 @@ export component MilestonePlayView inherits Rectangle {
     background: T.row.with-alpha(0.92);
     Image {
         x: 10px;
-        y: 12px;
+        y: (parent.height - self.height) / 2;
         width: 56px;
         height: 56px;
         source: root.play.cover;
     }
     MilestoneFrame {
         x: 10px;
-        y: 12px;
+        y: (parent.height - self.height) / 2;
         width: 56px;
         height: 56px;
         ring: root.play.ring;
@@ -849,8 +850,15 @@ export component MilestonePlayView inherits Rectangle {
             overflow: elide;
         }
         if root.play.without != "": Text {
-            width: max(0px, parent.width - root.play.mods.length * 26px - 4px);
+            width: parent.width;
             text: root.play.without;
+            color: T.k2;
+            font-size: 11px;
+            overflow: elide;
+        }
+        if root.play.without-map != "": Text {
+            width: max(0px, parent.width - root.play.mods.length * 26px - 4px);
+            text: root.play.without-map;
             color: T.k2;
             font-size: 11px;
             overflow: elide;

@@ -122,6 +122,8 @@ impl Api for Fake {
                 accuracy: self.statistics.then_some(98.0),
                 global_rank: Some(1),
                 playcounts: self.playcounts.clone(),
+                rank_highest: None,
+                rank_before: None,
             })
         } else {
             Err(ApiError::Status {
@@ -687,6 +689,7 @@ fn one_lost_play() -> SavedScan {
         before_cutoff: None,
         timeline: None,
         coverage: None,
+        profile: None,
         lost: vec![LostRow {
             pp: 400.0,
             kept_pp: 380.0,

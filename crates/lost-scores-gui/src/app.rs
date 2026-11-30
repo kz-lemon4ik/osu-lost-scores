@@ -2740,6 +2740,8 @@ impl Session {
             format!("{gone} of {} in this folder", scan.player_name).into()
         }));
         state.set_tile_gone(gone.unwrap_or_default().to_lowercase().into());
+        let facts = gone.and_then(|_| crate::profile_view::profile_view(scan, &TimeZone::system()));
+        crate::history_panel::profile(&state, facts.as_ref());
     }
 
     fn show_card(&self, scan: &history::SavedScan) {
@@ -3213,6 +3215,8 @@ mod tests {
             accuracy: Some(99.0),
             global_rank: Some(1),
             playcounts: Vec::new(),
+            rank_highest: None,
+            rank_before: None,
         })
     }
 
@@ -3540,6 +3544,8 @@ mod tests {
             accuracy: None,
             global_rank: None,
             playcounts: Vec::new(),
+            rank_highest: None,
+            rank_before: None,
         };
         let mut asked = Vec::new();
         let found = super::by_id_then_name(UserKey::Id, "727", &mut |key, value: &str| {
@@ -4116,6 +4122,7 @@ mod tests {
             before_cutoff: None,
             timeline: None,
             coverage: None,
+            profile: None,
             potential: None,
         }
     }
@@ -4885,6 +4892,38 @@ mod tests {
         assert_eq!(shown("No replays of Synthetic in this folder"), 1);
         assert_eq!(shown("Scan again"), 0);
         assert_eq!(shown("no replays"), 1);
+        assert_eq!(shown("From the osu! profile"), 0);
+        assert!(!state.get_profile_ready());
+        let mut known = scan.clone();
+        known.profile = Some(history::SavedProfile {
+            playcounts: vec![
+                lost_scores_app::timeline::MonthPlays {
+                    time: 1_451_606_400,
+                    count: 100,
+                },
+                lost_scores_app::timeline::MonthPlays {
+                    time: 1_483_228_800,
+                    count: 1_200,
+                },
+            ],
+            rank_highest: Some(history::RankAt {
+                rank: 1,
+                time: 1_646_301_600,
+            }),
+            rank_before: None,
+        });
+        session.show_scan(0, None, &known);
+        slint::platform::update_timers_and_animations();
+        assert_eq!(shown("From the osu! profile"), 1);
+        assert_eq!(shown("No replays of Synthetic in this folder"), 1);
+        assert_eq!(shown("playing since"), 1);
+        assert_eq!(shown("best rank, 3 Mar 2022"), 1);
+        assert_eq!(shown("Plays a month"), 1);
+        let mut counted = covered(lost_scores_app::timeline::CoverageKind::Full, false);
+        counted.profile = known.profile.clone();
+        session.show_scan(0, None, &counted);
+        slint::platform::update_timers_and_animations();
+        assert_eq!(shown("From the osu! profile"), 0);
         let mut few = scan.clone();
         few.coverage = Some(lost_scores_app::timeline::Coverage {
             first: Some(1_741_161_777),

@@ -288,7 +288,13 @@ pub fn milestone_info(sheet: &Sheet, zone: &TimeZone) -> ScoreInfo {
             format!("{}\u{2605} today", sheet.scale.show(first.now)),
         ),
     };
-    let notes: Vec<String> = [&sheet.note, &sheet.without]
+    let fair = [&sheet.without, &sheet.without_map]
+        .into_iter()
+        .filter(|text| !text.is_empty())
+        .cloned()
+        .collect::<Vec<_>>()
+        .join(" \u{b7} ");
+    let notes: Vec<String> = [&sheet.note, &fair]
         .into_iter()
         .filter(|text| !text.is_empty())
         .map(|text| sentence(text))
@@ -461,6 +467,7 @@ mod tests {
             scale,
             note: String::new(),
             without: String::new(),
+            without_map: String::new(),
         }
     }
 
@@ -509,7 +516,8 @@ mod tests {
     fn the_sheet_of_a_milestone_says_what_its_card_notes() {
         let mut noted = sheet(Scale::Pp, 527.0, 219.0);
         noted.note = "overweighted map \u{b7} earlier: 5 Sep 2018".to_owned();
-        noted.without = "without it: 503 pp, 8 Sep 2018 \u{b7} Another Song".to_owned();
+        noted.without = "without it: 503 pp, 8 Sep 2018".to_owned();
+        noted.without_map = "Another Song".to_owned();
         noted.first.details.as_mut().unwrap().score_page = None;
         noted.first.beatmap_id = 0;
         let shown = milestone_info(&noted, &TimeZone::UTC);
@@ -548,6 +556,7 @@ mod tests {
             before_cutoff: None,
             timeline: None,
             coverage: None,
+            profile: None,
             potential: None,
         };
         scan.potential = Some(lost_scores_app::pipeline::PotentialResult {
@@ -684,6 +693,7 @@ mod tests {
             before_cutoff: None,
             timeline: None,
             coverage: None,
+            profile: None,
             potential: None,
         };
         let table = Table::in_zone(&scan, &TimeZone::UTC);
@@ -741,6 +751,7 @@ mod tests {
             before_cutoff: None,
             timeline: None,
             coverage: None,
+            profile: None,
             potential: None,
         };
         let table = Table::in_zone(&scan, &TimeZone::UTC);
@@ -774,6 +785,7 @@ mod tests {
             before_cutoff: None,
             timeline: None,
             coverage: None,
+            profile: None,
             potential: None,
         };
         let table = std::rc::Rc::new(std::cell::RefCell::new(Table::in_zone(
@@ -833,6 +845,7 @@ mod tests {
             before_cutoff: None,
             timeline: None,
             coverage: None,
+            profile: None,
             potential: None,
         };
         let table = Table::in_zone(&scan, &TimeZone::UTC);
@@ -863,6 +876,7 @@ mod tests {
             before_cutoff: None,
             timeline: None,
             coverage: None,
+            profile: None,
             potential: None,
         };
         Table::in_zone(&scan, &TimeZone::UTC)
@@ -958,6 +972,7 @@ mod tests {
             before_cutoff: None,
             timeline: None,
             coverage: None,
+            profile: None,
             potential: None,
         };
         let table = Table::in_zone(

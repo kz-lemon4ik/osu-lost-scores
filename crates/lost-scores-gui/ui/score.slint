@@ -237,7 +237,7 @@ export component ScoreSheet inherits Rectangle {
             }
             if State.score.kept != "": Rectangle {
                 border-radius: 12px;
-                background: T.row-lost;
+                background: State.score.loss != "" || State.score.status-icon == 3 ? T.row-lost : T.row;
                 VerticalLayout {
                     padding: 12px;
                     padding-left: 14px;

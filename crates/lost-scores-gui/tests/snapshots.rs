@@ -531,6 +531,7 @@ fn fake_scan(unicode: bool) -> SavedScan {
         before_cutoff: None,
         timeline: None,
         coverage: None,
+        profile: None,
         lost,
         potential: Some(PotentialResult {
             current_pp: 8557.4,

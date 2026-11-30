@@ -7,6 +7,7 @@ use lost_scores_app::timeline::{SavedFirst, SavedTimeline};
 
 use slint::{Image, ModelRc, SharedString, VecModel};
 
+use crate::profile_view::{Count, ProfileView};
 use crate::share::account::{self, account_card};
 use crate::share::art::{MODS, buffer};
 use crate::share::milestones::{
@@ -16,7 +17,7 @@ use crate::share::rasters::{self, CoverKey};
 use crate::share::render::{lane_items, share_marks};
 use crate::share::stars::{StarChoice, has_loved, has_strict, stars_card};
 use crate::timeline_view::{Bar, TimelineView};
-use crate::{AccountItem, BarItem, ChartMedal, ChartTick, KpiItem, State};
+use crate::{AccountItem, BarItem, ChartMedal, ChartTick, CountItem, KpiItem, State};
 
 const PLOT_RATIO: f64 = 160.0 / 888.0;
 
@@ -54,12 +55,58 @@ fn tile(
         .clone()
 }
 
+pub fn profile(state: &State, view: Option<&ProfileView>) {
+    let empty = ProfileView::default();
+    let shown = view.unwrap_or(&empty);
+    let counts = |items: &[Count]| {
+        ModelRc::new(VecModel::from(
+            items
+                .iter()
+                .map(|item| CountItem {
+                    label: item.label.as_str().into(),
+                    count: item.count.to_string().into(),
+                    share: item.share,
+                })
+                .collect::<Vec<_>>(),
+        ))
+    };
+    state.set_profile_ready(view.is_some());
+    state.set_profile_stats(ModelRc::new(VecModel::from(
+        shown
+            .stats
+            .iter()
+            .map(|(value, label)| KpiItem {
+                value: value.as_str().into(),
+                label: label.as_str().into(),
+                note: SharedString::new(),
+                tone: 0,
+            })
+            .collect::<Vec<_>>(),
+    )));
+    state.set_profile_plays(ModelRc::new(VecModel::from(shown.plays.clone())));
+    state.set_profile_plays_note(shown.plays_note.as_str().into());
+    state.set_profile_years(ModelRc::new(VecModel::from(
+        shown
+            .years
+            .iter()
+            .map(|(at, text)| ChartTick {
+                at: *at,
+                text: text.as_str().into(),
+            })
+            .collect::<Vec<_>>(),
+    )));
+    state.set_profile_by_pp(counts(&shown.by_pp));
+    state.set_profile_by_year(counts(&shown.by_year));
+    state.set_profile_top_note(shown.top_note.as_str().into());
+}
+
 #[derive(Clone, Debug, PartialEq)]
 pub struct Sheet {
     pub first: SavedFirst,
     pub scale: Scale,
     pub note: String,
     pub without: String,
+    pub without_map: String,
 }
 
 pub fn milestones(
@@ -191,6 +238,7 @@ fn sheet_of(sheets: &RefCell<Vec<Sheet>>, play: &MilestonePlay, scale: Scale) ->
         scale,
         note: play.note.clone(),
         without: play.without.clone(),
+        without_map: play.without_map.clone(),
     });
     i32::try_from(sheets.len()).unwrap_or_default()
 }

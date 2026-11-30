@@ -274,6 +274,8 @@ mod tests {
             accuracy: Some(99.0),
             global_rank: None,
             playcounts: Vec::new(),
+            rank_highest: None,
+            rank_before: None,
         };
         let profile = Profile::from_player(&player);
         assert_eq!(profile.username, "Real Name");
@@ -352,6 +354,8 @@ mod tests {
             accuracy: Some(98.3758),
             global_rank: Some(14856),
             playcounts: Vec::new(),
+            rank_highest: None,
+            rank_before: None,
         };
         let texts = profile_texts(&player);
         assert_eq!(texts.performance, "8,557");
@@ -373,6 +377,8 @@ mod tests {
             accuracy: None,
             global_rank: None,
             playcounts: Vec::new(),
+            rank_highest: None,
+            rank_before: None,
         };
         let texts = profile_texts(&player);
         assert_eq!(texts.performance, "unknown");

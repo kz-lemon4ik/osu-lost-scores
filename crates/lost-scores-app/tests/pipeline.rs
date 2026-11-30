@@ -124,6 +124,8 @@ impl Api for Fake {
             accuracy: (!self.bare_player).then_some(98.0),
             global_rank: Some(1),
             playcounts: Vec::new(),
+            rank_highest: None,
+            rank_before: None,
         })
     }
 
@@ -1041,6 +1043,8 @@ fn the_window_and_the_command_line_build_the_same_saved_scan() {
         accuracy: Some(98.5),
         global_rank: Some(12),
         playcounts: Vec::new(),
+        rank_highest: None,
+        rank_before: Some(15),
     };
     let found = Lost {
         rows: Vec::new(),
@@ -1053,6 +1057,7 @@ fn the_window_and_the_command_line_build_the_same_saved_scan() {
     let before = unix_now();
     let scan = saved(&from, true, &player, found, None);
     assert_eq!(scan.version, history::VERSION);
+    assert_eq!(scan.profile.as_ref().unwrap().rank_before, Some(15));
     assert!((before..=unix_now()).contains(&scan.made_at));
     assert_eq!((scan.player_id, scan.player_name.as_str()), (7, "Lemon"));
     assert!(scan.include_all && scan.check_missing);
@@ -1098,6 +1103,8 @@ fn the_saved_scan_counts_what_the_online_top_shows_on_the_map() {
         accuracy: Some(98.5),
         global_rank: Some(12),
         playcounts: Vec::new(),
+        rank_highest: None,
+        rank_before: None,
     };
     let mut in_top = lost_row("a", 5, None);
     in_top.counted_pp = Some(210.0);

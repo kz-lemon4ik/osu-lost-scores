@@ -1,5 +1,5 @@
 import { T } from "theme.slint";
-import { State } from "state.slint";
+import { CountItem, State } from "state.slint";
 import { BackButton, ScanSelector, ScansMenu } from "results.slint";
 import { EmptyState, HintArea, KeyFocus, Segments, TickBox } from "widgets.slint";
 import { MilestoneFrame, MilestonesChart, MilestonesLegend, ShareMilestoneLane, ShareMilestonePlay } from "share.slint";
@@ -404,27 +404,37 @@ export component ReworkBars inherits VerticalLayout {
     }
 }
 
-component StarTick inherits HorizontalLayout {
+component StarTick inherits Rectangle {
     in property <string> label;
     in property <bool> checked;
     callback toggled(bool);
-    spacing: 9px;
-    VerticalLayout {
-        alignment: center;
-        TickBox {
-            checked: root.checked;
-            label: root.label;
-            toggled(on) => {
-                root.toggled(on);
-            }
+    height: 38px;
+    words := TouchArea {
+        mouse-cursor: pointer;
+        clicked => {
+            root.toggled(!root.checked);
         }
     }
-    Text {
-        accessible-role: none;
-        text: root.label;
-        color: T.lbl;
-        font-size: T.text-body;
-        vertical-alignment: center;
+    HorizontalLayout {
+        spacing: 9px;
+        VerticalLayout {
+            alignment: center;
+            TickBox {
+                checked: root.checked;
+                label: root.label;
+                pointed: words.has-hover;
+                toggled(on) => {
+                    root.toggled(on);
+                }
+            }
+        }
+        Text {
+            accessible-role: none;
+            text: root.label;
+            color: T.lbl;
+            font-size: T.text-body;
+            vertical-alignment: center;
+        }
     }
 }
 
@@ -523,8 +533,15 @@ component MilestoneCard inherits Rectangle {
             overflow: elide;
         }
         if root.play.without != "": Text {
-            width: max(0px, parent.width - root.mods-width - 6px);
+            width: parent.width;
             text: root.play.without;
+            color: T.k2;
+            font-size: T.text-small;
+            overflow: elide;
+        }
+        if root.play.without-map != "": Text {
+            width: max(0px, parent.width - root.mods-width - 6px);
+            text: root.play.without-map;
             color: T.k2;
             font-size: T.text-small;
             overflow: elide;
@@ -781,6 +798,165 @@ component FadeIn inherits Rectangle {
     }
 }
 
+component CountBars inherits VerticalLayout {
+    in property <string> title;
+    in property <[CountItem]> items;
+    spacing: 4px;
+    Text {
+        height: 26px;
+        text: root.title;
+        color: T.lbl;
+        font-size: T.text-title;
+        font-weight: 600;
+    }
+    for item in root.items: Rectangle {
+        height: 34px;
+        border-radius: 8px;
+        background: T.row;
+        Text {
+            x: 14px;
+            width: 64px;
+            height: parent.height;
+            text: item.label;
+            color: T.lbl;
+            font-size: T.text-body;
+            vertical-alignment: center;
+        }
+        bar := Rectangle {
+            x: 84px;
+            y: (parent.height - self.height) / 2;
+            width: item.share * (parent.width - 84px - 62px);
+            height: 12px;
+            border-radius: 4px;
+            background: #a28aea;
+        }
+        Text {
+            x: parent.width - 62px;
+            width: 48px;
+            height: parent.height;
+            text: item.count;
+            color: #ffffff;
+            font-size: T.text-body;
+            font-weight: 600;
+            horizontal-alignment: right;
+            vertical-alignment: center;
+        }
+    }
+}
+
+component PlaysAMonth inherits Rectangle {
+    height: 190px;
+    border-radius: 12px;
+    background: T.row;
+    Text {
+        x: 16px;
+        y: 12px;
+        text: "Plays a month";
+        color: T.lbl;
+        font-size: T.text-title;
+        font-weight: 600;
+    }
+    Text {
+        x: parent.width - self.width - 16px;
+        y: 14px;
+        text: State.profile-plays-note;
+        color: T.k;
+        font-size: T.text-meta;
+    }
+    area := Rectangle {
+        x: 16px;
+        y: 46px;
+        width: parent.width - 32px;
+        height: 110px;
+        for share[index] in State.profile-plays: Rectangle {
+            x: index * parent.width / State.profile-plays.length;
+            y: parent.height - self.height;
+            width: max(1px, parent.width / State.profile-plays.length - 1px);
+            height: share * parent.height;
+            background: #a28aea;
+        }
+        Rectangle {
+            y: parent.height - 1px;
+            height: 1px;
+            background: #ffffff26;
+        }
+    }
+    for year in State.profile-years: Text {
+        x: min(max(area.x, area.x + year.at * area.width - self.width / 2), area.x + area.width - self.width);
+        y: parent.height - 26px;
+        width: 40px;
+        text: year.text;
+        color: T.meta;
+        font-size: T.text-small;
+        horizontal-alignment: center;
+    }
+}
+
+component ProfileFacts inherits VerticalLayout {
+    in property <bool> narrow;
+    spacing: 0px;
+    Text {
+        text: State.history-gone;
+        color: #ffffff;
+        font-size: T.text-panel;
+        font-weight: 600;
+        wrap: word-wrap;
+    }
+    Text {
+        text: "Milestones come from the replays osu! keeps on this computer.";
+        color: T.k;
+        font-size: T.text-body;
+        wrap: word-wrap;
+    }
+    Rectangle { height: 22px; }
+    Headline {
+        title: "From the osu! profile";
+        note: State.profile-top-note;
+    }
+    Rectangle { height: 12px; }
+    HorizontalLayout {
+        spacing: root.narrow ? 22px : 48px;
+        alignment: start;
+        for stat in State.profile-stats: WindowStat {
+            value: stat.value;
+            label: stat.label;
+        }
+    }
+    if State.profile-plays.length > 0: Rectangle { height: 18px; }
+    if State.profile-plays.length > 0: PlaysAMonth { }
+    Rectangle { height: 18px; }
+    if !root.narrow: HorizontalLayout {
+        spacing: 24px;
+        VerticalLayout {
+            alignment: start;
+            width: (root.width - 24px) / 2;
+            if State.profile-by-pp.length > 0: CountBars {
+                title: "Top plays by pp";
+                items: State.profile-by-pp;
+            }
+        }
+        VerticalLayout {
+            alignment: start;
+            width: (root.width - 24px) / 2;
+            if State.profile-by-year.length > 0: CountBars {
+                title: "Top plays by year";
+                items: State.profile-by-year;
+            }
+        }
+    }
+    if root.narrow: VerticalLayout {
+        spacing: 18px;
+        if State.profile-by-pp.length > 0: CountBars {
+            title: "Top plays by pp";
+            items: State.profile-by-pp;
+        }
+        if State.profile-by-year.length > 0: CountBars {
+            title: "Top plays by year";
+            items: State.profile-by-year;
+        }
+    }
+}
+
 export component HistoryPanel inherits Rectangle {
     in property <bool> show-back: false;
     property <float> shown;
@@ -830,10 +1006,22 @@ export component HistoryPanel inherits Rectangle {
                 State.start-scan();
             }
         }
-        if !State.history-ready && !State.history-busy && State.has-results && State.history-gone != "": EmptyState {
+        if !State.history-ready && !State.history-busy && State.has-results && State.history-gone != "" && !State.profile-ready: EmptyState {
             vertical-stretch: 1;
             title: State.history-gone;
             text: "Milestones come from the replays osu! keeps on this computer.";
+        }
+        if !State.history-ready && !State.history-busy && State.has-results && State.history-gone != "" && State.profile-ready: profile-flick := Flickable {
+            vertical-stretch: 1;
+            min-height: 0px;
+            max-height: 100000px;
+            content-width: self.width;
+            content-height: facts.preferred-height + 18px;
+            facts := ProfileFacts {
+                x: 0px;
+                width: profile-flick.width;
+                narrow: root.narrow;
+            }
         }
         if !State.history-ready && !State.history-busy && State.has-results && State.history-gone == "": EmptyState {
             vertical-stretch: 1;

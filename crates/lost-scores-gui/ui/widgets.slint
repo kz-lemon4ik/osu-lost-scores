@@ -261,11 +261,12 @@ export component TickBox inherits Rectangle {
     in property <string> label;
     in property <bool> enabled: true;
     in property <bool> sheet;
+    in property <bool> pointed;
     callback toggled(bool);
     width: 20px;
     height: 20px;
     border-radius: 5px;
-    background: root.checked ? T.acc : root.enabled && ta.has-hover ? T.btn : T.field;
+    background: root.checked ? T.acc : root.enabled && (ta.has-hover || root.pointed) ? T.btn : T.field;
     opacity: root.enabled ? 1 : 0.45;
     border-width: 2px;
     border-color: root.checked ? T.acc : T.togb;

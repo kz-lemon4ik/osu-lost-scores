@@ -13,6 +13,7 @@ struct Body<'a> {
 
 pub fn body(scan: &SavedScan) -> Result<Vec<u8>> {
     let mut sent = scan.clone();
+    sent.profile = None;
     if let Some(top) = sent.potential.as_mut() {
         top.unranked = None;
     }
@@ -46,6 +47,7 @@ mod tests {
             before_cutoff: None,
             timeline: None,
             coverage: None,
+            profile: None,
             potential: None,
         }
     }
@@ -59,6 +61,19 @@ mod tests {
         assert_eq!(sent["formula"], FORMULA);
         assert_eq!(sent["scan"], serde_json::to_value(&scan).unwrap());
         assert_eq!(sent.as_object().unwrap().len(), 3);
+    }
+
+    #[test]
+    fn what_only_the_window_shows_of_the_profile_stays_here() {
+        let mut kept = scan();
+        kept.profile = Some(crate::history::SavedProfile {
+            playcounts: Vec::new(),
+            rank_highest: None,
+            rank_before: Some(9),
+        });
+        let sent: serde_json::Value = serde_json::from_slice(&body(&kept).unwrap()).unwrap();
+        assert!(sent["scan"].get("profile").is_none());
+        assert!(kept.profile.is_some());
     }
 
     #[test]

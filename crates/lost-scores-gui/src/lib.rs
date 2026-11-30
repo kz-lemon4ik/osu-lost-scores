@@ -7,6 +7,7 @@ pub mod layout;
 pub mod log;
 pub mod newest;
 pub mod previews;
+pub mod profile_view;
 pub mod scan;
 pub mod scans;
 pub mod send;
@@ -2022,7 +2023,8 @@ mod tests {
                 .into_iter()
                 .map(|card| ShareMilestoneLane {
                     pp: "100".into(),
-                    lines: i32::from(!card.note.is_empty()) + i32::from(!card.without.is_empty()),
+                    lines: i32::from(!card.note.is_empty())
+                        + 2 * i32::from(!card.without.is_empty()),
                     plays: ModelRc::new(VecModel::from(vec![card])),
                 })
                 .collect::<Vec<_>>(),
@@ -2173,7 +2175,8 @@ mod tests {
             title: "Song".into(),
             version: "Insane".into(),
             note: "overweighted map".into(),
-            without: "without it: 503 pp, 8 Sep 2018 \u{b7} Another Song".into(),
+            without: "without it: 503 pp, 8 Sep 2018".into(),
+            without_map: "Another Song".into(),
             beatmap_id: 5,
             ..Default::default()
         }]));
@@ -2184,12 +2187,14 @@ mod tests {
                 .unwrap_or_else(|| panic!("no {label}"))
         };
         let note = found("overweighted map");
-        let without = found("without it: 503 pp, 8 Sep 2018 \u{b7} Another Song");
+        let without = found("without it: 503 pp, 8 Sep 2018");
+        let map = found("Another Song");
+        assert!(map.absolute_position().y >= without.absolute_position().y + without.size().height);
         assert!(without.absolute_position().y >= note.absolute_position().y + note.size().height);
         let card = ElementHandle::find_by_element_type_name(&window, "MilestoneCard")
             .next()
             .unwrap();
-        let end = without.absolute_position().y + without.size().height;
+        let end = map.absolute_position().y + map.size().height;
         assert!(end <= card.absolute_position().y + card.size().height);
         let top = found("Song").absolute_position().y;
         assert!(top >= card.absolute_position().y);
@@ -2201,6 +2206,81 @@ mod tests {
             1
         );
         i_slint_backend_testing::mock_elapsed_time(std::time::Duration::from_millis(700));
+    }
+
+    #[test]
+    fn the_words_next_to_a_star_tick_toggle_it_too() {
+        i_slint_backend_testing::init_no_event_loop();
+        let window = milestones_window(1440.0, 900.0);
+        let state = window.global::<State>();
+        state.set_history_view(2);
+        state.set_history_star_kinds(ModelRc::new(VecModel::from(vec!["Pass".into()])));
+        state.set_has_loved_stars(true);
+        let seen = Rc::new(std::cell::RefCell::new(Vec::new()));
+        let picked = seen.clone();
+        state.on_stars_loved_picked(move |on| picked.borrow_mut().push(on));
+        settle();
+        let tick = ElementHandle::find_by_element_type_name(&window, "StarTick")
+            .next()
+            .expect("the tick is shown");
+        assert!(tick.size().width > 60.0);
+        tick.mock_single_click(PointerEventButton::Left);
+        settle();
+        click_label(&window, "With Loved");
+        assert_eq!(*seen.borrow(), [true, true]);
+    }
+
+    #[test]
+    fn the_facts_of_the_profile_stand_side_by_side_or_one_under_another() {
+        i_slint_backend_testing::init_no_event_loop();
+        let count = |label: &str, count: i32, share: f32| crate::CountItem {
+            label: label.into(),
+            count: count.to_string().into(),
+            share,
+        };
+        for (width, beside) in [(1440.0, true), (650.0, false)] {
+            let window = milestones_window(width, 1200.0);
+            let state = window.global::<State>();
+            state.set_history_ready(false);
+            state.set_history_gone("No replays of mrekk in this folder".into());
+            state.set_profile_ready(true);
+            state.set_profile_stats(ModelRc::new(VecModel::from(vec![crate::KpiItem {
+                value: "2016".into(),
+                label: "playing since".into(),
+                ..Default::default()
+            }])));
+            state.set_profile_by_pp(ModelRc::new(VecModel::from(vec![
+                count("1,600+", 1, 0.25),
+                count("1,500+", 4, 1.0),
+            ])));
+            state.set_profile_by_year(ModelRc::new(VecModel::from(vec![
+                count("2021", 2, 1.0),
+                count("2022", 0, 0.0),
+            ])));
+            state.set_profile_top_note("4 plays".into());
+            settle();
+            let at = |label: &str| {
+                ElementHandle::find_by_accessible_label(&window, label)
+                    .next()
+                    .unwrap_or_else(|| panic!("no {label} at {width}"))
+                    .absolute_position()
+            };
+            let (pp, year) = (at("Top plays by pp"), at("Top plays by year"));
+            assert_eq!(pp.y == year.y, beside, "{width}: {pp:?} {year:?}");
+            assert!(at("1,600+").y < at("1,500+").y);
+            assert!(at("No replays of mrekk in this folder").y < at("From the osu! profile").y);
+            let bars: Vec<f32> = ElementHandle::find_by_element_id(&window, "CountBars::bar")
+                .map(|bar| bar.size().width)
+                .collect();
+            assert_eq!(bars.len(), 4);
+            let lists: Vec<f32> = ElementHandle::find_by_element_type_name(&window, "CountBars")
+                .map(|list| list.size().width)
+                .collect();
+            assert_eq!(lists.len(), 2);
+            assert!((lists[0] - lists[1]).abs() < 0.5, "{width}: {lists:?}");
+            assert!((bars[0] / bars[1] - 0.25).abs() < 0.02, "{bars:?}");
+            assert_eq!(bars[3], 0.0);
+        }
     }
 
     #[test]

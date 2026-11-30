@@ -74,6 +74,7 @@ pub struct MilestonePlay {
     pub beatmap_id: u32,
     pub note: String,
     pub without: String,
+    pub without_map: String,
     pub first: Option<Box<SavedFirst>>,
 }
 
@@ -145,7 +146,7 @@ impl Lane {
         let has = |text: fn(&MilestonePlay) -> &String| {
             usize::from(self.plays.iter().any(|play| !text(play).is_empty()))
         };
-        has(|play| &play.note) + has(|play| &play.without)
+        has(|play| &play.note) + has(|play| &play.without) + has(|play| &play.without_map)
     }
 }
 
@@ -435,23 +436,24 @@ fn card(
         beatmap_id: play.beatmap_id,
         note: note(play, zone),
         without: without(play, systems, zone),
+        without_map: fair(play).map_or_else(String::new, |fair| fair.title.clone()),
         first: Some(Box::new(play.clone())),
     }
 }
 
+fn fair(play: &SavedFirst) -> Option<&SavedFirst> {
+    play.details.as_ref()?.without.as_ref()
+}
+
 fn without(play: &SavedFirst, systems: &[SavedSystem], zone: &TimeZone) -> String {
-    play.details
-        .as_ref()
-        .and_then(|details| details.without.as_ref())
-        .map_or_else(String::new, |fair| {
-            format!(
-                "without it: {}{} pp, {} \u{b7} {}",
-                about(approximate_at(systems, fair.time)),
-                Scale::Pp.show(fair.then),
-                stamp(fair.time, zone, "%-d %b %Y"),
-                fair.title
-            )
-        })
+    fair(play).map_or_else(String::new, |fair| {
+        format!(
+            "without it: {}{} pp, {}",
+            about(approximate_at(systems, fair.time)),
+            Scale::Pp.show(fair.then),
+            stamp(fair.time, zone, "%-d %b %Y")
+        )
+    })
 }
 
 fn note(play: &SavedFirst, zone: &TimeZone) -> String {
@@ -941,13 +943,11 @@ mod tests {
             &TimeZone::UTC,
         );
         assert_eq!(shown[0].plays[0].note, "overweighted map");
-        assert_eq!(
-            shown[0].plays[0].without,
-            "without it: 503 pp, 8 Sep 2018 \u{b7} Song 2"
-        );
+        assert_eq!(shown[0].plays[0].without, "without it: 503 pp, 8 Sep 2018");
+        assert_eq!(shown[0].plays[0].without_map, "Song 2");
         assert_eq!(shown[0].plays[0].first.as_deref(), Some(&first));
-        assert_eq!((shown[0].lines(), shown[1].lines()), (2, 0));
-        assert_eq!(super::extra_lines(&shown), 2);
+        assert_eq!((shown[0].lines(), shown[1].lines()), (3, 0));
+        assert_eq!(super::extra_lines(&shown), 3);
     }
 
     #[test]

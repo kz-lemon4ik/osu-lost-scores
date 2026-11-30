@@ -366,6 +366,7 @@ mod tests {
             before_cutoff: None,
             timeline: None,
             coverage: None,
+            profile: None,
             potential: None,
         }
     }

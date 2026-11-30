@@ -5,6 +5,7 @@ use osu_api::{
     ApiError, Beatmap, Client, Credentials, Http, MonthlyPlaycount, Score, User, UserKey,
 };
 
+use crate::history::RankAt;
 use crate::timeline::MonthPlays;
 
 pub const USER_AGENT: &str = concat!("lost-scores/", env!("CARGO_PKG_VERSION"));
@@ -21,6 +22,8 @@ pub struct Player {
     pub accuracy: Option<f64>,
     pub global_rank: Option<u32>,
     pub playcounts: Vec<MonthPlays>,
+    pub rank_highest: Option<RankAt>,
+    pub rank_before: Option<u32>,
 }
 
 impl Online {
@@ -86,6 +89,16 @@ pub(crate) fn player_from(name: &str, user: User) -> Player {
         accuracy: statistics.as_ref().map(|s| s.hit_accuracy),
         global_rank: statistics.and_then(|s| s.global_rank),
         playcounts: months(&user.monthly_playcounts),
+        rank_highest: user.rank_highest.as_ref().and_then(|best| {
+            let at: jiff::Timestamp = best.updated_at.parse().ok()?;
+            Some(RankAt {
+                rank: best.rank,
+                time: at.as_second(),
+            })
+        }),
+        rank_before: user
+            .rank_history
+            .and_then(|history| history.data.into_iter().find(|rank| *rank > 0)),
     }
 }
 
@@ -147,6 +160,7 @@ mod tests {
     use crate::timeline::MonthPlays;
 
     use super::{all_names, fetched, player_from};
+    use crate::history::{RankAt, SavedProfile};
 
     #[test]
     fn a_player_without_statistics_has_no_pp_or_accuracy() {
@@ -156,6 +170,8 @@ mod tests {
             previous_usernames: Vec::new(),
             statistics,
             monthly_playcounts: Vec::new(),
+            rank_highest: None,
+            rank_history: None,
         };
         let bare = player_from("Name", user(None));
         assert_eq!(
@@ -171,6 +187,68 @@ mod tests {
             })),
         );
         assert_eq!((ranked.pp, ranked.accuracy), (Some(0.0), Some(0.0)));
+    }
+
+    #[test]
+    fn a_player_keeps_the_best_rank_and_the_rank_of_90_days_ago() {
+        let user = |highest: Option<(u32, &str)>, data: Option<Vec<u32>>| User {
+            id: 1,
+            username: "Name".into(),
+            previous_usernames: Vec::new(),
+            statistics: None,
+            monthly_playcounts: Vec::new(),
+            rank_highest: highest.map(|(rank, at)| osu_api::RankHighest {
+                rank,
+                updated_at: at.into(),
+            }),
+            rank_history: data.map(|data| osu_api::RankHistory { data }),
+        };
+        let player = player_from(
+            "Name",
+            user(Some((1, "2022-03-03T10:00:00Z")), Some(vec![0, 7, 5, 4])),
+        );
+        assert_eq!(
+            player.rank_highest,
+            Some(RankAt {
+                rank: 1,
+                time: 1_646_301_600,
+            })
+        );
+        assert_eq!(player.rank_before, Some(7));
+        let broken = player_from("Name", user(Some((1, "soon")), Some(vec![0, 0])));
+        assert_eq!((broken.rank_highest, broken.rank_before), (None, None));
+        let bare = player_from("Name", user(None, None));
+        assert_eq!((bare.rank_highest, bare.rank_before), (None, None));
+    }
+
+    #[test]
+    fn a_scan_keeps_what_the_profile_tells() {
+        let mut player = player_from(
+            "Name",
+            User {
+                id: 1,
+                username: "Name".into(),
+                previous_usernames: Vec::new(),
+                statistics: None,
+                monthly_playcounts: Vec::new(),
+                rank_highest: None,
+                rank_history: None,
+            },
+        );
+        assert_eq!(SavedProfile::of(&player), None);
+        player.playcounts = vec![MonthPlays {
+            time: 1_467_331_200,
+            count: 12,
+        }];
+        player.rank_before = Some(9);
+        assert_eq!(
+            SavedProfile::of(&player),
+            Some(SavedProfile {
+                playcounts: player.playcounts.clone(),
+                rank_highest: None,
+                rank_before: Some(9),
+            })
+        );
     }
 
     #[test]
@@ -191,6 +269,8 @@ mod tests {
                     month("not a date", 5),
                     month("2016-07-01", 12),
                 ],
+                rank_highest: None,
+                rank_history: None,
             },
         );
         assert_eq!(

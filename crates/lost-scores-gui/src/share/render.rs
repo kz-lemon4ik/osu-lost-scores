@@ -534,6 +534,7 @@ pub fn lane_items(
                             beatmap_id: i32::try_from(play.beatmap_id).unwrap_or_default(),
                             note: play.note.as_str().into(),
                             without: play.without.as_str().into(),
+                            without_map: play.without_map.as_str().into(),
                             sheet: sheet(play),
                             mods: ModelRc::new(VecModel::from(
                                 play.mods
