@@ -4999,6 +4999,7 @@ mod tests {
         counted.profile = known.profile.clone();
         session.show_scan(0, None, &counted);
         slint::platform::update_timers_and_animations();
+        assert!(!state.get_profile_ready());
         assert_eq!(shown("From the osu! profile"), 0);
         let mut few = scan.clone();
         few.coverage = Some(lost_scores_app::timeline::Coverage {
@@ -5133,6 +5134,11 @@ mod tests {
         assert_eq!(state.get_empty_title(), "No Potential Top");
         assert_eq!(state.get_tab_labels().row_data(0).unwrap(), "Lost plays");
         assert_eq!(state.get_tab_labels().row_data(1).unwrap(), "Potential Top");
+        session.show_scan(0, None, &replay_scan());
+        assert_eq!(
+            state.get_tab_labels().row_data(1).unwrap(),
+            "Potential Top \u{b7} 2"
+        );
         session.show_scan(0, None, &scan_of_every_status());
         session.show_tab(Tab::Lost);
         assert_eq!(state.get_empty_title(), "");

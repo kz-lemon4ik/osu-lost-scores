@@ -1106,6 +1106,17 @@ mod tests {
     };
 
     #[test]
+    fn a_map_without_a_status_counts_as_unranked() {
+        let only_unranked = Statuses {
+            ranked: false,
+            loved: false,
+            unranked: true,
+        };
+        assert!(only_unranked.shows(None));
+        assert!(!RANKED.shows(None));
+    }
+
+    #[test]
     fn every_status_is_counted_and_picked_apart_from_the_others() {
         let mut table = mixed_table();
         let mut unknown = lost(90.0, 80.0, "E", "unknown", "");
