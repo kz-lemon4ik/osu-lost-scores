@@ -73,8 +73,6 @@ pub struct MilestonePlay {
     pub mods: Vec<String>,
     pub beatmap_id: u32,
     pub note: String,
-    pub without: String,
-    pub without_map: String,
     pub first: Option<Box<SavedFirst>>,
 }
 
@@ -143,10 +141,7 @@ impl MilestonesCard {
 
 impl Lane {
     pub fn lines(&self) -> usize {
-        let has = |text: fn(&MilestonePlay) -> &String| {
-            usize::from(self.plays.iter().any(|play| !text(play).is_empty()))
-        };
-        has(|play| &play.note) + has(|play| &play.without) + has(|play| &play.without_map)
+        usize::from(self.plays.iter().any(|play| !play.note.is_empty()))
     }
 }
 
@@ -181,6 +176,7 @@ pub fn cover_keys(timeline: &SavedTimeline) -> Vec<CoverKey> {
         .iter()
         .chain(&timeline.firsts_now)
         .chain(&timeline.regains)
+        .chain(timeline.firsts_then.iter().filter_map(fair))
         .chain(stars)
         .filter(|first| first.beatmapset_id > 0)
         .map(|first| CoverKey::Set(first.beatmapset_id))
@@ -435,8 +431,6 @@ fn card(
             .collect(),
         beatmap_id: play.beatmap_id,
         note: note(play, zone),
-        without: without(play, systems, zone),
-        without_map: fair(play).map_or_else(String::new, |fair| fair.title.clone()),
         first: Some(Box::new(play.clone())),
     }
 }
@@ -445,15 +439,14 @@ fn fair(play: &SavedFirst) -> Option<&SavedFirst> {
     play.details.as_ref()?.without.as_ref()
 }
 
-fn without(play: &SavedFirst, systems: &[SavedSystem], zone: &TimeZone) -> String {
-    fair(play).map_or_else(String::new, |fair| {
-        format!(
-            "without it: {}{} pp, {}",
-            about(approximate_at(systems, fair.time)),
-            Scale::Pp.show(fair.then),
-            stamp(fair.time, zone, "%-d %b %Y")
-        )
-    })
+const FAIR: &str = "first without overweighted";
+
+fn caption(card: &mut MilestonePlay) {
+    card.note = if card.note.is_empty() {
+        FAIR.to_owned()
+    } else {
+        format!("{} \u{b7} {FAIR}", card.note)
+    };
 }
 
 fn note(play: &SavedFirst, zone: &TimeZone) -> String {
@@ -517,6 +510,23 @@ pub fn lanes_of(
                 .map(|first| (first, Ring::First))
                 .chain(again.into_iter().map(|first| (first, Ring::Again)))
                 .collect();
+            let fair = plays
+                .first()
+                .filter(|(_, ring)| *ring == Ring::First)
+                .and_then(|(first, _)| fair(first));
+            let fair = fair.map(|fair| {
+                let known = plays.iter().position(|(play, _)| same_play(play, fair));
+                known.unwrap_or_else(|| {
+                    let place = plays
+                        .iter()
+                        .skip(1)
+                        .take_while(|(play, _)| play.time <= fair.time)
+                        .count()
+                        + 1;
+                    plays.insert(place, (fair, Ring::First));
+                    place
+                })
+            });
             let today = reached(firsts_now, milestone).next();
             if let Some(today) = today {
                 match plays.iter().rposition(|(play, _)| same_play(play, today)) {
@@ -528,6 +538,9 @@ pub fn lanes_of(
                 .into_iter()
                 .map(|(play, ring)| card(play, ring, milestone, (scale, systems), zone))
                 .collect();
+            if let Some(index) = fair {
+                caption(&mut cards[index]);
+            }
             if today.is_none() {
                 cards.push(MilestonePlay::default());
             }
@@ -927,27 +940,108 @@ mod tests {
         first
     }
 
-    #[test]
-    fn an_overweighted_card_names_the_first_play_without_such_maps() {
-        let sept = JAN_2017 + 615 * DAY;
+    fn overweighted_first(fair: SavedFirst) -> SavedFirst {
         let mut first = detailed(play(1, 500, JAN_2017 + DAY, 527.0, 219.0));
         first.overweighted = true;
-        let details = first.details.as_mut().unwrap();
-        details.without = Some(play(2, 500, sept, 503.4, 492.0));
-        let plain = detailed(play(3, 400, JAN_2017, 447.0, 290.0));
-        let shown = super::lanes_of(
-            &[plain, first.clone()],
-            &[],
-            &[],
+        first.details.as_mut().unwrap().without = Some(fair);
+        first
+    }
+
+    fn lane_of(first: SavedFirst, again: &[SavedFirst], now: &[SavedFirst]) -> Lane {
+        super::lanes_of(
+            &[first],
+            again,
+            now,
             (super::Scale::Pp, &[]),
             &TimeZone::UTC,
+        )
+        .remove(0)
+    }
+
+    fn captions(lane: &Lane) -> Vec<(Ring, &str, &str)> {
+        lane.plays
+            .iter()
+            .map(|play| (play.ring, play.title.as_str(), play.note.as_str()))
+            .collect()
+    }
+
+    #[test]
+    fn the_first_play_without_overweighted_maps_gets_a_card_of_its_own() {
+        let fair = detailed(play(2, 500, JAN_2017 + 615 * DAY, 503.4, 492.0));
+        let lane = lane_of(overweighted_first(fair.clone()), &[], &[]);
+        assert_eq!(
+            captions(&lane),
+            [
+                (Ring::First, "Song 1", "overweighted map"),
+                (Ring::First, "Song 2", "first without overweighted"),
+                (Ring::Missing, "", ""),
+            ]
         );
-        assert_eq!(shown[0].plays[0].note, "overweighted map");
-        assert_eq!(shown[0].plays[0].without, "without it: 503 pp, 8 Sep 2018");
-        assert_eq!(shown[0].plays[0].without_map, "Song 2");
-        assert_eq!(shown[0].plays[0].first.as_deref(), Some(&first));
-        assert_eq!((shown[0].lines(), shown[1].lines()), (3, 0));
-        assert_eq!(super::extra_lines(&shown), 3);
+        let card = &lane.plays[1];
+        assert_eq!((card.then.as_str(), card.now.as_str()), ("503", "492"));
+        assert_eq!(card.day, "8 Sep 2018");
+        assert_eq!(card.first.as_deref(), Some(&fair));
+        assert_eq!((lane.lines(), super::extra_lines([&lane])), (1, 1));
+    }
+
+    #[test]
+    fn a_first_play_without_overweighted_maps_that_is_already_there_is_only_captioned() {
+        let later =
+            |index: u32, days: i64| detailed(play(index, 500, JAN_2017 + days * DAY, 503.4, 492.0));
+        let lane = lane_of(
+            overweighted_first(later(2, 10)),
+            &[later(3, 5), later(2, 10)],
+            &[],
+        );
+        assert_eq!(
+            captions(&lane),
+            [
+                (Ring::First, "Song 1", "overweighted map"),
+                (Ring::Again, "Song 3", ""),
+                (Ring::Again, "Song 2", "first without overweighted"),
+                (Ring::Missing, "", ""),
+            ]
+        );
+        let lane = lane_of(overweighted_first(later(2, 10)), &[], &[later(2, 10)]);
+        assert_eq!(
+            captions(&lane),
+            [
+                (Ring::First, "Song 1", "overweighted map"),
+                (Ring::Today, "Song 2", "first without overweighted"),
+            ]
+        );
+    }
+
+    #[test]
+    fn the_first_play_without_overweighted_maps_stands_in_its_place_in_time() {
+        let later =
+            |index: u32, days: i64| detailed(play(index, 500, JAN_2017 + days * DAY, 503.4, 492.0));
+        let lane = lane_of(
+            overweighted_first(later(2, 10)),
+            &[later(4, 20), later(3, 5)],
+            &[later(5, 1)],
+        );
+        let titles: Vec<&str> = lane.plays.iter().map(|play| play.title.as_str()).collect();
+        assert_eq!(titles, ["Song 1", "Song 3", "Song 2", "Song 4", "Song 5"]);
+        let mut deleted = later(2, 10);
+        deleted.deleted = true;
+        let lane = lane_of(overweighted_first(deleted), &[], &[]);
+        assert_eq!(
+            lane.plays[1].note,
+            "deleted by osu! \u{b7} first without overweighted"
+        );
+    }
+
+    #[test]
+    fn the_cover_of_the_first_play_without_overweighted_maps_is_asked_for() {
+        let mut shown = timeline();
+        let before = super::cover_keys(&shown);
+        shown
+            .firsts_then
+            .push(overweighted_first(play(77, 500, JAN_2017, 503.4, 492.0)));
+        let keys = super::cover_keys(&shown);
+        assert!(!before.contains(&CoverKey::Set(770)));
+        assert!(keys.contains(&CoverKey::Set(770)), "{keys:?}");
     }
 
     #[test]

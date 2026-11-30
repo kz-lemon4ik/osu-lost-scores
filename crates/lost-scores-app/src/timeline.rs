@@ -524,10 +524,7 @@ pub fn history<F: Formulas>(
         for first in firsts_then.iter_mut().filter(|first| first.overweighted) {
             let found = fair.iter().find(|other| other.milestone == first.milestone);
             if let (Some(details), Some(found)) = (first.details.as_mut(), found) {
-                details.without = Some(SavedFirst {
-                    details: None,
-                    ..named(found, found.time)
-                });
+                details.without = Some(named(found, found.time));
             }
         }
     }
@@ -1094,6 +1091,9 @@ pub(crate) mod tests {
         );
         assert_eq!(without.then, 512.0);
         assert_eq!(without.milestone, 500);
+        let sheet = without.details.as_ref().unwrap();
+        assert_eq!(sheet.score, 512_000);
+        assert_eq!(sheet.without, None);
         let alone = told(&replays[..1], &catalog);
         let first = alone.firsts_then.last().unwrap();
         assert!(first.overweighted);

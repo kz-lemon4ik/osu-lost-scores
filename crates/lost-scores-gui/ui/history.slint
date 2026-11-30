@@ -498,20 +498,6 @@ component MilestoneCard inherits Rectangle {
             font-size: T.text-small;
             overflow: elide;
         }
-        if root.play.without != "": Text {
-            width: parent.width;
-            text: root.play.without;
-            color: T.k2;
-            font-size: T.text-small;
-            overflow: elide;
-        }
-        if root.play.without-map != "": Text {
-            width: max(0px, parent.width - root.mods-width - 6px);
-            text: root.play.without-map;
-            color: T.k2;
-            font-size: T.text-small;
-            overflow: elide;
-        }
     }
     if root.play.ring != 3: HorizontalLayout {
         x: 0px;

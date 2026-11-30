@@ -105,8 +105,6 @@ pub struct Sheet {
     pub first: SavedFirst,
     pub scale: Scale,
     pub note: String,
-    pub without: String,
-    pub without_map: String,
 }
 
 pub fn milestones(
@@ -237,8 +235,6 @@ fn sheet_of(sheets: &RefCell<Vec<Sheet>>, play: &MilestonePlay, scale: Scale) ->
         first: first.clone(),
         scale,
         note: play.note.clone(),
-        without: play.without.clone(),
-        without_map: play.without_map.clone(),
     });
     i32::try_from(sheets.len()).unwrap_or_default()
 }

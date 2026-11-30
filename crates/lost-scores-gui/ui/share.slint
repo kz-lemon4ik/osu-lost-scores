@@ -688,8 +688,6 @@ export struct ShareMilestonePlay {
     mods: [ShareMod],
     beatmap-id: int,
     note: string,
-    without: string,
-    without-map: string,
     sheet: int,
 }
 
@@ -837,20 +835,6 @@ export component MilestonePlayView inherits Rectangle {
             width: max(0px, parent.width - root.play.mods.length * 26px - 4px);
             text: root.play.note;
             color: T.warn;
-            font-size: 11px;
-            overflow: elide;
-        }
-        if root.play.without != "": Text {
-            width: parent.width;
-            text: root.play.without;
-            color: T.k2;
-            font-size: 11px;
-            overflow: elide;
-        }
-        if root.play.without-map != "": Text {
-            width: max(0px, parent.width - root.play.mods.length * 26px - 4px);
-            text: root.play.without-map;
-            color: T.k2;
             font-size: 11px;
             overflow: elide;
         }

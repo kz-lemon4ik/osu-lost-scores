@@ -2154,8 +2154,7 @@ mod tests {
                 .into_iter()
                 .map(|card| ShareMilestoneLane {
                     pp: "100".into(),
-                    lines: i32::from(!card.note.is_empty())
-                        + 2 * i32::from(!card.without.is_empty()),
+                    lines: i32::from(!card.note.is_empty()),
                     plays: ModelRc::new(VecModel::from(vec![card])),
                 })
                 .collect::<Vec<_>>(),
@@ -2298,16 +2297,14 @@ mod tests {
     }
 
     #[test]
-    fn a_card_shows_the_first_play_without_overweighted_maps_on_a_line_of_its_own() {
+    fn a_card_shows_its_note_inside_the_card() {
         i_slint_backend_testing::init_no_event_loop();
         let window = milestones_window(1440.0, 900.0);
         let state = window.global::<State>();
         state.set_history_lanes(lanes_of_cards(vec![ShareMilestonePlay {
             title: "Song".into(),
             version: "Insane".into(),
-            note: "overweighted map".into(),
-            without: "without it: 503 pp, 8 Sep 2018".into(),
-            without_map: "Another Song".into(),
+            note: "first without overweighted".into(),
             beatmap_id: 5,
             ..Default::default()
         }]));
@@ -2317,15 +2314,11 @@ mod tests {
                 .next()
                 .unwrap_or_else(|| panic!("no {label}"))
         };
-        let note = found("overweighted map");
-        let without = found("without it: 503 pp, 8 Sep 2018");
-        let map = found("Another Song");
-        assert!(map.absolute_position().y >= without.absolute_position().y + without.size().height);
-        assert!(without.absolute_position().y >= note.absolute_position().y + note.size().height);
+        let note = found("first without overweighted");
         let card = ElementHandle::find_by_element_type_name(&window, "MilestoneCard")
             .next()
             .unwrap();
-        let end = map.absolute_position().y + map.size().height;
+        let end = note.absolute_position().y + note.size().height;
         assert!(end <= card.absolute_position().y + card.size().height);
         let top = found("Song").absolute_position().y;
         assert!(top >= card.absolute_position().y);

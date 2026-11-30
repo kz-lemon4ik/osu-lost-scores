@@ -297,17 +297,6 @@ pub fn milestone_info(sheet: &Sheet, zone: &TimeZone) -> ScoreInfo {
             format!("{}\u{2605} today", sheet.scale.show(first.now)),
         ),
     };
-    let fair = [&sheet.without, &sheet.without_map]
-        .into_iter()
-        .filter(|text| !text.is_empty())
-        .cloned()
-        .collect::<Vec<_>>()
-        .join(" \u{b7} ");
-    let notes: Vec<String> = [&sheet.note, &fair]
-        .into_iter()
-        .filter(|text| !text.is_empty())
-        .map(|text| sentence(text))
-        .collect();
     let (status_icon, status_tip) = if details.loved {
         status_mark(Some(MapStatus::Loved))
     } else {
@@ -330,7 +319,7 @@ pub fn milestone_info(sheet: &Sheet, zone: &TimeZone) -> ScoreInfo {
         unit: unit.into(),
         loss: SharedString::new(),
         weight: now.into(),
-        kept: notes.join("\n").into(),
+        kept: sentence(&sheet.note).into(),
         date: when(first.time, zone).into(),
         status_icon,
         status_tip: status_tip.into(),
@@ -476,8 +465,6 @@ mod tests {
             first,
             scale,
             note: String::new(),
-            without: String::new(),
-            without_map: String::new(),
         }
     }
 
@@ -526,15 +513,10 @@ mod tests {
     fn the_sheet_of_a_milestone_says_what_its_card_notes() {
         let mut noted = sheet(Scale::Pp, 527.0, 219.0);
         noted.note = "overweighted map \u{b7} earlier: 5 Sep 2018".to_owned();
-        noted.without = "without it: 503 pp, 8 Sep 2018".to_owned();
-        noted.without_map = "Another Song".to_owned();
         noted.first.details.as_mut().unwrap().score_page = None;
         noted.first.beatmap_id = 0;
         let shown = milestone_info(&noted, &TimeZone::UTC);
-        assert_eq!(
-            shown.kept,
-            "Overweighted map \u{b7} earlier: 5 Sep 2018\nWithout it: 503 pp, 8 Sep 2018 \u{b7} Another Song"
-        );
+        assert_eq!(shown.kept, "Overweighted map \u{b7} earlier: 5 Sep 2018");
         assert_eq!((shown.page.as_str(), shown.beatmap_id), ("", 0));
     }
 
