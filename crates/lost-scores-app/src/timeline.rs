@@ -404,7 +404,7 @@ pub fn history<F: Formulas>(
         play.online = play.id >= local.len();
     }
     plays.retain(|play| possible.contains(&play.time));
-    if plays.iter().all(|play| play.early) {
+    if plays.iter().all(|play| play.early || play.loved) {
         return None;
     }
     let systems = formulas.systems();
@@ -1041,6 +1041,21 @@ pub(crate) mod tests {
         assert!(!saved.stars.then_loved_strict.is_empty());
         let without = told(&replays[..1], &catalog);
         assert!(without.stars.now_loved.is_empty() && without.stars.then_loved.is_empty());
+    }
+
+    #[test]
+    fn plays_on_loved_maps_alone_make_no_history() {
+        let replays = [played("l", 600_000, 6_000, "Loved")];
+        let built = history(
+            Path::new("/osu"),
+            &replays,
+            Profile::default(),
+            &on_maps(&[("l", 12, MapStatus::Loved)]),
+            &TwoEras,
+            20_000,
+            &mut RatedPlays::default(),
+        );
+        assert_eq!(built, None);
     }
 
     #[test]
