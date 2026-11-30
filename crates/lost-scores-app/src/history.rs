@@ -377,6 +377,7 @@ mod tests {
                     score: 987_654_321,
                     max_combo: 1_200,
                     beatmap_md5: Some(format!("{i:032x}")),
+                    score_page: None,
                     unix_time: 1_690_000_000 + i64::from(i),
                     played: "2023-07-22".into(),
                 }

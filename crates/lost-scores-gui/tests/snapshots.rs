@@ -392,6 +392,7 @@ fn online_row(place: usize, title: &str, pp: f64) -> OnlineRow {
         score: 1_900_000,
         max_combo: 0,
         beatmap_md5: None,
+        score_page: None,
         unix_time: SEPTEMBER_2024 - place as i64 * 7200,
         played: "2024-09-03".into(),
     }
@@ -943,7 +944,7 @@ fn synthetic_pictures(folder: PathBuf) {
             count: 6,
             include_all: true,
             show_lost_in_top: false,
-            strict_stars: false,
+            stars: Default::default(),
         };
         let scan = fake_scan(false);
         let images = render_images(&scan, &options, &Prepared::default(), &TimeZone::UTC).unwrap();
@@ -1107,7 +1108,7 @@ fn render_fade_snapshots() {
             count,
             include_all: true,
             show_lost_in_top: false,
-            strict_stars: false,
+            stars: Default::default(),
         };
         let images = render_images(&scan, &options, &Prepared::default(), &TimeZone::UTC).unwrap();
         let image = images.iter().find(|image| image.file == file).unwrap();
@@ -1147,6 +1148,7 @@ fn milestone_play(
         earlier: None,
         from_profile: false,
         mods: String::new(),
+        details: None,
     }
 }
 
@@ -1409,7 +1411,7 @@ fn render_milestones_snapshot() {
         count: 6,
         include_all: true,
         show_lost_in_top: false,
-        strict_stars: false,
+        stars: Default::default(),
     };
     let images = render_images(&scan, &options, &Prepared::default(), &TimeZone::UTC).unwrap();
     assert!(images.iter().any(|image| image.file == MILESTONES_FILE));

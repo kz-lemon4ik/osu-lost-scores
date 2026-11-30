@@ -3,16 +3,18 @@ use std::collections::HashMap;
 use std::path::Path;
 
 use jiff::tz::TimeZone;
-use lost_scores_app::timeline::SavedTimeline;
+use lost_scores_app::timeline::{SavedFirst, SavedTimeline};
 
 use slint::{Image, ModelRc, SharedString, VecModel};
 
 use crate::share::account::{self, account_card};
 use crate::share::art::{MODS, buffer};
-use crate::share::milestones::{Chart, Mark, Scale, chart_in, lanes_of, moments, size_for};
+use crate::share::milestones::{
+    Chart, Mark, MilestonePlay, Scale, chart_in, lanes_of, moments, size_for,
+};
 use crate::share::rasters::{self, CoverKey};
 use crate::share::render::{lane_items, share_marks};
-use crate::share::stars::{has_strict, stars_card};
+use crate::share::stars::{StarChoice, has_loved, has_strict, stars_card};
 use crate::timeline_view::{Bar, TimelineView};
 use crate::{AccountItem, BarItem, ChartMedal, ChartTick, KpiItem, State};
 
@@ -52,13 +54,23 @@ fn tile(
         .clone()
 }
 
+#[derive(Clone, Debug, PartialEq)]
+pub struct Sheet {
+    pub first: SavedFirst,
+    pub scale: Scale,
+    pub note: String,
+    pub without: String,
+}
+
 pub fn milestones(
     state: &State,
     timeline: Option<&SavedTimeline>,
     covers: Option<&Path>,
     zone: &TimeZone,
-) {
+) -> Vec<Sheet> {
     let made = RefCell::new(HashMap::new());
+    let sheets = RefCell::new(Vec::new());
+    let sheet = |play: &MilestonePlay, scale: Scale| sheet_of(&sheets, play, scale);
     let cover = |key: &CoverKey| tile(covers, key, &made);
     let Some(timeline) = timeline else {
         state.set_history_lanes(ModelRc::default());
@@ -68,7 +80,8 @@ pub fn milestones(
         state.set_history_star_lanes(ModelRc::default());
         state.set_history_star_best(ModelRc::default());
         state.set_has_strict_stars(false);
-        return;
+        state.set_has_loved_stars(false);
+        return Vec::new();
     };
     let lanes = lanes_of(
         &timeline.firsts_then,
@@ -77,9 +90,13 @@ pub fn milestones(
         (Scale::Pp, &timeline.systems),
         zone,
     );
-    state.set_history_lanes(lane_items(&lanes, &cover, &icon, &|milestone| {
-        milestone.to_string()
-    }));
+    state.set_history_lanes(lane_items(
+        &lanes,
+        &cover,
+        &icon,
+        &|milestone| milestone.to_string(),
+        &|play| sheet(play, Scale::Pp),
+    ));
     let track = account::TRACK as f32;
     let card = account_card(timeline, zone);
     state.set_history_account(ModelRc::new(VecModel::from(
@@ -106,7 +123,15 @@ pub fn milestones(
             .collect::<Vec<_>>(),
     )));
     state.set_has_strict_stars(has_strict(timeline));
-    let stars = stars_card(timeline, zone, state.get_stars_strict());
+    state.set_has_loved_stars(has_loved(timeline));
+    let stars = stars_card(
+        timeline,
+        zone,
+        StarChoice {
+            strict: state.get_stars_strict(),
+            loved: state.get_stars_loved(),
+        },
+    );
     let sections = stars
         .as_ref()
         .map(|card| card.sections.as_slice())
@@ -122,9 +147,13 @@ pub fn milestones(
             .collect::<Vec<_>>(),
     )));
     state.set_history_star_lanes(sections.get(kind).map_or_else(ModelRc::default, |section| {
-        lane_items(&section.lanes, &cover, &icon, &|level| {
-            format!("{level}\u{2605}")
-        })
+        lane_items(
+            &section.lanes,
+            &cover,
+            &icon,
+            &|level| format!("{level}\u{2605}"),
+            &|play| sheet(play, Scale::Stars),
+        )
     }));
     state.set_history_star_best(ModelRc::new(VecModel::from(
         stars
@@ -145,35 +174,25 @@ pub fn milestones(
             })
             .collect::<Vec<_>>(),
     )));
+    sheets.into_inner()
 }
 
-pub fn cover_keys(timeline: &SavedTimeline) -> Vec<CoverKey> {
-    let stars = &timeline.stars;
-    let stars = [
-        &stars.then,
-        &stars.now,
-        &stars.then_strict,
-        &stars.now_strict,
-    ]
-    .into_iter()
-    .flat_map(|kind| {
-        kind.pass
-            .iter()
-            .chain(&kind.full_combo)
-            .chain(&kind.perfect)
+fn sheet_of(sheets: &RefCell<Vec<Sheet>>, play: &MilestonePlay, scale: Scale) -> i32 {
+    let Some(first) = play
+        .first
+        .as_deref()
+        .filter(|first| first.details.is_some())
+    else {
+        return 0;
+    };
+    let mut sheets = sheets.borrow_mut();
+    sheets.push(Sheet {
+        first: first.clone(),
+        scale,
+        note: play.note.clone(),
+        without: play.without.clone(),
     });
-    let mut keys: Vec<CoverKey> = timeline
-        .firsts_then
-        .iter()
-        .chain(&timeline.firsts_now)
-        .chain(&timeline.regains)
-        .chain(stars)
-        .filter(|first| first.beatmapset_id > 0)
-        .map(|first| CoverKey::Set(first.beatmapset_id))
-        .collect();
-    keys.sort_unstable();
-    keys.dedup();
-    keys
+    i32::try_from(sheets.len()).unwrap_or_default()
 }
 
 fn cover(covers: Option<&Path>, set_id: u32) -> (Image, bool) {
@@ -239,6 +258,7 @@ pub fn chart(
     timeline: Option<&SavedTimeline>,
     view: Option<&TimelineView>,
     covers: Option<&Path>,
+    sheets: &[Sheet],
     width: f32,
 ) -> Option<Chart> {
     let size = chart_size(width);
@@ -277,7 +297,7 @@ pub fn chart(
         (Some(timeline), Some(view)) => shown
             .firsts
             .iter()
-            .filter_map(|mark| medal(mark, timeline, view, covers))
+            .filter_map(|mark| medal(mark, timeline, view, covers, sheets))
             .collect(),
         _ => Vec::new(),
     };
@@ -290,6 +310,7 @@ fn medal(
     timeline: &SavedTimeline,
     view: &TimelineView,
     covers: Option<&Path>,
+    sheets: &[Sheet],
 ) -> Option<ChartMedal> {
     let firsts = &timeline.firsts_then;
     let index = (0..firsts.len())
@@ -307,6 +328,11 @@ fn medal(
         cover: image,
         has_cover,
         beatmap_id: row.beatmap_id as i32,
+        sheet: sheets
+            .iter()
+            .position(|sheet| sheet.scale == Scale::Pp && sheet.first == firsts[index])
+            .and_then(|position| i32::try_from(position + 1).ok())
+            .unwrap_or_default(),
     })
 }
 
@@ -327,13 +353,38 @@ pub fn hover(state: &State, view: &TimelineView, chart: &Chart, x: f32) {
 }
 
 #[cfg(test)]
-mod tests {
-    use lost_scores_app::timeline::{SavedFirst, SavedTimeline};
+pub(crate) mod tests {
+    use lost_scores_app::rows::Hits;
+    use lost_scores_app::timeline::{FirstDetails, SavedFirst, SavedTimeline};
+    use lost_scores_core::grade::Grade;
 
-    use super::cover_keys;
+    use crate::share::milestones::cover_keys;
     use crate::share::rasters::CoverKey;
 
-    fn first(beatmapset_id: u32) -> SavedFirst {
+    pub(crate) fn detailed(first: &SavedFirst) -> SavedFirst {
+        SavedFirst {
+            details: Some(Box::new(FirstDetails {
+                artist: "Artist".to_owned(),
+                creator: "Mapper".to_owned(),
+                accuracy: 98.65,
+                hits: Hits {
+                    n300: 500,
+                    n100: 5,
+                    n50: 2,
+                    misses: 1,
+                },
+                max_combo: 1700,
+                score: 4_100_000,
+                grade: Grade::S,
+                score_page: Some("osu/77".to_owned()),
+                loved: false,
+                without: None,
+            })),
+            ..first.clone()
+        }
+    }
+
+    pub(crate) fn first(beatmapset_id: u32) -> SavedFirst {
         SavedFirst {
             milestone: 100,
             time: 1_500_000_000,
@@ -348,6 +399,7 @@ mod tests {
             earlier: None,
             from_profile: false,
             mods: String::new(),
+            details: None,
         }
     }
 
@@ -375,6 +427,14 @@ mod tests {
                     full_combo: Vec::new(),
                     perfect: vec![first(9)],
                 },
+                then_loved: lost_scores_app::timeline::SavedStars {
+                    pass: vec![first(10)],
+                    ..Default::default()
+                },
+                now_loved_strict: lost_scores_app::timeline::SavedStars {
+                    perfect: vec![first(11)],
+                    ..Default::default()
+                },
                 ..Default::default()
             },
             formulas: Vec::new(),
@@ -383,7 +443,9 @@ mod tests {
         };
         assert_eq!(
             cover_keys(&timeline),
-            [1, 2, 3, 4, 5, 6, 7, 8, 9].map(CoverKey::Set).to_vec()
+            [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11]
+                .map(CoverKey::Set)
+                .to_vec()
         );
     }
 }

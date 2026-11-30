@@ -1,7 +1,7 @@
 import { T } from "theme.slint";
 import { State } from "state.slint";
 import { BackButton, ScanSelector, ScansMenu } from "results.slint";
-import { EmptyState, HintArea, Segments, TickBox } from "widgets.slint";
+import { EmptyState, HintArea, KeyFocus, Segments, TickBox } from "widgets.slint";
 import { MilestoneFrame, MilestonesChart, MilestonesLegend, ShareMilestoneLane, ShareMilestonePlay } from "share.slint";
 
 component ChartKey inherits HorizontalLayout {
@@ -173,15 +173,18 @@ component HistoryChart inherits Rectangle {
                     accessible-role: button;
                     accessible-label: md.text + " pp: " + md.map;
                     accessible-action-default => {
-                        if (md.beatmap-id > 0) {
+                        mta.open();
+                    }
+                    mouse-cursor: md.sheet > 0 || md.beatmap-id > 0 ? MouseCursor.pointer : MouseCursor.default;
+                    function open() {
+                        if (md.sheet > 0) {
+                            State.open-milestone(md.sheet);
+                        } else if (md.beatmap-id > 0) {
                             State.open-map(md.beatmap-id);
                         }
                     }
-                    mouse-cursor: md.beatmap-id > 0 ? MouseCursor.pointer : MouseCursor.default;
                     clicked => {
-                        if (md.beatmap-id > 0) {
-                            State.open-map(md.beatmap-id);
-                        }
+                        self.open();
                     }
                     changed has-hover => {
                         if (self.has-hover && md.map != "") {
@@ -401,6 +404,30 @@ export component ReworkBars inherits VerticalLayout {
     }
 }
 
+component StarTick inherits HorizontalLayout {
+    in property <string> label;
+    in property <bool> checked;
+    callback toggled(bool);
+    spacing: 9px;
+    VerticalLayout {
+        alignment: center;
+        TickBox {
+            checked: root.checked;
+            label: root.label;
+            toggled(on) => {
+                root.toggled(on);
+            }
+        }
+    }
+    Text {
+        accessible-role: none;
+        text: root.label;
+        color: T.lbl;
+        font-size: T.text-body;
+        vertical-alignment: center;
+    }
+}
+
 component MilestoneCard inherits Rectangle {
     in property <ShareMilestonePlay> play;
     property <bool> hovered;
@@ -495,6 +522,13 @@ component MilestoneCard inherits Rectangle {
             font-size: T.text-small;
             overflow: elide;
         }
+        if root.play.without != "": Text {
+            width: max(0px, parent.width - root.mods-width - 6px);
+            text: root.play.without;
+            color: T.k2;
+            font-size: T.text-small;
+            overflow: elide;
+        }
     }
     if root.play.ring != 3: HorizontalLayout {
         x: 0px;
@@ -526,16 +560,34 @@ component MilestoneCard inherits Rectangle {
             }
         }
     }
-    if root.play.beatmap-id > 0: TouchArea {
+    function open() {
+        if (root.play.sheet > 0) {
+            State.open-milestone(root.play.sheet);
+        } else if (root.play.beatmap-id > 0) {
+            State.open-map(root.play.beatmap-id);
+        }
+    }
+    if root.play.sheet > 0 || root.play.beatmap-id > 0: KeyFocus {
+        radius: 12px;
+        press => {
+            root.open();
+        }
+    }
+    if root.play.sheet > 0 || root.play.beatmap-id > 0: TouchArea {
         accessible-role: button;
-        accessible-label: "Open " + root.play.title + " [" + root.play.version + "] on osu!";
+        accessible-label: root.play.sheet > 0 ? root.play.title + " [" + root.play.version + "]" : "Open " + root.play.title + " [" + root.play.version + "] on osu!";
         accessible-description: root.play.note;
         accessible-action-default => {
-            State.open-map(root.play.beatmap-id);
+            root.open();
         }
         mouse-cursor: pointer;
         clicked => {
-            State.open-map(root.play.beatmap-id);
+            root.open();
+        }
+        pointer-event(event) => {
+            if (event.button == PointerEventButton.right && event.kind == PointerEventKind.up && root.play.sheet > 0) {
+                State.copy-milestone(root.play.sheet);
+            }
         }
         changed has-hover => {
             root.hovered = self.has-hover;
@@ -552,7 +604,7 @@ component WindowLanes inherits VerticalLayout {
     property <length> card-width: (root.room - (root.per-row - 1) * root.gap) / root.per-row;
     spacing: 12px;
     for lane in root.lanes: row := HorizontalLayout {
-        property <length> card-height: lane.noted ? 116px : 98px;
+        property <length> card-height: 98px + lane.lines * 18px;
         height: Math.ceil(lane.plays.length / root.per-row) * (self.card-height + root.gap) - root.gap;
         spacing: 12px;
         alignment: start;
@@ -927,7 +979,7 @@ export component HistoryPanel inherits Rectangle {
                                     label: best.label;
                                 }
                             }
-                            if State.history-star-kinds.length > 1 || State.has-strict-stars: Rectangle { height: 16px; }
+                            if State.history-star-kinds.length > 1 || State.has-strict-stars || State.has-loved-stars: Rectangle { height: 16px; }
                             HorizontalLayout {
                                 spacing: 22px;
                                 alignment: start;
@@ -939,24 +991,18 @@ export component HistoryPanel inherits Rectangle {
                                         State.history-star-kind-picked(index);
                                     }
                                 }
-                                if State.has-strict-stars: HorizontalLayout {
-                                    spacing: 9px;
-                                    VerticalLayout {
-                                        alignment: center;
-                                        TickBox {
-                                            checked: State.stars-strict;
-                                            label: "Without EZ, HT and SO";
-                                            toggled(on) => {
-                                                State.stars-strict-picked(on);
-                                            }
-                                        }
+                                if State.has-strict-stars: StarTick {
+                                    label: "Without EZ, HT and SO";
+                                    checked: State.stars-strict;
+                                    toggled(on) => {
+                                        State.stars-strict-picked(on);
                                     }
-                                    Text {
-                                        accessible-role: none;
-                                        text: "Without EZ, HT and SO";
-                                        color: T.lbl;
-                                        font-size: T.text-body;
-                                        vertical-alignment: center;
+                                }
+                                if State.has-loved-stars: StarTick {
+                                    label: "With Loved";
+                                    checked: State.stars-loved;
+                                    toggled(on) => {
+                                        State.stars-loved-picked(on);
                                     }
                                 }
                             }

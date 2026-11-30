@@ -645,6 +645,7 @@ mod tests {
     fn replay(md5: &str, mods: u32, pp: Option<f64>, beatmap_id: Option<u32>) -> ScannedReplay {
         ScannedReplay {
             file_name: format!("{md5}-{mods}.osr"),
+            score_page: None,
             header: ReplayHeader {
                 mode: 0,
                 version: 20190906,

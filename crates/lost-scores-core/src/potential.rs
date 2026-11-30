@@ -158,6 +158,7 @@ mod tests {
     fn replay(md5: &str, local_id: Option<u32>) -> ScannedReplay {
         ScannedReplay {
             file_name: format!("{md5}.osr"),
+            score_page: None,
             header: ReplayHeader {
                 mode: 0,
                 version: 20190906,

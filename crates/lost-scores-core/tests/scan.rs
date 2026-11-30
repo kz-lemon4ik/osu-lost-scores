@@ -157,6 +157,48 @@ fn a_play_whose_life_ran_out_and_that_never_reached_osu_is_left_out_as_failed() 
 }
 
 #[test]
+fn a_replay_that_reached_osu_knows_the_page_of_its_score() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+    write(root, BEATMAP_X_PATH, BEATMAP_X);
+    for (file, ticks, id) in [
+        ("sent.osr", TICKS + 10, Some(4_973_600_436)),
+        ("local.osr", TICKS + 11, Some(0)),
+        ("exported.osr", TICKS + 12, Some(-1)),
+        ("short.osr", TICKS + 13, None),
+    ] {
+        write(
+            root,
+            &format!("Data/r/{file}"),
+            &Replay {
+                mode: 0,
+                player: "Player",
+                beatmap_md5: BEATMAP_X_MD5,
+                counts: [100, 0, 0, 0],
+                max_combo: 100,
+                mods: 0,
+                ticks,
+            }
+            .bytes_with("", id),
+        );
+    }
+    let report = scan(root, &root.join("Songs"), &["Player".into()]).unwrap();
+    let page = |file: &str| {
+        report
+            .replays
+            .iter()
+            .find(|replay| replay.file_name == file)
+            .unwrap()
+            .score_page
+            .clone()
+    };
+    assert_eq!(page("sent.osr").as_deref(), Some("osu/4973600436"));
+    assert_eq!(page("local.osr"), None);
+    assert_eq!(page("exported.osr"), None);
+    assert_eq!(page("short.osr"), None);
+}
+
+#[test]
 fn found_beatmap_carries_its_metadata() {
     let dir = osu_folder();
     let report = scan(dir.path(), &dir.path().join("Songs"), &["Lemon".into()]).unwrap();

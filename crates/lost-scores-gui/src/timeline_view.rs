@@ -580,6 +580,7 @@ mod tests {
             earlier: None,
             from_profile: false,
             mods: String::new(),
+            details: None,
         }
     }
 

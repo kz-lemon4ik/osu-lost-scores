@@ -136,6 +136,8 @@ impl Api for Fake {
 fn online_score(beatmap_id: u32, pp: f64) -> Score {
     Score {
         id: u64::from(beatmap_id),
+        best_id: None,
+        kind: String::new(),
         pp: Some(pp),
         accuracy: 0.98,
         mods: Vec::new(),
@@ -1207,6 +1209,7 @@ fn online_row(beatmap_id: u32, pp: f64) -> OnlineRow {
         score: 1_000_000,
         max_combo: 500,
         beatmap_md5: None,
+        score_page: None,
         unix_time: 1_700_000_000,
         played: "2023-11-14 22:13".into(),
     }

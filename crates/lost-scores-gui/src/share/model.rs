@@ -6,6 +6,7 @@ use lost_scores_core::grade::Grade;
 use lost_scores_core::maps::MapStatus;
 
 use crate::share::rasters::CoverKey;
+use crate::share::stars::StarChoice;
 use crate::table::tenths;
 use crate::view::{lost_text, status_mark};
 
@@ -18,7 +19,7 @@ pub struct ShareOptions {
     pub count: usize,
     pub include_all: bool,
     pub show_lost_in_top: bool,
-    pub strict_stars: bool,
+    pub stars: StarChoice,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -237,8 +238,8 @@ mod tests {
     use lost_scores_core::maps::MapStatus;
 
     use super::{
-        MAX_IMAGE_ROWS, ShareOptions, lost_count, lost_empty_text, lost_rows, mods_width,
-        potential_rows, stats, subtitle, subtitle_with,
+        MAX_IMAGE_ROWS, ShareOptions, StarChoice, lost_count, lost_empty_text, lost_rows,
+        mods_width, potential_rows, stats, subtitle, subtitle_with,
     };
 
     const MADE_AT: i64 = 1_794_649_471;
@@ -340,7 +341,7 @@ mod tests {
             count,
             include_all,
             show_lost_in_top,
-            strict_stars: false,
+            stars: StarChoice::default(),
         }
     }
 

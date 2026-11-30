@@ -126,7 +126,7 @@ export component ScoreSheet inherits Rectangle {
                             font-weight: 600;
                         }
                         Text {
-                            text: "pp";
+                            text: State.score.unit;
                             color: T.k;
                             font-size: T.text-body;
                             vertical-alignment: bottom;
@@ -219,7 +219,7 @@ export component ScoreSheet inherits Rectangle {
                     font-size: T.text-meta;
                     vertical-alignment: center;
                 }
-                HorizontalLayout {
+                if State.score.status-tip != "": HorizontalLayout {
                     spacing: 6px;
                     VerticalLayout {
                         alignment: center;
@@ -252,9 +252,17 @@ export component ScoreSheet inherits Rectangle {
             }
             HorizontalLayout {
                 spacing: 10px;
+                if State.score.page != "": SecondaryButton {
+                    height: 40px;
+                    text: "View score";
+                    sheet: true;
+                    clicked => {
+                        State.open-score-page(State.score.page);
+                    }
+                }
                 if State.score.beatmap-id > 0: SecondaryButton {
                     height: 40px;
-                    text: "Open on osu!";
+                    text: "Open map";
                     sheet: true;
                     clicked => {
                         State.open-beatmap(State.score.beatmap-id);

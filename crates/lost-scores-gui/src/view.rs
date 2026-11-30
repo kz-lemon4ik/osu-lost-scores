@@ -1,12 +1,15 @@
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 
+use jiff::tz::TimeZone;
 use lost_scores_app::rows::{thousands, weight_percent};
 use lost_scores_core::grade::Grade;
 use lost_scores_core::maps::MapStatus;
-use slint::{Color, Model, ModelNotify, ModelRc, ModelTracker, VecModel};
+use slint::{Color, Model, ModelNotify, ModelRc, ModelTracker, SharedString, VecModel};
 
-use crate::table::{Detail, Item, Tab, Table, mod_acronyms};
+use crate::history_panel::Sheet;
+use crate::share::milestones::Scale;
+use crate::table::{CopiedPlay, Detail, Item, Tab, Table, copied_line, mod_acronyms, when};
 use crate::{FootItem, ModPill, ScoreInfo, ScoreRow};
 
 const MOD_FALLBACK: u32 = 0x9aa0aa;
@@ -201,9 +204,6 @@ pub fn row(item: &Item) -> ScoreRow {
 
 pub fn score_info(item: &Item) -> ScoreInfo {
     let (grade, rank) = grade_mark(item.grade);
-    let by = (!item.artist.is_empty()).then(|| format!("by {}", item.artist));
-    let mapper = (!item.creator.is_empty()).then(|| format!("mapped by {}", item.creator));
-    let byline: Vec<String> = [by, mapper].into_iter().flatten().collect();
     let (loss, weight, kept) = match &item.detail {
         Detail::Lost {
             kept_pp,
@@ -234,7 +234,7 @@ pub fn score_info(item: &Item) -> ScoreInfo {
         rank: rank.into(),
         grade,
         title: item.title.as_str().into(),
-        byline: byline.join(" \u{b7} ").into(),
+        byline: byline(&item.artist, &item.creator).into(),
         version: item.version.as_str().into(),
         mods: mod_pills(&item.mods),
         score: thousands(item.score as f64).into(),
@@ -249,6 +249,8 @@ pub fn score_info(item: &Item) -> ScoreInfo {
         n50: item.hits.n50.to_string().into(),
         misses: item.hits.misses.to_string().into(),
         pp: format!("{:.0}", item.pp).into(),
+        unit: "pp".into(),
+        page: SharedString::new(),
         loss: loss.into(),
         weight: weight.into(),
         kept: kept.into(),
@@ -257,6 +259,89 @@ pub fn score_info(item: &Item) -> ScoreInfo {
         status_tip: mark.1.into(),
         beatmap_id: item.beatmap_id.map_or(0, |id| id as i32),
     }
+}
+
+fn byline(artist: &str, creator: &str) -> String {
+    let by = (!artist.is_empty()).then(|| format!("by {artist}"));
+    let mapper = (!creator.is_empty()).then(|| format!("mapped by {creator}"));
+    let parts: Vec<String> = [by, mapper].into_iter().flatten().collect();
+    parts.join(" \u{b7} ")
+}
+
+fn sentence(text: &str) -> String {
+    let mut letters = text.chars();
+    letters.next().map_or_else(String::new, |first| {
+        first.to_uppercase().chain(letters).collect()
+    })
+}
+
+pub fn milestone_info(sheet: &Sheet, zone: &TimeZone) -> ScoreInfo {
+    let first = &sheet.first;
+    let Some(details) = first.details.as_deref() else {
+        return ScoreInfo::default();
+    };
+    let (grade, rank) = grade_mark(details.grade);
+    let (unit, now) = match sheet.scale {
+        Scale::Pp => ("pp", format!("{} pp today", sheet.scale.show(first.now))),
+        Scale::Stars => (
+            "\u{2605}",
+            format!("{}\u{2605} today", sheet.scale.show(first.now)),
+        ),
+    };
+    let notes: Vec<String> = [&sheet.note, &sheet.without]
+        .into_iter()
+        .filter(|text| !text.is_empty())
+        .map(|text| sentence(text))
+        .collect();
+    let (status_icon, status_tip) = if details.loved {
+        status_mark(Some(MapStatus::Loved), false)
+    } else {
+        (0, "")
+    };
+    ScoreInfo {
+        rank: rank.into(),
+        grade,
+        title: first.title.as_str().into(),
+        byline: byline(&details.artist, &details.creator).into(),
+        version: first.version.as_str().into(),
+        mods: mod_pills(&first.mods),
+        score: thousands(details.score as f64).into(),
+        accuracy: format!("{:.2}%", details.accuracy).into(),
+        combo: format!("{}x", thousands(f64::from(details.max_combo))).into(),
+        n100: details.hits.n100.to_string().into(),
+        n50: details.hits.n50.to_string().into(),
+        misses: details.hits.misses.to_string().into(),
+        pp: sheet.scale.show(first.then).into(),
+        unit: unit.into(),
+        loss: SharedString::new(),
+        weight: now.into(),
+        kept: notes.join("\n").into(),
+        date: when(first.time, zone).into(),
+        status_icon,
+        status_tip: status_tip.into(),
+        beatmap_id: i32::try_from(first.beatmap_id).unwrap_or_default(),
+        page: details.score_page.as_deref().unwrap_or_default().into(),
+    }
+}
+
+pub fn milestone_text(sheet: &Sheet, zone: &TimeZone) -> String {
+    let first = &sheet.first;
+    let Some(details) = first.details.as_deref() else {
+        return String::new();
+    };
+    let value = match sheet.scale {
+        Scale::Pp => format!("{:.2}pp", first.then),
+        Scale::Stars => format!("{}\u{2605}", sheet.scale.show(first.then)),
+    };
+    copied_line(&CopiedPlay {
+        artist: &details.artist,
+        title: &first.title,
+        version: &first.version,
+        mods: &first.mods,
+        accuracy: details.accuracy,
+        value: &value,
+        date: &when(first.time, zone),
+    })
 }
 
 pub fn foot(table: &Table, tab: Tab) -> ModelRc<FootItem> {
@@ -357,10 +442,97 @@ mod tests {
     use slint::Model;
 
     use super::{
-        beatmap_link, foot, grade_mark, lost_text, mod_acronyms, mod_color, mods_width, row,
-        score_info, weight_tip,
+        beatmap_link, foot, grade_mark, lost_text, milestone_info, milestone_text, mod_acronyms,
+        mod_color, mods_width, row, score_info, weight_tip,
     };
+    use crate::history_panel::Sheet;
+    use crate::history_panel::tests::{detailed, first};
+    use crate::share::milestones::Scale;
     use crate::table::{Tab, Table};
+
+    fn sheet(scale: Scale, then: f64, now: f64) -> Sheet {
+        let mut first = detailed(&first(4242));
+        first.then = then;
+        first.now = now;
+        first.time = 1_500_000_000;
+        first.mods = "HDDT".to_owned();
+        Sheet {
+            first,
+            scale,
+            note: String::new(),
+            without: String::new(),
+        }
+    }
+
+    #[test]
+    fn the_sheet_of_a_milestone_shows_its_play() {
+        let shown = milestone_info(&sheet(Scale::Pp, 1_527.4, 1_219.0), &TimeZone::UTC);
+        assert_eq!(
+            (shown.title.as_str(), shown.version.as_str()),
+            ("Song", "Insane")
+        );
+        assert_eq!(shown.byline, "by Artist \u{b7} mapped by Mapper");
+        assert_eq!((shown.grade, shown.rank.as_str()), (3, "Grade S"));
+        assert_eq!(
+            (shown.score.as_str(), shown.accuracy.as_str()),
+            ("4,100,000", "98.65%")
+        );
+        assert_eq!(shown.combo, "1,700x");
+        assert_eq!(
+            [shown.n100, shown.n50, shown.misses],
+            ["5", "2", "1"].map(slint::SharedString::from)
+        );
+        assert_eq!((shown.pp.as_str(), shown.unit.as_str()), ("1,527", "pp"));
+        assert_eq!(shown.weight, "1,219 pp today");
+        assert_eq!(shown.date, "14 July 2017 \u{b7} 02:40");
+        assert_eq!(shown.page, "osu/77");
+        assert_eq!(shown.beatmap_id, 42_420);
+        assert_eq!(shown.mods.row_count(), 2);
+        assert_eq!((shown.loss.as_str(), shown.kept.as_str()), ("", ""));
+        assert_eq!(shown.status_tip, "");
+    }
+
+    #[test]
+    fn the_sheet_of_a_star_milestone_counts_in_stars_and_marks_loved_maps() {
+        let mut star = sheet(Scale::Stars, 8.256, 8.6);
+        star.first.details.as_mut().unwrap().loved = true;
+        let shown = milestone_info(&star, &TimeZone::UTC);
+        assert_eq!(
+            (shown.pp.as_str(), shown.unit.as_str()),
+            ("8.25", "\u{2605}")
+        );
+        assert_eq!(shown.weight, "8.60\u{2605} today");
+        assert_eq!((shown.status_icon, shown.status_tip.as_str()), (2, "Loved"));
+    }
+
+    #[test]
+    fn the_sheet_of_a_milestone_says_what_its_card_notes() {
+        let mut noted = sheet(Scale::Pp, 527.0, 219.0);
+        noted.note = "overweighted map \u{b7} earlier: 5 Sep 2018".to_owned();
+        noted.without = "without it: 503 pp, 8 Sep 2018 \u{b7} Another Song".to_owned();
+        noted.first.details.as_mut().unwrap().score_page = None;
+        noted.first.beatmap_id = 0;
+        let shown = milestone_info(&noted, &TimeZone::UTC);
+        assert_eq!(
+            shown.kept,
+            "Overweighted map \u{b7} earlier: 5 Sep 2018\nWithout it: 503 pp, 8 Sep 2018 \u{b7} Another Song"
+        );
+        assert_eq!((shown.page.as_str(), shown.beatmap_id), ("", 0));
+    }
+
+    #[test]
+    fn a_milestone_copies_the_line_of_a_row() {
+        assert_eq!(
+            milestone_text(&sheet(Scale::Pp, 1_527.4, 1_219.0), &TimeZone::UTC),
+            "Artist - Song [Insane] +HDDT | 98.65% | 1527.40pp | 14 July 2017 02:40"
+        );
+        let mut plain = sheet(Scale::Stars, 8.256, 8.6);
+        plain.first.mods = String::new();
+        assert_eq!(
+            milestone_text(&plain, &TimeZone::UTC),
+            "Artist - Song [Insane] +NM | 98.65% | 8.25\u{2605} | 14 July 2017 02:40"
+        );
+    }
 
     fn potential_foot() -> Vec<crate::FootItem> {
         let mut scan = SavedScan {

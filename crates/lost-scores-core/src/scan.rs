@@ -39,6 +39,7 @@ pub struct ScanTimings {
 #[derive(Clone, Debug)]
 pub struct ScannedReplay {
     pub file_name: String,
+    pub score_page: Option<String>,
     pub header: ReplayHeader,
     pub beatmap: Option<LocalBeatmap>,
     pub pp: Option<f64>,
@@ -134,10 +135,11 @@ pub fn scan_with(
             }
             Ok((header, _)) if !header.mods.is_ranked_in_standard() => report.unranked_mods += 1,
             Ok((header, outcome)) if failed(&header, outcome) => report.failed += 1,
-            Ok((header, _)) => {
+            Ok((header, outcome)) => {
                 let beatmap = songs.beatmaps.get(&header.beatmap_md5).cloned();
                 report.replays.push(ScannedReplay {
                     file_name,
+                    score_page: stable_page(outcome.online_id),
                     header,
                     beatmap,
                     pp: None,
@@ -172,6 +174,10 @@ fn list_replays(dir: &Path) -> Result<Vec<PathBuf>, ScanError> {
         }
     }
     Ok(paths)
+}
+
+fn stable_page(online_id: i64) -> Option<String> {
+    (online_id > 0).then(|| format!("osu/{online_id}"))
 }
 
 fn read_header(path: &Path) -> Result<(ReplayHeader, Outcome), ReplayReadError> {

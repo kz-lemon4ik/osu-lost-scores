@@ -184,6 +184,7 @@ mod tests {
     ) -> ScannedReplay {
         ScannedReplay {
             file_name: name.into(),
+            score_page: None,
             header: ReplayHeader {
                 mode: 0,
                 version: 20190906,

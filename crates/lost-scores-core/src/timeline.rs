@@ -6,7 +6,7 @@ use rayon::prelude::*;
 use serde::{Deserialize, Serialize};
 
 use crate::ScannedReplay;
-use crate::maps::MapCatalog;
+use crate::maps::{MapCatalog, MapStatus};
 use crate::pp::reference_mod_bits;
 
 pub const MONTH: i64 = 2_629_746;
@@ -26,6 +26,7 @@ pub struct TimelinePlay {
     pub easier: bool,
     pub early: bool,
     pub online: bool,
+    pub loved: bool,
 }
 
 pub struct Eras<'a> {
@@ -54,6 +55,8 @@ pub struct Timeline {
     pub stars_then_strict: StarFirsts,
     #[serde(default)]
     pub stars_now_strict: StarFirsts,
+    #[serde(default)]
+    pub loved: LovedStars,
     pub formulas: Vec<f64>,
 }
 
@@ -62,6 +65,14 @@ pub struct StarFirsts {
     pub pass: Vec<FirstPlay>,
     pub full_combo: Vec<FirstPlay>,
     pub perfect: Vec<FirstPlay>,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+pub struct LovedStars {
+    pub then: StarFirsts,
+    pub now: StarFirsts,
+    pub then_strict: StarFirsts,
+    pub now_strict: StarFirsts,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
@@ -158,6 +169,10 @@ pub struct FirstPlay {
     pub earlier: Option<Earlier>,
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub online: bool,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub loved: bool,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub replaced: bool,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
@@ -231,10 +246,10 @@ pub fn plays<R: Rater>(
     }
     let mut by_map: HashMap<&Path, Vec<usize>> = HashMap::new();
     for (index, replay) in replays.iter().enumerate() {
-        let gives_pp = catalog
+        let counted = catalog
             .get(&replay.header.beatmap_md5)
-            .is_some_and(|info| info.status.gives_pp());
-        if let (Some(beatmap), Some(_), true) = (&replay.beatmap, replay.pp, gives_pp) {
+            .is_some_and(|info| info.status.gives_pp() || info.status == MapStatus::Loved);
+        if let (Some(beatmap), Some(_), true) = (&replay.beatmap, replay.pp, counted) {
             by_map.entry(&beatmap.path).or_default().push(index);
         }
     }
@@ -297,6 +312,9 @@ pub fn plays<R: Rater>(
                     .and_then(|info| info.ranked_at)
                     .is_some_and(|at| time < at),
                 online: false,
+                loved: catalog
+                    .get(&header.beatmap_md5)
+                    .is_some_and(|info| info.status == MapStatus::Loved),
             }
         })
         .collect()
@@ -430,8 +448,158 @@ fn crossings(
     marks
 }
 
+fn rated(play: &TimelinePlay, system: usize) -> Option<f64> {
+    play.pp
+        .get(system)
+        .copied()
+        .flatten()
+        .filter(|value| value.is_finite())
+}
+
+struct Keeping<'p> {
+    now: HashSet<usize>,
+    best: HashMap<&'p str, f64>,
+    live: usize,
+}
+
+impl<'p> Keeping<'p> {
+    fn of(sorted: &[&'p TimelinePlay], eras: &Eras, live: usize) -> Self {
+        let kept = kept_at(sorted, eras.cutoff, eras.now);
+        let mut best: HashMap<&str, f64> = HashMap::new();
+        for play in &kept {
+            let slot = best.entry(play.md5.as_str()).or_insert(0.0);
+            *slot = slot.max(rated(play, live).unwrap_or(0.0));
+        }
+        Self {
+            now: kept.iter().map(|play| play.id).collect(),
+            best,
+            live,
+        }
+    }
+
+    fn replaced(&self, play: &TimelinePlay) -> bool {
+        !self.now.contains(&play.id)
+    }
+
+    fn deleted(&self, play: &TimelinePlay) -> bool {
+        self.replaced(play)
+            && rated(play, self.live).unwrap_or(0.0)
+                > self.best.get(play.md5.as_str()).copied().unwrap_or(0.0)
+    }
+}
+
+fn events_of<'p>(sorted: &[&'p TimelinePlay], eras: &Eras, first: i64) -> Vec<Event<'p>> {
+    let mut events: Vec<Event<'p>> = sorted
+        .iter()
+        .map(|play| (play.time, 0, Some(*play)))
+        .collect();
+    for start in eras.starts {
+        if *start > first && *start <= eras.now {
+            events.push((*start, 1, None));
+        }
+    }
+    events.sort_by_key(|event| (event.0, event.1));
+    events
+}
+
+struct Early<'p>(Vec<&'p TimelinePlay>);
+
+impl<'p> Early<'p> {
+    fn of(plays: &'p [TimelinePlay]) -> Self {
+        let mut early: Vec<&TimelinePlay> = plays
+            .iter()
+            .filter(|play| play.early && !play.loved)
+            .collect();
+        early.sort_by_key(|play| (play.time, play.id));
+        Self(early)
+    }
+
+    fn before(
+        &self,
+        time: i64,
+        milestone: u32,
+        value: &dyn Fn(&TimelinePlay) -> Option<f64>,
+    ) -> Option<Earlier> {
+        self.0
+            .iter()
+            .take_while(|play| play.time < time)
+            .find_map(|play| {
+                value(play)
+                    .filter(|pp| *pp >= f64::from(milestone))
+                    .map(|pp| Earlier {
+                        time: play.time,
+                        play: play.id,
+                        pp,
+                    })
+            })
+    }
+}
+
+fn firsts_of(
+    events: &[Event<'_>],
+    eras: &Eras,
+    keeping: &Keeping,
+    early: &Early,
+) -> Vec<FirstPlay> {
+    let then_pp = |play: &TimelinePlay| rated(play, system_at(eras.starts, play.time)?);
+    let mut firsts = Vec::new();
+    let mut seen: Vec<&TimelinePlay> = Vec::new();
+    let mut next = 100;
+    for &(at, _, play) in events {
+        if let Some(play) = play {
+            seen.push(play);
+        }
+        let Some(system) = system_at(eras.starts, at) else {
+            continue;
+        };
+        let candidates: Vec<&TimelinePlay> = match play {
+            Some(play) => vec![play],
+            None => seen.clone(),
+        };
+        let best = candidates
+            .into_iter()
+            .filter_map(|play| rated(play, system).map(|value| (play, value)))
+            .max_by(|a, b| a.1.total_cmp(&b.1));
+        if let Some((play, value)) = best {
+            for milestone in steps_of(play, milestones_of(value, &mut next, 100)) {
+                firsts.push(FirstPlay {
+                    milestone,
+                    time: at,
+                    play: play.id,
+                    then: value,
+                    now: rated(play, keeping.live).unwrap_or(0.0),
+                    deleted: keeping.deleted(play),
+                    earlier: early.before(at, milestone, &then_pp),
+                    online: play.online,
+                    loved: play.loved,
+                    replaced: keeping.replaced(play),
+                });
+            }
+        }
+    }
+    firsts
+}
+
+pub fn firsts_without(
+    plays: &[TimelinePlay],
+    eras: &Eras,
+    skip: &dyn Fn(&TimelinePlay) -> bool,
+) -> Vec<FirstPlay> {
+    let sorted: Vec<&TimelinePlay> = by_time(plays)
+        .into_iter()
+        .filter(|play| !play.loved && !skip(play))
+        .collect();
+    let (Some(first), Some(live)) = (sorted.first(), eras.starts.len().checked_sub(1)) else {
+        return Vec::new();
+    };
+    let events = events_of(&sorted, eras, first.time.max(eras.from));
+    let keeping = Keeping::of(&by_time(plays), eras, live);
+    firsts_of(&events, eras, &keeping, &Early::of(plays))
+}
+
 pub fn build(plays: &[TimelinePlay], eras: &Eras, total: Total) -> Timeline {
-    let sorted = by_time(plays);
+    let every = by_time(plays);
+    let sorted: Vec<&TimelinePlay> = every.iter().copied().filter(|play| !play.loved).collect();
     let (Some(first), Some(live)) = (sorted.first(), eras.starts.len().checked_sub(1)) else {
         return Timeline::default();
     };
@@ -489,85 +657,12 @@ pub fn build(plays: &[TimelinePlay], eras: &Eras, total: Total) -> Timeline {
             moved: moved_by(&sorted, eras.cutoff, system, *start),
         })
         .collect();
-    let rated = |play: &TimelinePlay, system: usize| {
-        play.pp
-            .get(system)
-            .copied()
-            .flatten()
-            .filter(|value| value.is_finite())
-    };
     let live_pp = |play: &TimelinePlay| rated(play, live).unwrap_or(0.0);
-    let mut early: Vec<&TimelinePlay> = plays.iter().filter(|play| play.early).collect();
-    early.sort_by_key(|play| (play.time, play.id));
-    let earlier = |before: i64, milestone: u32, value: &dyn Fn(&TimelinePlay) -> Option<f64>| {
-        early
-            .iter()
-            .take_while(|play| play.time < before)
-            .find_map(|play| {
-                value(play)
-                    .filter(|pp| *pp >= f64::from(milestone))
-                    .map(|pp| Earlier {
-                        time: play.time,
-                        play: play.id,
-                        pp,
-                    })
-            })
-    };
-    let then_pp = |play: &TimelinePlay| rated(play, system_at(eras.starts, play.time)?);
-    let kept = kept_at(&sorted, eras.cutoff, eras.now);
-    let mut kept_best: HashMap<&str, f64> = HashMap::new();
-    for play in &kept {
-        let best = kept_best.entry(play.md5.as_str()).or_insert(0.0);
-        *best = best.max(live_pp(play));
-    }
-    let kept_now: HashSet<usize> = kept.iter().map(|play| play.id).collect();
-    let deleted = |play: &TimelinePlay| {
-        !kept_now.contains(&play.id)
-            && live_pp(play) > kept_best.get(play.md5.as_str()).copied().unwrap_or(0.0)
-    };
-    let mut events: Vec<(i64, u8, Option<&TimelinePlay>)> = sorted
-        .iter()
-        .map(|play| (play.time, 0, Some(*play)))
-        .collect();
-    for start in eras.starts {
-        if *start > first && *start <= eras.now {
-            events.push((*start, 1, None));
-        }
-    }
-    events.sort_by_key(|event| (event.0, event.1));
-    let mut firsts_then = Vec::new();
-    let mut seen: Vec<&TimelinePlay> = Vec::new();
-    let mut next = 100;
-    for &(at, _, play) in &events {
-        if let Some(play) = play {
-            seen.push(play);
-        }
-        let Some(system) = system_at(eras.starts, at) else {
-            continue;
-        };
-        let candidates: Vec<&TimelinePlay> = match play {
-            Some(play) => vec![play],
-            None => seen.clone(),
-        };
-        let best = candidates
-            .into_iter()
-            .filter_map(|play| rated(play, system).map(|value| (play, value)))
-            .max_by(|a, b| a.1.total_cmp(&b.1));
-        if let Some((play, value)) = best {
-            for milestone in steps_of(play, milestones_of(value, &mut next, 100)) {
-                firsts_then.push(FirstPlay {
-                    milestone,
-                    time: at,
-                    play: play.id,
-                    then: value,
-                    now: live_pp(play),
-                    deleted: deleted(play),
-                    earlier: earlier(at, milestone, &then_pp),
-                    online: play.online,
-                });
-            }
-        }
-    }
+    let early = Early::of(plays);
+    let keeping = Keeping::of(&every, eras, live);
+    let deleted = |play: &TimelinePlay| keeping.deleted(play);
+    let events = events_of(&sorted, eras, first);
+    let firsts_then = firsts_of(&events, eras, &keeping, &early);
     let mut regains = Vec::new();
     let mut gained: Vec<bool> = Vec::new();
     let mut held: Vec<bool> = Vec::new();
@@ -617,6 +712,8 @@ pub fn build(plays: &[TimelinePlay], eras: &Eras, total: Total) -> Timeline {
                     deleted: deleted(play),
                     earlier: None,
                     online: play.online,
+                    loved: play.loved,
+                    replaced: keeping.replaced(play),
                 });
             }
             gained[index] |= now_held;
@@ -636,19 +733,29 @@ pub fn build(plays: &[TimelinePlay], eras: &Eras, total: Total) -> Timeline {
                 then,
                 now: value,
                 deleted: deleted(play),
-                earlier: earlier(play.time, milestone, &|play| rated(play, live)),
+                earlier: early.before(play.time, milestone, &|play| rated(play, live)),
                 online: play.online,
+                loved: play.loved,
+                replaced: keeping.replaced(play),
             });
         }
     }
-    let star_firsts =
-        |keep: fn(&TimelinePlay) -> bool| star_firsts(&sorted, &events, eras, live, keep, &deleted);
-    let kinds = |pass: fn(&TimelinePlay) -> bool,
+    let every_event = events_of(&every, eras, first);
+    let star_firsts = |keep: fn(&TimelinePlay) -> bool, with_loved: bool| {
+        let (plays, events) = if with_loved {
+            (&every, &every_event)
+        } else {
+            (&sorted, &events)
+        };
+        star_firsts(plays, events, eras, keep, &keeping)
+    };
+    let kinds = |with_loved: bool,
+                 pass: fn(&TimelinePlay) -> bool,
                  full_combo: fn(&TimelinePlay) -> bool,
                  perfect: fn(&TimelinePlay) -> bool| {
-        let (pass_then, pass_now) = star_firsts(pass);
-        let (full_combo_then, full_combo_now) = star_firsts(full_combo);
-        let (perfect_then, perfect_now) = star_firsts(perfect);
+        let (pass_then, pass_now) = star_firsts(pass, with_loved);
+        let (full_combo_then, full_combo_now) = star_firsts(full_combo, with_loved);
+        let (perfect_then, perfect_now) = star_firsts(perfect, with_loved);
         (
             StarFirsts {
                 pass: pass_then,
@@ -662,16 +769,36 @@ pub fn build(plays: &[TimelinePlay], eras: &Eras, total: Total) -> Timeline {
             },
         )
     };
-    let (stars_then, stars_now) = kinds(
-        |play| !play.no_fail,
-        |play| play.full_combo,
-        |play| play.perfect,
-    );
-    let (stars_then_strict, stars_now_strict) = kinds(
-        |play| !play.no_fail && !play.easier,
-        |play| play.full_combo && !play.no_fail && !play.easier,
-        |play| play.perfect && !play.no_fail && !play.easier,
-    );
+    let every_kind = |with_loved: bool| {
+        kinds(
+            with_loved,
+            |play| !play.no_fail,
+            |play| play.full_combo,
+            |play| play.perfect,
+        )
+    };
+    let strict_kinds = |with_loved: bool| {
+        kinds(
+            with_loved,
+            |play| !play.no_fail && !play.easier,
+            |play| play.full_combo && !play.no_fail && !play.easier,
+            |play| play.perfect && !play.no_fail && !play.easier,
+        )
+    };
+    let (stars_then, stars_now) = every_kind(false);
+    let (stars_then_strict, stars_now_strict) = strict_kinds(false);
+    let loved = if every.len() > sorted.len() {
+        let (then, now) = every_kind(true);
+        let (then_strict, now_strict) = strict_kinds(true);
+        LovedStars {
+            then,
+            now,
+            then_strict,
+            now_strict,
+        }
+    } else {
+        LovedStars::default()
+    };
     let play_times: Vec<i64> = sorted
         .iter()
         .map(|play| play.time)
@@ -705,6 +832,7 @@ pub fn build(plays: &[TimelinePlay], eras: &Eras, total: Total) -> Timeline {
         stars_now,
         stars_then_strict,
         stars_now_strict,
+        loved,
         formulas,
     }
 }
@@ -717,10 +845,10 @@ fn star_firsts(
     sorted: &[&TimelinePlay],
     events: &[Event<'_>],
     eras: &Eras,
-    live: usize,
     keep: fn(&TimelinePlay) -> bool,
-    deleted: &dyn Fn(&TimelinePlay) -> bool,
+    keeping: &Keeping,
 ) -> (Vec<FirstPlay>, Vec<FirstPlay>) {
+    let live = keeping.live;
     let stars = |play: &TimelinePlay, system: usize| play.stars.get(system).copied().flatten();
     let first = |milestone: u32, time: i64, play: &TimelinePlay, then: f64, now: f64| FirstPlay {
         milestone,
@@ -728,9 +856,11 @@ fn star_firsts(
         play: play.id,
         then,
         now,
-        deleted: deleted(play),
+        deleted: keeping.deleted(play),
         earlier: None,
         online: play.online,
+        loved: play.loved,
+        replaced: keeping.replaced(play),
     };
     let mut then = Vec::new();
     let mut seen: Vec<&TimelinePlay> = Vec::new();
@@ -821,6 +951,7 @@ mod tests {
     fn replay(md5: &str, mods: u32, score: u32, pp: Option<f64>, unix_time: i64) -> ScannedReplay {
         ScannedReplay {
             file_name: format!("{md5}-{score}.osr"),
+            score_page: None,
             header: ReplayHeader {
                 mode: 0,
                 version: 20190906,
@@ -866,7 +997,7 @@ mod tests {
     }
 
     #[test]
-    fn finished_plays_on_maps_that_give_pp_are_rated_and_plays_before_ranking_flagged() {
+    fn finished_plays_on_ranked_and_loved_maps_are_rated_and_plays_before_ranking_flagged() {
         let catalog = catalog(&[
             ("ranked", MapStatus::Ranked, 1_000),
             ("loved", MapStatus::Loved, 1_000),
@@ -892,16 +1023,20 @@ mod tests {
         );
         assert_eq!(
             rated.iter().map(|play| play.id).collect::<Vec<_>>(),
-            [0, 3, 5]
+            [0, 2, 3, 5]
         );
         assert_eq!(
             rated.iter().map(|play| play.early).collect::<Vec<_>>(),
-            [false, true, false]
+            [false, false, true, false]
         );
-        assert_eq!(rated[2].pp, [Some(600.0)]);
-        assert_eq!((rated[2].score, rated[2].time), (600_000, 3_000));
-        assert_eq!(rated[2].md5, "ranked");
-        assert_eq!(rater.loads.load(Ordering::Relaxed), 2);
+        assert_eq!(
+            rated.iter().map(|play| play.loved).collect::<Vec<_>>(),
+            [false, true, false, false]
+        );
+        assert_eq!(rated[3].pp, [Some(600.0)]);
+        assert_eq!((rated[3].score, rated[3].time), (600_000, 3_000));
+        assert_eq!(rated[3].md5, "ranked");
+        assert_eq!(rater.loads.load(Ordering::Relaxed), 3);
     }
 
     #[test]
@@ -1061,6 +1196,14 @@ mod tests {
             easier: false,
             early: false,
             online: false,
+            loved: false,
+        }
+    }
+
+    fn loved(play: TimelinePlay) -> TimelinePlay {
+        TimelinePlay {
+            loved: true,
+            ..play
         }
     }
 
@@ -1163,6 +1306,8 @@ mod tests {
                 deleted: false,
                 earlier: None,
                 online: false,
+                loved: false,
+                replaced: false,
             }]
         );
     }
@@ -1177,6 +1322,8 @@ mod tests {
             deleted: false,
             earlier: None,
             online: false,
+            loved: false,
+            replaced: false,
         }
     }
 
@@ -1247,6 +1394,83 @@ mod tests {
                 regain(500, 1_500, 1, 505.0, 480.0),
                 regain(500, 3_500, 2, 530.0, 530.0),
             ]
+        );
+    }
+
+    #[test]
+    fn loved_plays_reach_stars_of_their_own_and_nothing_else() {
+        let star = |play, stars| starred(play, &[stars], false, false);
+        let plays = [
+            star(play(0, "a", 0, 100, 100, &[150.0]), 3.4),
+            loved(star(play(1, "b", 0, 100, 200, &[900.0]), 6.2)),
+            star(play(2, "c", 0, 100, 300, &[250.0]), 4.1),
+        ];
+        let timeline = build(&plays, &ONE, &sum);
+        let without = build(&[plays[0].clone(), plays[2].clone()], &ONE, &sum);
+        let shown = |firsts: &[FirstPlay]| -> Vec<(u32, usize, bool)> {
+            firsts
+                .iter()
+                .map(|first| (first.milestone, first.play, first.loved))
+                .collect()
+        };
+        assert_eq!(timeline.points, without.points);
+        assert_eq!(timeline.firsts_then, without.firsts_then);
+        assert_eq!(timeline.firsts_now, without.firsts_now);
+        assert_eq!(timeline.formulas, without.formulas);
+        assert_eq!(timeline.stars_then, without.stars_then);
+        assert_eq!(timeline.stars_now_strict, without.stars_now_strict);
+        let both = [
+            (1, 0, false),
+            (2, 0, false),
+            (3, 0, false),
+            (4, 1, true),
+            (5, 1, true),
+            (6, 1, true),
+        ];
+        for stars in [
+            &timeline.loved.then,
+            &timeline.loved.now,
+            &timeline.loved.then_strict,
+            &timeline.loved.now_strict,
+        ] {
+            assert_eq!(shown(&stars.pass), both);
+        }
+        assert_eq!(without.loved, super::LovedStars::default());
+    }
+
+    #[test]
+    fn a_first_tells_whether_a_higher_score_replaced_it() {
+        let plays = [
+            play(0, "m", 0, 100, 100, &[150.0]),
+            play(1, "m", 0, 200, 200, &[140.0]),
+            play(2, "b", 0, 100, 300, &[250.0]),
+        ];
+        let timeline = build(&plays, &ONE, &sum);
+        let replaced: Vec<(u32, bool)> = timeline
+            .firsts_then
+            .iter()
+            .map(|first| (first.milestone, first.replaced))
+            .collect();
+        assert_eq!(replaced, [(100, true), (200, false)]);
+    }
+
+    #[test]
+    fn the_firsts_can_be_counted_again_without_some_plays() {
+        let plays = [
+            play(0, "a", 0, 100, 100, &[527.0]),
+            play(1, "b", 0, 100, 100 + 60, &[512.0]),
+            play(2, "c", 0, 100, 300, &[620.0]),
+        ];
+        let firsts = super::firsts_without(&plays, &ONE, &|play| play.id == 0);
+        let shown: Vec<(u32, usize, i64)> = firsts
+            .iter()
+            .map(|first| (first.milestone, first.play, first.time))
+            .collect();
+        assert_eq!(shown[4], (500, 1, 160));
+        assert_eq!(shown[5], (600, 2, 300));
+        assert_eq!(
+            super::firsts_without(&plays, &ONE, &|_| false),
+            build(&plays, &ONE, &sum).firsts_then
         );
     }
 
@@ -1552,6 +1776,8 @@ mod tests {
                 deleted: false,
                 earlier: None,
                 online: false,
+                loved: false,
+                replaced: false,
             }]
         );
     }

@@ -73,6 +73,8 @@ pub struct MilestonePlay {
     pub mods: Vec<String>,
     pub beatmap_id: u32,
     pub note: String,
+    pub without: String,
+    pub first: Option<Box<SavedFirst>>,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -133,32 +135,52 @@ impl MilestonesCard {
             .sum()
     }
 
-    pub fn noted_rows(&self) -> usize {
-        noted_rows(&self.lanes)
+    pub fn extra_lines(&self) -> usize {
+        extra_lines(&self.lanes)
     }
 }
 
-pub fn noted_rows<'a>(lanes: impl IntoIterator<Item = &'a Lane>) -> usize {
+impl Lane {
+    pub fn lines(&self) -> usize {
+        let has = |text: fn(&MilestonePlay) -> &String| {
+            usize::from(self.plays.iter().any(|play| !text(play).is_empty()))
+        };
+        has(|play| &play.note) + has(|play| &play.without)
+    }
+}
+
+pub fn extra_lines<'a>(lanes: impl IntoIterator<Item = &'a Lane>) -> usize {
     lanes
         .into_iter()
-        .filter(|lane| lane.plays.iter().any(|play| !play.note.is_empty()))
-        .map(|lane| lane.plays.len().div_ceil(PER_ROW))
+        .map(|lane| lane.plays.len().div_ceil(PER_ROW) * lane.lines())
         .sum()
 }
 
 pub fn cover_keys(timeline: &SavedTimeline) -> Vec<CoverKey> {
     let stars = &timeline.stars;
+    let stars = [
+        &stars.then,
+        &stars.now,
+        &stars.then_strict,
+        &stars.now_strict,
+        &stars.then_loved,
+        &stars.now_loved,
+        &stars.then_loved_strict,
+        &stars.now_loved_strict,
+    ]
+    .into_iter()
+    .flat_map(|kind| {
+        kind.pass
+            .iter()
+            .chain(&kind.full_combo)
+            .chain(&kind.perfect)
+    });
     let mut keys: Vec<CoverKey> = timeline
         .firsts_then
         .iter()
-        .chain(&timeline.regains)
         .chain(&timeline.firsts_now)
-        .chain([&stars.then, &stars.now].into_iter().flat_map(|side| {
-            side.pass
-                .iter()
-                .chain(&side.full_combo)
-                .chain(&side.perfect)
-        }))
+        .chain(&timeline.regains)
+        .chain(stars)
         .filter(|first| first.beatmapset_id > 0)
         .map(|first| CoverKey::Set(first.beatmapset_id))
         .collect();
@@ -412,7 +434,24 @@ fn card(
             .collect(),
         beatmap_id: play.beatmap_id,
         note: note(play, zone),
+        without: without(play, systems, zone),
+        first: Some(Box::new(play.clone())),
     }
+}
+
+fn without(play: &SavedFirst, systems: &[SavedSystem], zone: &TimeZone) -> String {
+    play.details
+        .as_ref()
+        .and_then(|details| details.without.as_ref())
+        .map_or_else(String::new, |fair| {
+            format!(
+                "without it: {}{} pp, {} \u{b7} {}",
+                about(approximate_at(systems, fair.time)),
+                Scale::Pp.show(fair.then),
+                stamp(fair.time, zone, "%-d %b %Y"),
+                fair.title
+            )
+        })
 }
 
 fn note(play: &SavedFirst, zone: &TimeZone) -> String {
@@ -423,6 +462,10 @@ fn note(play: &SavedFirst, zone: &TimeZone) -> String {
     [
         play.deleted.then(|| "deleted by osu!".to_owned()),
         play.overweighted.then(|| "overweighted map".to_owned()),
+        play.details
+            .as_ref()
+            .is_some_and(|details| details.loved)
+            .then(|| "Loved map".to_owned()),
         play.from_profile
             .then(|| "from the osu! profile".to_owned()),
         earlier,
@@ -740,7 +783,11 @@ pub fn chart_in(
 #[cfg(test)]
 mod tests {
     use jiff::tz::{TimeZone, offset};
-    use lost_scores_app::timeline::{MonthPlays, SavedFirst, SavedSystem, SavedTimeline};
+    use lost_scores_app::rows::Hits;
+    use lost_scores_app::timeline::{
+        FirstDetails, MonthPlays, SavedFirst, SavedSystem, SavedTimeline,
+    };
+    use lost_scores_core::grade::Grade;
     use lost_scores_core::timeline::{ReworkChange, TimelinePoint};
 
     use super::{
@@ -769,6 +816,7 @@ mod tests {
             earlier: None,
             from_profile: false,
             mods: String::new(),
+            details: None,
         }
     }
 
@@ -854,6 +902,59 @@ mod tests {
 
     fn labels(marks: &[super::Mark]) -> Vec<&str> {
         marks.iter().map(|mark| mark.label.as_str()).collect()
+    }
+
+    fn detailed(mut first: SavedFirst) -> SavedFirst {
+        first.details = Some(Box::new(FirstDetails {
+            artist: "Artist".to_owned(),
+            creator: "Mapper".to_owned(),
+            accuracy: 98.65,
+            hits: Hits {
+                n300: 500,
+                n100: 5,
+                n50: 0,
+                misses: 1,
+            },
+            max_combo: 700,
+            score: 4_100_000,
+            grade: Grade::S,
+            score_page: Some("osu/77".to_owned()),
+            loved: false,
+            without: None,
+        }));
+        first
+    }
+
+    #[test]
+    fn an_overweighted_card_names_the_first_play_without_such_maps() {
+        let sept = JAN_2017 + 615 * DAY;
+        let mut first = detailed(play(1, 500, JAN_2017 + DAY, 527.0, 219.0));
+        first.overweighted = true;
+        let details = first.details.as_mut().unwrap();
+        details.without = Some(play(2, 500, sept, 503.4, 492.0));
+        let plain = detailed(play(3, 400, JAN_2017, 447.0, 290.0));
+        let shown = super::lanes_of(
+            &[plain, first.clone()],
+            &[],
+            &[],
+            (super::Scale::Pp, &[]),
+            &TimeZone::UTC,
+        );
+        assert_eq!(shown[0].plays[0].note, "overweighted map");
+        assert_eq!(
+            shown[0].plays[0].without,
+            "without it: 503 pp, 8 Sep 2018 \u{b7} Song 2"
+        );
+        assert_eq!(shown[0].plays[0].first.as_deref(), Some(&first));
+        assert_eq!((shown[0].lines(), shown[1].lines()), (2, 0));
+        assert_eq!(super::extra_lines(&shown), 2);
+    }
+
+    #[test]
+    fn a_play_on_a_loved_map_says_so() {
+        let mut first = detailed(play(1, 8, JAN_2017, 8.25, 8.6));
+        first.details.as_mut().unwrap().loved = true;
+        assert_eq!(note(&first, &TimeZone::UTC), "Loved map");
     }
 
     #[test]
@@ -1125,9 +1226,13 @@ mod tests {
         let mut timeline = timeline();
         timeline.stars.then.full_combo = vec![play(77, 5, JAN_2017, 5.2, 5.4)];
         timeline.stars.now.perfect = vec![play(88, 4, JAN_2017, 4.1, 4.3)];
+        timeline.stars.then_strict.pass = vec![play(99, 4, JAN_2017, 4.1, 4.3)];
+        timeline.stars.now_loved.pass = vec![play(66, 4, JAN_2017, 4.1, 4.3)];
         let keys = super::cover_keys(&timeline);
         assert!(keys.contains(&CoverKey::Set(770)), "{keys:?}");
         assert!(keys.contains(&CoverKey::Set(880)), "{keys:?}");
+        assert!(keys.contains(&CoverKey::Set(990)), "{keys:?}");
+        assert!(keys.contains(&CoverKey::Set(660)), "{keys:?}");
         assert!(keys.contains(&CoverKey::Set(10)), "{keys:?}");
     }
 

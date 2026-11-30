@@ -476,21 +476,15 @@ impl Table {
         let Some(item) = self.rows(tab).get(index) else {
             return String::new();
         };
-        let mods = if item.mods.is_empty() {
-            "NM"
-        } else {
-            &item.mods
-        };
-        format!(
-            "{} - {} [{}] +{} | {:.2}% | {:.2}pp | {}",
-            item.artist,
-            item.title,
-            item.version,
-            mods,
-            item.accuracy,
-            item.pp,
-            item.date.replace(" · ", " ")
-        )
+        copied_line(&CopiedPlay {
+            artist: &item.artist,
+            title: &item.title,
+            version: &item.version,
+            mods: &item.mods,
+            accuracy: item.accuracy,
+            value: &format!("{:.2}pp", item.pp),
+            date: &item.date,
+        })
     }
 
     pub fn footer(&self, tab: Tab) -> Vec<(String, String)> {
@@ -503,6 +497,34 @@ impl Table {
         tones.resize(rows.footer.len(), 0);
         tones
     }
+}
+
+pub struct CopiedPlay<'a> {
+    pub artist: &'a str,
+    pub title: &'a str,
+    pub version: &'a str,
+    pub mods: &'a str,
+    pub accuracy: f64,
+    pub value: &'a str,
+    pub date: &'a str,
+}
+
+pub fn copied_line(play: &CopiedPlay<'_>) -> String {
+    let mods = if play.mods.is_empty() {
+        "NM"
+    } else {
+        play.mods
+    };
+    format!(
+        "{} - {} [{}] +{} | {:.2}% | {} | {}",
+        play.artist,
+        play.title,
+        play.version,
+        mods,
+        play.accuracy,
+        play.value,
+        play.date.replace(" · ", " ")
+    )
 }
 
 pub fn tenths(value: f64) -> String {
@@ -974,6 +996,7 @@ mod tests {
             score: 2_000_000,
             max_combo: 0,
             beatmap_md5: None,
+            score_page: None,
             unix_time: SEPTEMBER_2024,
             played: "2024-09-03".into(),
         }

@@ -25,12 +25,13 @@ use slint::{
 use crate::avatar;
 use crate::share::account::{self, account_card};
 use crate::share::art::{self, Art};
-use crate::share::milestones::{self, Lane, Mark, Ring, milestones_card};
+use crate::share::milestones::{self, Lane, Mark, MilestonePlay, Ring, milestones_card};
 use crate::share::model::{
     ShareOptions, ShareRow, cover_keys, lost_empty_text, lost_rows, mods_width, player_summary,
     potential_rows, stats, subtitle, subtitle_with,
 };
 use crate::share::rasters::{self, CachedCovers, CoverKey, Fetch, HttpFetch};
+use crate::share::stars::StarChoice;
 use crate::share::stars::stars_card;
 use crate::table::{when_day, when_short};
 use crate::timeline_view::{coverage_note, first_label};
@@ -377,7 +378,7 @@ pub fn render_images(
             milestone.to_string()
         }));
         picture.set_rows(i32::try_from(card.rows()).unwrap_or(i32::MAX));
-        picture.set_noted_rows(i32::try_from(card.noted_rows()).unwrap_or(i32::MAX));
+        picture.set_extra_lines(i32::try_from(card.extra_lines()).unwrap_or(i32::MAX));
         picture.set_since(card.chart.since.as_str().into());
         picture.set_now_pp(card.chart.now.as_str().into());
         picture.set_peak(card.chart.peak.as_str().into());
@@ -439,7 +440,7 @@ pub fn render_images(
     if let Some(card) = scan
         .timeline
         .as_ref()
-        .and_then(|timeline| stars_card(timeline, zone, options.strict_stars))
+        .and_then(|timeline| stars_card(timeline, zone, options.stars))
     {
         let picture = ShareStars::new()?;
         picture.set_avatar(avatar(&prepared.header_avatar));
@@ -460,7 +461,7 @@ pub fn render_images(
                 .collect::<Vec<_>>(),
         )));
         picture.set_rows(i32::try_from(card.rows()).unwrap_or(i32::MAX));
-        picture.set_noted_rows(i32::try_from(card.noted_rows()).unwrap_or(i32::MAX));
+        picture.set_extra_lines(i32::try_from(card.extra_lines()).unwrap_or(i32::MAX));
         picture.set_best_pass(card.best_pass.as_str().into());
         picture.set_best_full_combo(card.best_full_combo.as_str().into());
         picture.set_best_perfect(card.best_perfect.as_str().into());
@@ -492,6 +493,7 @@ fn milestone_lanes(
         },
         &|acronym| art.small_module(acronym),
         label,
+        &|_| 0,
     )
 }
 
@@ -500,6 +502,7 @@ pub fn lane_items(
     cover: &dyn Fn(&CoverKey) -> Option<Image>,
     icon: &dyn Fn(&str) -> Option<Image>,
     label: &dyn Fn(u32) -> String,
+    sheet: &dyn Fn(&MilestonePlay) -> i32,
 ) -> ModelRc<ShareMilestoneLane> {
     let blank = Image::from_rgba8(rasters::blank_tile());
     ModelRc::new(VecModel::from(
@@ -507,7 +510,7 @@ pub fn lane_items(
             .iter()
             .map(|lane| ShareMilestoneLane {
                 pp: label(lane.milestone).into(),
-                noted: lane.plays.iter().any(|play| !play.note.is_empty()),
+                lines: i32::try_from(lane.lines()).unwrap_or_default(),
                 plays: ModelRc::new(VecModel::from(
                     lane.plays
                         .iter()
@@ -530,6 +533,8 @@ pub fn lane_items(
                             ring: play.ring as i32,
                             beatmap_id: i32::try_from(play.beatmap_id).unwrap_or_default(),
                             note: play.note.as_str().into(),
+                            without: play.without.as_str().into(),
+                            sheet: sheet(play),
                             mods: ModelRc::new(VecModel::from(
                                 play.mods
                                     .iter()
@@ -785,7 +790,10 @@ pub fn render_folder(args: &RenderArgs) -> Result<Output> {
         count,
         include_all: scan.include_all,
         show_lost_in_top,
-        strict_stars: settings.strict_stars,
+        stars: StarChoice {
+            strict: settings.strict_stars,
+            loved: settings.loved_stars,
+        },
     };
     use_offscreen_platform()?;
     render_all(&args.folder, &options, args.cached)

@@ -98,6 +98,7 @@ fn first(
         earlier: None,
         from_profile: false,
         mods: String::new(),
+        details: None,
     }
 }
 
@@ -431,12 +432,19 @@ fn render_history_frames() {
             width.set(wide);
             if let Some(window) = weak.upgrade() {
                 let state = window.global::<State>();
-                history_panel::chart(&state, Some(&shown.0), Some(&shown.1), None, wide);
+                history_panel::chart(&state, Some(&shown.0), Some(&shown.1), None, &[], wide);
             }
         }
     });
     let redraw = |state: &State| {
-        history_panel::chart(state, Some(&shown.0), Some(&shown.1), None, width.get())
+        history_panel::chart(
+            state,
+            Some(&shown.0),
+            Some(&shown.1),
+            None,
+            &[],
+            width.get(),
+        )
     };
     draw(&surface, (650.0, 800.0), &dir.join("hub-after-scan.png"));
     draw(&surface, (650.0, 790.0), &dir.join("hub-lowest-full.png"));

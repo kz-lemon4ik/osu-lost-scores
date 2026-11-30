@@ -230,12 +230,14 @@ mod tests {
             replays: vec![
                 ScannedReplay {
                     file_name: "a.osr".into(),
+                    score_page: None,
                     header: header("aaaa", 638_657_110_200_000_000),
                     beatmap: Some(beatmap),
                     pp: Some(4.5),
                 },
                 ScannedReplay {
                     file_name: "b.osr".into(),
+                    score_page: None,
                     header: header("bbbb", 638_657_110_210_000_000),
                     beatmap: None,
                     pp: None,

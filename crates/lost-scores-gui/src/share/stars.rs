@@ -27,8 +27,8 @@ impl StarsCard {
             .sum()
     }
 
-    pub fn noted_rows(&self) -> usize {
-        crate::share::milestones::noted_rows(
+    pub fn extra_lines(&self) -> usize {
+        crate::share::milestones::extra_lines(
             self.sections.iter().flat_map(|section| &section.lanes),
         )
     }
@@ -43,12 +43,29 @@ pub fn has_strict(timeline: &SavedTimeline) -> bool {
     })
 }
 
-pub fn stars_card(timeline: &SavedTimeline, zone: &TimeZone, strict: bool) -> Option<StarsCard> {
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct StarChoice {
+    pub strict: bool,
+    pub loved: bool,
+}
+
+pub fn has_loved(timeline: &SavedTimeline) -> bool {
+    !timeline.stars.then_loved.is_empty() || !timeline.stars.now_loved.is_empty()
+}
+
+pub fn stars_card(
+    timeline: &SavedTimeline,
+    zone: &TimeZone,
+    choice: StarChoice,
+) -> Option<StarsCard> {
     let stars = &timeline.stars;
-    let (then, now) = if strict && has_strict(timeline) {
-        (&stars.then_strict, &stars.now_strict)
-    } else {
-        (&stars.then, &stars.now)
+    let strict = choice.strict && has_strict(timeline);
+    let loved = choice.loved && has_loved(timeline);
+    let (then, now) = match (strict, loved) {
+        (false, false) => (&stars.then, &stars.now),
+        (true, false) => (&stars.then_strict, &stars.now_strict),
+        (false, true) => (&stars.then_loved, &stars.now_loved),
+        (true, true) => (&stars.then_loved_strict, &stars.now_loved_strict),
     };
     let kinds = [
         ("Pass", &then.pass, &now.pass),
@@ -91,9 +108,17 @@ mod tests {
     use lost_scores_app::timeline::{SavedFirst, SavedStars, SavedTimeline, StarMilestones};
     use lost_scores_core::timeline::TimelinePoint;
 
-    use super::stars_card;
+    use super::{StarChoice, has_loved, stars_card};
     use crate::share::milestones::{Lane, Ring};
 
+    const ALL: StarChoice = StarChoice {
+        strict: false,
+        loved: false,
+    };
+    const STRICT: StarChoice = StarChoice {
+        strict: true,
+        loved: false,
+    };
     const JAN_2017: i64 = 1_483_228_800;
     const DAY: i64 = 86_400;
 
@@ -112,6 +137,7 @@ mod tests {
             earlier: None,
             from_profile: false,
             mods: String::new(),
+            details: None,
         }
     }
 
@@ -173,7 +199,7 @@ mod tests {
                 },
             ),
             &TimeZone::UTC,
-            false,
+            ALL,
         )
         .unwrap();
         let titles: Vec<&str> = card.sections.iter().map(|section| section.title).collect();
@@ -221,7 +247,7 @@ mod tests {
                 SavedStars::default(),
             ),
             &TimeZone::UTC,
-            false,
+            ALL,
         )
         .unwrap();
         let lane = &card.sections[0].lanes[0];
@@ -243,7 +269,7 @@ mod tests {
             stars_card(
                 &timeline(SavedStars::default(), SavedStars::default()),
                 &TimeZone::UTC,
-                false,
+                ALL,
             )
             .is_none()
         );
@@ -266,14 +292,47 @@ mod tests {
                 .map(|lane| lane.milestone)
                 .collect()
         };
-        let plain = stars_card(&shown, &TimeZone::UTC, true).unwrap();
+        let plain = stars_card(&shown, &TimeZone::UTC, STRICT).unwrap();
         assert_eq!(levels(&plain), [6, 5], "older scans have no strict lists");
         shown.stars.then_strict.pass = vec![star(1, 5, 5.2, 5.3)];
         assert!(super::has_strict(&shown));
-        let strict = stars_card(&shown, &TimeZone::UTC, true).unwrap();
+        let strict = stars_card(&shown, &TimeZone::UTC, STRICT).unwrap();
         assert_eq!(levels(&strict), [5]);
         assert_eq!(strict.best_pass, "5.20\u{2605}");
-        let all = stars_card(&shown, &TimeZone::UTC, false).unwrap();
+        let all = stars_card(&shown, &TimeZone::UTC, ALL).unwrap();
         assert_eq!(levels(&all), [6, 5]);
+    }
+
+    #[test]
+    fn loved_plays_join_the_stars_only_when_they_are_asked_for() {
+        let pass = |id: u32, level: u32| SavedStars {
+            pass: vec![star(id, level, 8.2, 8.6)],
+            ..SavedStars::default()
+        };
+        let mut shown = timeline(pass(1, 7), pass(1, 7));
+        assert!(!has_loved(&shown));
+        shown.stars.then_loved = pass(2, 8);
+        shown.stars.now_loved = pass(2, 8);
+        shown.stars.then_strict = pass(3, 6);
+        shown.stars.now_strict = pass(3, 6);
+        shown.stars.then_loved_strict = pass(4, 5);
+        shown.stars.now_loved_strict = pass(4, 5);
+        assert!(has_loved(&shown));
+        let titles = |strict: bool, loved: bool| {
+            let choice = StarChoice { strict, loved };
+            let card = stars_card(&shown, &TimeZone::UTC, choice).unwrap();
+            card.sections[0].lanes[0].plays[0].title.clone()
+        };
+        assert_eq!(titles(false, false), "Song 1");
+        assert_eq!(titles(false, true), "Song 2");
+        assert_eq!(titles(true, false), "Song 3");
+        assert_eq!(titles(true, true), "Song 4");
+        let older = timeline(pass(1, 7), pass(1, 7));
+        let choice = StarChoice {
+            strict: false,
+            loved: true,
+        };
+        let card = stars_card(&older, &TimeZone::UTC, choice).unwrap();
+        assert_eq!(card.sections[0].lanes[0].plays[0].title, "Song 1");
     }
 }

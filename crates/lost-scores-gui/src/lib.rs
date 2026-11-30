@@ -1745,9 +1745,28 @@ mod tests {
         state.on_open_beatmap(move |id| map.borrow_mut().push(id));
         let copied = calls.clone();
         state.on_copy_score(move || copied.borrow_mut().push(-1));
-        activate(&window, "Open on osu!");
+        let pages = Rc::new(std::cell::RefCell::new(Vec::new()));
+        let page = pages.clone();
+        state.on_open_score_page(move |path| page.borrow_mut().push(path.to_string()));
+        assert_eq!(
+            ElementHandle::find_by_accessible_label(&window, "View score").count(),
+            0
+        );
+        activate(&window, "Open map");
         activate(&window, "Copy");
         assert_eq!(*calls.borrow(), [42, -1]);
+        state.set_score(ScoreInfo {
+            title: "Title".into(),
+            page: "osu/4973600436".into(),
+            ..ScoreInfo::default()
+        });
+        settle();
+        activate(&window, "View score");
+        assert_eq!(*pages.borrow(), ["osu/4973600436"]);
+        assert_eq!(
+            ElementHandle::find_by_accessible_label(&window, "Open map").count(),
+            0
+        );
         press(&window, Key::Escape);
         assert!(!state.get_score_open());
     }
@@ -2003,7 +2022,7 @@ mod tests {
                 .into_iter()
                 .map(|card| ShareMilestoneLane {
                     pp: "100".into(),
-                    noted: !card.note.is_empty(),
+                    lines: i32::from(!card.note.is_empty()) + i32::from(!card.without.is_empty()),
                     plays: ModelRc::new(VecModel::from(vec![card])),
                 })
                 .collect::<Vec<_>>(),
@@ -2065,6 +2084,115 @@ mod tests {
         activate(&window, "Open Song [Insane] on osu!");
         activate(&window, "100 pp: Song [Insane]");
         assert_eq!(*calls.borrow(), ["map", "map"]);
+    }
+
+    #[test]
+    fn a_milestone_opens_its_score_by_click_key_and_chart_mark_and_copies_by_right_click() {
+        let (window, _calls) = keyboard_window();
+        let state = window.global::<State>();
+        let seen = Rc::new(std::cell::RefCell::new(Vec::new()));
+        let opened = seen.clone();
+        state.on_open_milestone(move |sheet| opened.borrow_mut().push(("open", sheet)));
+        let copied = seen.clone();
+        state.on_copy_milestone(move |sheet| copied.borrow_mut().push(("copy", sheet)));
+        let maps = seen.clone();
+        state.on_open_map(move |id| maps.borrow_mut().push(("map", id)));
+        history_with_one_first(&state);
+        state.set_history_lanes(lanes_of_cards(vec![ShareMilestonePlay {
+            title: "Song".into(),
+            version: "Insane".into(),
+            beatmap_id: 5,
+            sheet: 3,
+            ..Default::default()
+        }]));
+        state.set_chart_medals(ModelRc::new(VecModel::from(vec![ChartMedal {
+            x: 40.0,
+            y: 40.0,
+            text: "100".into(),
+            map: "Song [Insane]".into(),
+            beatmap_id: 5,
+            sheet: 3,
+            ..Default::default()
+        }])));
+        state.set_feature(2);
+        reveal_the_chart(&window);
+        click_label(&window, "Song [Insane]");
+        activate(&window, "Song [Insane]");
+        activate(&window, "100 pp: Song [Insane]");
+        ElementHandle::find_by_accessible_label(&window, "Song [Insane]")
+            .next()
+            .unwrap()
+            .mock_single_click(PointerEventButton::Right);
+        settle();
+        assert_eq!(
+            *seen.borrow(),
+            [("open", 3), ("open", 3), ("open", 3), ("copy", 3)]
+        );
+        press(&window, Key::Backtab);
+        press_text(&window, " ");
+        settle();
+        assert_eq!(seen.borrow().last(), Some(&("open", 3)));
+    }
+
+    #[test]
+    fn a_sheet_without_a_status_shows_no_status_and_names_its_unit() {
+        i_slint_backend_testing::init_no_event_loop();
+        let window = table_window(1440.0, vec![score_row("Title", "Insane", &["HD"], "", "")]);
+        let state = window.global::<State>();
+        state.set_score(ScoreInfo {
+            title: "Title".into(),
+            pp: "8.25".into(),
+            unit: "\u{2605}".into(),
+            ..ScoreInfo::default()
+        });
+        state.set_score_open(true);
+        settle();
+        let count = |label: &str| ElementHandle::find_by_accessible_label(&window, label).count();
+        assert_eq!(count("8.25"), 1);
+        assert_eq!(count("\u{2605}"), 1);
+        let marks = || ElementHandle::find_by_element_type_name(&window, "StatusMark").count();
+        let before = marks();
+        state.set_score(ScoreInfo {
+            title: "Title".into(),
+            status_tip: "Loved".into(),
+            status_icon: 2,
+            unit: "pp".into(),
+            ..ScoreInfo::default()
+        });
+        settle();
+        assert_eq!(marks(), before + 1);
+        assert_eq!(count("\u{2605}"), 0);
+    }
+
+    #[test]
+    fn a_card_shows_the_first_play_without_overweighted_maps_on_a_line_of_its_own() {
+        i_slint_backend_testing::init_no_event_loop();
+        let window = milestones_window(1440.0, 900.0);
+        let state = window.global::<State>();
+        state.set_history_lanes(lanes_of_cards(vec![ShareMilestonePlay {
+            title: "Song".into(),
+            version: "Insane".into(),
+            note: "overweighted map".into(),
+            without: "without it: 503 pp, 8 Sep 2018 \u{b7} Another Song".into(),
+            beatmap_id: 5,
+            ..Default::default()
+        }]));
+        settle();
+        let found = |label: &str| {
+            ElementHandle::find_by_accessible_label(&window, label)
+                .next()
+                .unwrap_or_else(|| panic!("no {label}"))
+        };
+        let note = found("overweighted map");
+        let without = found("without it: 503 pp, 8 Sep 2018 \u{b7} Another Song");
+        assert!(without.absolute_position().y >= note.absolute_position().y + note.size().height);
+        let card = ElementHandle::find_by_element_type_name(&window, "MilestoneCard")
+            .next()
+            .unwrap();
+        let end = without.absolute_position().y + without.size().height;
+        assert!(end <= card.absolute_position().y + card.size().height);
+        let top = found("Song").absolute_position().y;
+        assert!(top >= card.absolute_position().y);
     }
 
     fn reveal_the_chart(window: &MainWindow) {

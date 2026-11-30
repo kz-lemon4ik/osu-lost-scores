@@ -51,6 +51,7 @@ export struct ScoreInfo {
     n50: string,
     misses: string,
     pp: string,
+    unit: string,
     loss: string,
     weight: string,
     kept: string,
@@ -58,6 +59,7 @@ export struct ScoreInfo {
     status-icon: int,
     status-tip: string,
     beatmap-id: int,
+    page: string,
 }
 
 export struct FootItem {
@@ -91,6 +93,7 @@ export struct ChartMedal {
     cover: image,
     has-cover: bool,
     beatmap-id: int,
+    sheet: int,
 }
 
 export struct AccountItem {
@@ -162,6 +165,9 @@ export global State {
     in-out property <int> history-star-kind;
     in-out property <bool> stars-strict;
     in-out property <bool> has-strict-stars;
+    in-out property <bool> stars-loved;
+    in-out property <bool> has-loved-stars;
+    callback stars-loved-picked(bool);
     callback stars-strict-picked(bool);
     in-out property <[ShareMilestoneLane]> history-star-lanes;
     in-out property <[KpiItem]> history-star-best;
@@ -176,6 +182,9 @@ export global State {
     callback history-view-picked(int);
     callback history-star-kind-picked(int);
     callback open-map(int);
+    callback open-milestone(int);
+    callback copy-milestone(int);
+    callback open-score-page(string);
     in-out property <string> osu-dir;
     in-out property <bool> busy;
     in-out property <string> status;

@@ -847,6 +847,7 @@ fn history_milestones_get_their_covers_with_the_scan() {
         earlier: None,
         from_profile: false,
         mods: String::new(),
+        details: None,
     };
     scan.timeline = Some(SavedTimeline {
         made_at: 1_794_649_471,

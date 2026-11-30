@@ -41,7 +41,7 @@ use crate::share::upload::{self, Choices};
 use crate::table::{Column, Tab, Table, when, when_short};
 use crate::timeline_view::{coverage_note, first_label};
 use crate::update::{self, Outcome};
-use crate::view::{RowsModel, foot, mods_width, score_info};
+use crate::view::{RowsModel, foot, milestone_info, milestone_text, mods_width, score_info};
 use crate::worker::{self, Job, Message, Sink};
 use crate::{APP_ID, LogEntry, MainWindow, Preview, State, choose_folder, show_path};
 
@@ -49,6 +49,13 @@ const AVATAR_LOGICAL: f32 = 120.0;
 const ROW_HEIGHT: f32 = 64.0;
 const ACCOUNT_SETTINGS: &str = "https://osu.ppy.sh/home/account/edit";
 const BEATMAP_PAGE: &str = "https://osu.ppy.sh/b/";
+const SCORE_PAGE: &str = "https://osu.ppy.sh/scores/";
+
+#[derive(Clone, Copy)]
+enum Opened {
+    Row(usize),
+    Milestone(i32),
+}
 const DEVELOPER_SITE: &str = "https://lemon4ik.kz/";
 const SITE: &str = "https://lost.lemon4ik.kz";
 const UPDATE_TIMEOUT: Duration = Duration::from_secs(15);
@@ -90,7 +97,8 @@ struct Session {
     redraws: Cell<bool>,
     cover_fetcher: RefCell<Option<CoverFetcher>>,
     redrawn: RefCell<HashSet<PathBuf>>,
-    open_row: Cell<usize>,
+    opened: Cell<Opened>,
+    sheets: RefCell<Vec<crate::history_panel::Sheet>>,
     timeline: RefCell<Option<lost_scores_app::timeline::SavedTimeline>>,
     epoch: Cell<u64>,
     dialog: Arc<AtomicBool>,
@@ -254,7 +262,8 @@ impl Session {
             redraws: Cell::new(false),
             cover_fetcher: RefCell::new(None),
             redrawn: RefCell::new(HashSet::new()),
-            open_row: Cell::new(0),
+            opened: Cell::new(Opened::Row(0)),
+            sheets: RefCell::new(Vec::new()),
             timeline: RefCell::new(None),
             epoch: Cell::new(0),
             dialog: Arc::new(AtomicBool::new(false)),
@@ -327,6 +336,7 @@ impl Session {
             let settings = self.settings.borrow();
             state.set_scores_to_show(i32::from(clamped_scores(settings.scores_to_show)));
             state.set_stars_strict(settings.strict_stars);
+            state.set_stars_loved(settings.loved_stars);
         }
         self.show_tab(self.tab.get());
         self.bind(&state);
@@ -576,6 +586,16 @@ impl Session {
         }
     }
 
+    fn pick_loved_stars(&self, loved: bool) {
+        let state = self.window.global::<State>();
+        state.set_stars_loved(loved);
+        self.change_settings(|settings| settings.loved_stars = loved);
+        self.redraw_history();
+        if state.get_has_images() {
+            self.draw_images();
+        }
+    }
+
     fn note_update(&self, known: bool) {
         let current = env!("CARGO_PKG_VERSION");
         let seen = self.settings.borrow().version_seen.clone();
@@ -688,7 +708,18 @@ impl Session {
         let session = self.clone();
         state.on_open_score(move |index| session.open_score(index as usize));
         let session = self.clone();
-        state.on_copy_score(move || session.copy_row(session.open_row.get()));
+        state.on_copy_score(move || match session.opened.get() {
+            Opened::Row(index) => session.copy_row(index),
+            Opened::Milestone(sheet) => session.copy_milestone(sheet),
+        });
+        let session = self.clone();
+        state.on_open_milestone(move |sheet| session.open_milestone(sheet));
+        let session = self.clone();
+        state.on_copy_milestone(move |sheet| session.copy_milestone(sheet));
+        let session = self.clone();
+        state.on_open_score_page(move |page| {
+            session.launch("the score page", format!("{SCORE_PAGE}{page}").into());
+        });
         let session = self.clone();
         state.on_order_lost(move |order| session.order_lost(order == 1));
         let session = self.clone();
@@ -749,6 +780,8 @@ impl Session {
         });
         let session = self.clone();
         state.on_stars_strict_picked(move |strict| session.pick_strict_stars(strict));
+        let session = self.clone();
+        state.on_stars_loved_picked(move |loved| session.pick_loved_stars(loved));
         let session = self.clone();
         state.on_history_star_kind_picked(move |kind| {
             session.window.global::<State>().set_history_star_kind(kind);
@@ -814,7 +847,7 @@ impl Session {
             .timeline
             .borrow()
             .as_ref()
-            .map(crate::history_panel::cover_keys)
+            .map(crate::share::milestones::cover_keys)
             .unwrap_or_default()
             .into_iter()
             .filter(|key| !key.file(&dir).is_file())
@@ -1796,14 +1829,15 @@ impl Session {
     fn refresh_history_covers(&self) {
         let state = self.window.global::<State>();
         let covers = cache::covers_dir();
-        self.redraw_chart();
         let shown = self.shown_timeline();
-        crate::history_panel::milestones(
+        let sheets = crate::history_panel::milestones(
             &state,
             shown.as_ref(),
             covers.as_deref(),
             &TimeZone::system(),
         );
+        *self.sheets.borrow_mut() = sheets;
+        self.redraw_chart();
     }
 
     fn show_tab(&self, tab: Tab) {
@@ -1891,7 +1925,7 @@ impl Session {
             .get(source)
             .map(score_info);
         if let Some(score) = shown {
-            self.open_row.set(index);
+            self.opened.set(Opened::Row(index));
             let state = self.window.global::<State>();
             state.set_score(score);
             state.set_score_open(true);
@@ -1911,10 +1945,35 @@ impl Session {
             return;
         };
         let text = self.table.borrow().copy_text(self.tab.get(), source);
+        self.copy_line(text);
+    }
+
+    fn copy_line(&self, text: String) {
         self.put_on_clipboard(text, |app, result| match result {
             Ok(()) => app.toast("Copied to clipboard"),
             Err(error) => app.log(&format!("Could not copy the row: {error}")),
         });
+    }
+
+    fn milestone(&self, sheet: i32) -> Option<crate::history_panel::Sheet> {
+        let index = usize::try_from(sheet).ok()?.checked_sub(1)?;
+        self.sheets.borrow().get(index).cloned()
+    }
+
+    fn open_milestone(&self, sheet: i32) {
+        let Some(shown) = self.milestone(sheet) else {
+            return;
+        };
+        self.opened.set(Opened::Milestone(sheet));
+        let state = self.window.global::<State>();
+        state.set_score(milestone_info(&shown, &TimeZone::system()));
+        state.set_score_open(true);
+    }
+
+    fn copy_milestone(&self, sheet: i32) {
+        if let Some(shown) = self.milestone(sheet) {
+            self.copy_line(milestone_text(&shown, &TimeZone::system()));
+        }
     }
 
     fn draw_images(&self) {
@@ -2750,7 +2809,9 @@ impl Session {
             .and_then(|timeline| crate::timeline_view::view(timeline, &zone));
         let covers = cache::covers_dir();
         crate::history_panel::show(&state, history.as_ref());
-        crate::history_panel::milestones(&state, shown.as_ref(), covers.as_deref(), &zone);
+        let sheets =
+            crate::history_panel::milestones(&state, shown.as_ref(), covers.as_deref(), &zone);
+        *self.sheets.borrow_mut() = sheets;
         *self.history.borrow_mut() = history;
         self.redraw_chart();
     }
@@ -2764,6 +2825,7 @@ impl Session {
             shown.as_ref(),
             self.history.borrow().as_ref(),
             covers.as_deref(),
+            &self.sheets.borrow(),
             self.chart_width.get(),
         );
         *self.history_chart.borrow_mut() = chart;
@@ -4139,6 +4201,7 @@ mod tests {
                 earlier: None,
                 from_profile: false,
                 mods: String::new(),
+                details: None,
             }],
             firsts_now: Vec::new(),
             regains: Vec::new(),
@@ -4339,6 +4402,107 @@ mod tests {
         assert!(setup::load_settings(&setup::config_file().unwrap()).strict_stars);
         state.invoke_stars_strict_picked(false);
         assert_eq!(state.get_history_star_lanes().row_count(), 2);
+    }
+
+    #[test]
+    fn the_loved_star_choice_is_kept_and_redraws_the_stars() {
+        let _files = files();
+        let (_window, session, _root) = session(1400.0);
+        let state = session.window.global::<State>();
+        session.bind_extras(&state);
+        let star = |milestone: u32, then: f64| lost_scores_app::timeline::SavedFirst {
+            milestone,
+            then,
+            now: then,
+            ..small_timeline().firsts_then[0].clone()
+        };
+        let mut timeline = small_timeline();
+        timeline.stars.then.pass = vec![star(5, 5.2)];
+        timeline.stars.now.pass = timeline.stars.then.pass.clone();
+        let mut scan = saved_scan();
+        scan.timeline = Some(timeline.clone());
+        session.show_scan(0, None, &scan);
+        assert!(!state.get_has_loved_stars());
+        timeline.stars.then_loved.pass = vec![star(5, 5.2), star(6, 6.1)];
+        timeline.stars.now_loved.pass = timeline.stars.then_loved.pass.clone();
+        scan.timeline = Some(timeline);
+        session.show_scan(0, None, &scan);
+        assert!(state.get_has_loved_stars());
+        assert!(!state.get_stars_loved());
+        assert_eq!(state.get_history_star_lanes().row_count(), 1);
+        state.invoke_stars_loved_picked(true);
+        assert!(state.get_stars_loved());
+        assert_eq!(state.get_history_star_lanes().row_count(), 2);
+        assert!(setup::load_settings(&setup::config_file().unwrap()).loved_stars);
+        state.invoke_stars_loved_picked(false);
+        assert_eq!(state.get_history_star_lanes().row_count(), 1);
+    }
+
+    #[test]
+    fn a_milestone_opens_the_sheet_of_its_score_and_copies_it() {
+        let _files = files();
+        let (_window, session, _root) = session(1400.0);
+        let state = session.window.global::<State>();
+        session.bind_extras(&state);
+        let mut timeline = small_timeline();
+        timeline.firsts_then[0] = crate::history_panel::tests::detailed(&timeline.firsts_then[0]);
+        let mut star = timeline.firsts_then[0].clone();
+        star.milestone = 8;
+        star.then = 8.256;
+        star.now = 8.6;
+        star.title = "Star".into();
+        timeline.stars.then.pass = vec![star];
+        let mut scan = saved_scan();
+        scan.timeline = Some(timeline.clone());
+        session.show_scan(0, None, &scan);
+        let play = |lanes: slint::ModelRc<crate::ShareMilestoneLane>| {
+            lanes.row_data(0).unwrap().plays.row_data(0).unwrap()
+        };
+        let sheet = play(state.get_history_lanes()).sheet;
+        assert!(sheet > 0);
+        assert_eq!(state.get_chart_medals().row_data(0).unwrap().sheet, sheet);
+        state.invoke_open_milestone(sheet);
+        assert!(state.get_score_open());
+        assert_eq!(state.get_score().title, "Song");
+        assert_eq!(state.get_score().page, "osu/77");
+        struct Board(std::sync::mpsc::Sender<String>);
+        impl crate::clipboard::Pasteboard for Board {
+            fn put_image(&mut self, _path: &std::path::Path) -> Result<(), String> {
+                Ok(())
+            }
+            fn put_text(&mut self, text: &str) -> Result<(), String> {
+                self.0.send(text.to_owned()).unwrap();
+                Ok(())
+            }
+        }
+        let (put, copies) = std::sync::mpsc::channel();
+        *session.clipboard.borrow_mut() =
+            crate::clipboard::Clipboard::spawn(move || Some(Board(put.clone())));
+        state.invoke_copy_score();
+        state.set_score_open(false);
+        let star = play(state.get_history_star_lanes()).sheet;
+        assert!(star > 0 && star != sheet);
+        state.invoke_copy_milestone(star);
+        let wait = std::time::Duration::from_secs(5);
+        let copied = || copies.recv_timeout(wait).unwrap();
+        assert!(copied().starts_with("Artist - Song [Insane] +NM | 98.65% | 100.00pp | "));
+        assert!(copied().starts_with("Artist - Star [Insane] +NM | 98.65% | 8.25\u{2605} | "));
+        assert!(!state.get_score_open());
+        state.invoke_open_milestone(9_999);
+        assert!(!state.get_score_open());
+    }
+
+    #[test]
+    fn a_milestone_saved_before_the_sheets_still_opens_its_map() {
+        let (_window, session, _root) = session(1400.0);
+        let state = session.window.global::<State>();
+        session.bind_extras(&state);
+        let mut scan = saved_scan();
+        scan.timeline = Some(small_timeline());
+        session.show_scan(0, None, &scan);
+        let lane = state.get_history_lanes().row_data(0).unwrap();
+        let card = lane.plays.row_data(0).unwrap();
+        assert_eq!((card.sheet, card.beatmap_id), (0, 5));
     }
 
     #[test]

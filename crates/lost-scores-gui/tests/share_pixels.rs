@@ -214,7 +214,7 @@ fn a_scan_with_a_history_gets_a_milestones_picture_a_row_taller_for_each_row_of_
         count: 12,
         include_all: false,
         show_lost_in_top: true,
-        strict_stars: false,
+        stars: Default::default(),
     };
     let mut scan = synthetic_scan();
     let plain = render_images(&scan, &options, &Prepared::default(), &TimeZone::UTC).unwrap();
@@ -233,6 +233,7 @@ fn a_scan_with_a_history_gets_a_milestones_picture_a_row_taller_for_each_row_of_
         earlier: None,
         from_profile: false,
         mods: String::new(),
+        details: None,
     };
     scan.timeline = Some(SavedTimeline {
         made_at: MADE_AT,
@@ -304,7 +305,7 @@ fn a_milestone_dot_sits_on_the_line_it_marks() {
         count: 12,
         include_all: false,
         show_lost_in_top: true,
-        strict_stars: false,
+        stars: Default::default(),
     };
     let flat = |time: i64| TimelinePoint {
         time,
@@ -333,6 +334,7 @@ fn a_milestone_dot_sits_on_the_line_it_marks() {
             earlier: None,
             from_profile: false,
             mods: String::new(),
+            details: None,
         }],
         firsts_now: Vec::new(),
         regains: Vec::new(),
@@ -511,7 +513,7 @@ fn every_prepared_image_appears_pixel_for_pixel() {
         count: 12,
         include_all: false,
         show_lost_in_top: true,
-        strict_stars: false,
+        stars: Default::default(),
     };
     let lost = lost_rows(&scan, &options);
     let potential = potential_rows(&scan, &options);
@@ -589,7 +591,7 @@ fn the_backdrop_is_sized_for_the_rows_below_it() {
         count: 12,
         include_all: false,
         show_lost_in_top: true,
-        strict_stars: false,
+        stars: Default::default(),
     };
     let images = render_images(&scan, &options, &Prepared::default(), &TimeZone::UTC).unwrap();
     let mut failures = Vec::new();

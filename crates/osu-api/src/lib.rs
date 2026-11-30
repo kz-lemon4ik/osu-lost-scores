@@ -204,6 +204,10 @@ pub struct ScoreBeatmapset {
 #[derive(Clone, Debug, PartialEq, Deserialize)]
 pub struct Score {
     pub id: u64,
+    #[serde(default)]
+    pub best_id: Option<u64>,
+    #[serde(default, rename = "type")]
+    pub kind: String,
     pub pp: Option<f64>,
     pub accuracy: f64,
     pub mods: Vec<String>,
@@ -215,6 +219,15 @@ pub struct Score {
     pub statistics: ScoreStatistics,
     pub beatmap: ScoreBeatmap,
     pub beatmapset: ScoreBeatmapset,
+}
+
+impl Score {
+    pub fn page(&self) -> Option<String> {
+        match self.best_id {
+            Some(id) => (id > 0).then(|| format!("osu/{id}")),
+            None => (self.kind == "solo_score").then(|| self.id.to_string()),
+        }
+    }
 }
 
 pub const BEST_PAGE: u32 = 100;
@@ -1649,6 +1662,8 @@ mod tests {
             scores,
             vec![Score {
                 id: 4680387838,
+                best_id: None,
+                kind: String::new(),
                 pp: Some(412.3),
                 accuracy: 0.9865,
                 mods: vec!["HD".into(), "DT".into()],
@@ -1674,6 +1689,37 @@ mod tests {
                     creator: "Sotarks".into(),
                 },
             }]
+        );
+    }
+
+    #[test]
+    fn the_page_of_a_score_tells_stable_ids_from_lazer_ids() {
+        let page = |id: u64, best_id: Option<u64>, kind: &str| {
+            let json = score_json(id).replacen(
+                '{',
+                &format!(
+                    r#"{{"best_id":{},"type":"{kind}","#,
+                    best_id.map_or_else(|| "null".to_owned(), |id| id.to_string())
+                ),
+                1,
+            );
+            serde_json::from_str::<Score>(&json).unwrap().page()
+        };
+        assert_eq!(
+            page(4_973_600_436, Some(4_973_600_436), "score_best_osu").as_deref(),
+            Some("osu/4973600436")
+        );
+        assert_eq!(
+            page(7_563_525_891, None, "solo_score").as_deref(),
+            Some("7563525891")
+        );
+        assert_eq!(page(12, None, "score_osu"), None);
+        assert_eq!(page(0, Some(0), "score_best_osu"), None);
+        assert_eq!(
+            serde_json::from_str::<Score>(&score_json(5))
+                .unwrap()
+                .page(),
+            None
         );
     }
 

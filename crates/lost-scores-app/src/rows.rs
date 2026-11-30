@@ -16,7 +16,7 @@ pub struct Hits {
 }
 
 impl Hits {
-    fn of(header: &ReplayHeader) -> Self {
+    pub fn of(header: &ReplayHeader) -> Self {
         Self {
             n300: header.count_300.into(),
             n100: header.count_100.into(),
@@ -145,6 +145,8 @@ pub struct OnlineRow {
     pub max_combo: u32,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub beatmap_md5: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub score_page: Option<String>,
     pub unix_time: i64,
     pub played: String,
 }
@@ -198,6 +200,7 @@ pub fn online_rows(online: &[Score]) -> Vec<OnlineRow> {
                 score: score.score,
                 max_combo: score.max_combo,
                 beatmap_md5: score.beatmap.checksum.clone(),
+                score_page: score.page(),
                 unix_time: api_unix_time(score),
                 played: api_date(score),
             }
@@ -384,6 +387,7 @@ mod tests {
     fn replay(name: &str, score: u32, pp: f64, unix_time: i64) -> ScannedReplay {
         ScannedReplay {
             file_name: name.into(),
+            score_page: None,
             header: ReplayHeader {
                 mode: 0,
                 version: 20190906,
@@ -420,6 +424,8 @@ mod tests {
     fn score() -> Score {
         Score {
             id: 1,
+            best_id: None,
+            kind: String::new(),
             pp: Some(400.0),
             accuracy: 0.98,
             mods: vec!["HD".into(), "DT".into()],
@@ -740,6 +746,13 @@ mod tests {
         assert_eq!(row.beatmap_md5.as_deref(), Some("c".repeat(32).as_str()));
         assert_eq!(row.max_combo, 500);
         assert_eq!(online_rows(&[score()])[0].beatmap_md5, None);
+        assert_eq!(online_rows(&[score()])[0].score_page, None);
+        let mut sent = score();
+        sent.best_id = Some(4_973_600_436);
+        assert_eq!(
+            online_rows(&[sent])[0].score_page.as_deref(),
+            Some("osu/4973600436")
+        );
         let (potential, scores, played) = sample();
         let found = [LostScore {
             play: &played,

@@ -6,16 +6,19 @@ use std::sync::LazyLock;
 
 use jiff::Timestamp;
 use jiff::tz::TimeZone;
+use lost_scores_core::grade::{Grade, grade};
 use lost_scores_core::lost::SCORE_V1_END;
 use lost_scores_core::maps::{MapCatalog, MapInfo, MapStatus};
+use lost_scores_core::pp::accuracy;
 use lost_scores_core::timeline::{
-    self, Eras, FirstPlay, RatedPlays, Rater, ReworkChange, StarFirsts, TimelinePoint, TotalMark,
+    self, Eras, FirstPlay, RatedPlays, Rater, ReworkChange, StarFirsts, TimelinePlay,
+    TimelinePoint, TotalMark,
 };
 use lost_scores_core::{LocalBeatmap, ScannedReplay};
 use osu_formats::{Mods, ReplayHeader};
 use serde::{Deserialize, Serialize};
 
-use crate::rows::OnlineRow;
+use crate::rows::{Hits, OnlineRow};
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct SavedSystem {
@@ -43,6 +46,25 @@ pub struct SavedFirst {
     pub from_profile: bool,
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub mods: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub details: Option<Box<FirstDetails>>,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct FirstDetails {
+    pub artist: String,
+    pub creator: String,
+    pub accuracy: f64,
+    pub hits: Hits,
+    pub max_combo: u32,
+    pub score: u64,
+    pub grade: Grade,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub score_page: Option<String>,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub loved: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub without: Option<SavedFirst>,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -97,6 +119,27 @@ pub struct StarMilestones {
     pub then_strict: SavedStars,
     #[serde(default)]
     pub now_strict: SavedStars,
+    #[serde(default, skip_serializing_if = "SavedStars::is_empty")]
+    pub then_loved: SavedStars,
+    #[serde(default, skip_serializing_if = "SavedStars::is_empty")]
+    pub now_loved: SavedStars,
+    #[serde(default, skip_serializing_if = "SavedStars::is_empty")]
+    pub then_loved_strict: SavedStars,
+    #[serde(default, skip_serializing_if = "SavedStars::is_empty")]
+    pub now_loved_strict: SavedStars,
+}
+
+impl SavedStars {
+    pub fn is_empty(&self) -> bool {
+        self.pass.is_empty() && self.full_combo.is_empty() && self.perfect.is_empty()
+    }
+
+    fn has_loved(&self) -> bool {
+        [&self.pass, &self.full_combo, &self.perfect]
+            .into_iter()
+            .flatten()
+            .any(|first| first.details.as_ref().is_some_and(|details| details.loved))
+    }
 }
 
 impl StarMilestones {
@@ -265,6 +308,7 @@ fn profile_replays(replays: &[ScannedReplay], profile: Profile<'_>) -> Vec<Scann
             let beatmap = profile.songs.get(md5)?;
             Some(ScannedReplay {
                 file_name: format!("profile-{md5}-{}-{}", row.score, row.unix_time),
+                score_page: row.score_page.clone(),
                 header: ReplayHeader {
                     mode: 0,
                     version: 0,
@@ -430,6 +474,22 @@ pub fn history<F: Formulas>(
             }),
             from_profile: first.online,
             mods: replay.header.mods.acronyms(),
+            details: Some(Box::new(FirstDetails {
+                artist: metadata
+                    .map(|found| found.artist.clone())
+                    .unwrap_or_default(),
+                creator: metadata
+                    .map(|found| found.creator.clone())
+                    .unwrap_or_default(),
+                accuracy: accuracy(&replay.header),
+                hits: Hits::of(&replay.header),
+                max_combo: replay.header.max_combo.into(),
+                score: replay.header.score.into(),
+                grade: grade(&replay.header),
+                score_page: replay.score_page.clone().filter(|_| !first.replaced),
+                loved: first.loved,
+                without: None,
+            })),
         }
     };
     let titled = |reworks: Vec<ReworkChange>| -> Vec<ReworkChange> {
@@ -451,6 +511,38 @@ pub fn history<F: Formulas>(
             })
             .collect()
     };
+    let mut firsts_then: Vec<SavedFirst> = built
+        .firsts_then
+        .iter()
+        .map(|first| named(first, first.time))
+        .collect();
+    if firsts_then.iter().any(|first| first.overweighted) {
+        let broken = |play: &TimelinePlay| {
+            crate::overweighted::overweighted_at(beatmap_of(play.id), play.time)
+        };
+        let fair = timeline::firsts_without(&plays, &eras, &broken);
+        for first in firsts_then.iter_mut().filter(|first| first.overweighted) {
+            let found = fair.iter().find(|other| other.milestone == first.milestone);
+            if let (Some(details), Some(found)) = (first.details.as_mut(), found) {
+                details.without = Some(SavedFirst {
+                    details: None,
+                    ..named(found, found.time)
+                });
+            }
+        }
+    }
+    let with_loved = [
+        saved_stars(&built.loved.then, &|first| named(first, first.time)),
+        saved_stars(&built.loved.now, &|first| named(first, now)),
+        saved_stars(&built.loved.then_strict, &|first| named(first, first.time)),
+        saved_stars(&built.loved.now_strict, &|first| named(first, now)),
+    ];
+    let [then_loved, now_loved, then_loved_strict, now_loved_strict] =
+        if with_loved.iter().any(SavedStars::has_loved) {
+            with_loved
+        } else {
+            Default::default()
+        };
     Some(SavedTimeline {
         made_at: now,
         first_play: plays
@@ -461,11 +553,7 @@ pub fn history<F: Formulas>(
         systems,
         points: built.points,
         reworks: titled(built.reworks),
-        firsts_then: built
-            .firsts_then
-            .iter()
-            .map(|first| named(first, first.time))
-            .collect(),
+        firsts_then,
         firsts_now: built
             .firsts_now
             .iter()
@@ -483,6 +571,10 @@ pub fn history<F: Formulas>(
             now: saved_stars(&built.stars_now, &|first| named(first, now)),
             then_strict: saved_stars(&built.stars_then_strict, &|first| named(first, first.time)),
             now_strict: saved_stars(&built.stars_now_strict, &|first| named(first, now)),
+            then_loved,
+            now_loved,
+            then_loved_strict,
+            now_loved_strict,
         },
         formulas: built.formulas,
         playcounts: profile.playcounts.to_vec(),
@@ -515,7 +607,7 @@ pub(crate) mod tests {
 
     use super::{
         Coverage, CoverageKind, Formulas, MonthPlays, Profile, SavedEarlier, SavedFirst,
-        SavedSystem, SavedTimeline, coverage, history, stable_mods,
+        SavedStars, SavedSystem, SavedTimeline, coverage, history, stable_mods,
     };
     use crate::history::SavedScan;
     use crate::rows::{Hits, OnlineRow};
@@ -577,6 +669,7 @@ pub(crate) mod tests {
                 earlier: None,
                 from_profile: false,
                 mods: String::new(),
+                details: None,
             }],
             firsts_now: Vec::new(),
             regains: Vec::new(),
@@ -647,6 +740,7 @@ pub(crate) mod tests {
     fn played(md5: &str, score: u32, unix_time: i64, title: &str) -> ScannedReplay {
         ScannedReplay {
             file_name: format!("{md5}.osr"),
+            score_page: None,
             header: ReplayHeader {
                 mode: 0,
                 version: 20190906,
@@ -844,6 +938,152 @@ pub(crate) mod tests {
         assert_eq!(saved.stars.then.pass[0].mods, "HDDT");
     }
 
+    fn on_maps(maps: &[(&str, u32, MapStatus)]) -> MapCatalog {
+        let mut catalog = MapCatalog::default();
+        for (md5, id, status) in maps {
+            let mut info = ranked(md5, *id, *id + 100).get(md5).unwrap().clone();
+            info.status = *status;
+            catalog.insert((*md5).to_owned(), info);
+        }
+        catalog
+    }
+
+    fn told(replays: &[ScannedReplay], catalog: &MapCatalog) -> SavedTimeline {
+        history(
+            Path::new("/osu"),
+            replays,
+            Profile::default(),
+            catalog,
+            &TwoEras,
+            20_000,
+            &mut RatedPlays::default(),
+        )
+        .unwrap()
+    }
+
+    #[test]
+    fn a_milestone_keeps_what_its_score_sheet_shows() {
+        let mut replay = played("m", 150_000, 5_000, "Kimi no Shiranai Monogatari");
+        replay.score_page = Some("osu/3456789012".to_owned());
+        replay.header.count_300 = 95;
+        replay.header.count_100 = 5;
+        replay.beatmap.as_mut().unwrap().metadata.artist = "supercell".to_owned();
+        let saved = told(&[replay], &on_maps(&[("m", 11, MapStatus::Ranked)]));
+        let details = saved.firsts_then[0].details.as_deref().unwrap();
+        assert_eq!(details.artist, "supercell");
+        assert_eq!(details.creator, "Mapper");
+        assert_eq!((details.hits.n300, details.hits.n100), (95, 5));
+        assert_eq!((details.max_combo, details.score), (100, 150_000));
+        assert_eq!(details.grade, Grade::S);
+        assert!((details.accuracy - 96.666_666).abs() < 1e-3);
+        assert_eq!(details.score_page.as_deref(), Some("osu/3456789012"));
+        assert_eq!(details.without, None);
+        assert!(!details.loved);
+    }
+
+    #[test]
+    fn a_play_osu_replaced_or_never_kept_has_no_score_page() {
+        let mut beaten = played("m", 150_000, 5_000, "Song");
+        beaten.score_page = Some("osu/11".to_owned());
+        let mut better = played("m", 190_000, 6_000, "Song");
+        better.score_page = Some("osu/12".to_owned());
+        let mut local = played("b", 250_000, 7_000, "Offline");
+        local.score_page = None;
+        let catalog = on_maps(&[("m", 11, MapStatus::Ranked), ("b", 12, MapStatus::Ranked)]);
+        let saved = told(&[beaten, better, local], &catalog);
+        let ids: Vec<Option<String>> = saved
+            .firsts_then
+            .iter()
+            .map(|first| first.details.as_ref().unwrap().score_page.clone())
+            .collect();
+        assert_eq!(ids, [None, None]);
+        assert!(saved.firsts_then.iter().all(|first| first.milestone <= 200));
+    }
+
+    #[test]
+    fn loved_plays_are_kept_in_stars_of_their_own() {
+        let replays = [
+            played("a", 150_000, 5_000, "Ranked"),
+            played("l", 600_000, 6_000, "Loved"),
+        ];
+        let catalog = on_maps(&[("a", 11, MapStatus::Ranked), ("l", 12, MapStatus::Loved)]);
+        let saved = told(&replays, &catalog);
+        let named = |stars: &SavedStars| -> Vec<(u32, String, bool)> {
+            stars
+                .pass
+                .iter()
+                .map(|first| {
+                    (
+                        first.milestone,
+                        first.title.clone(),
+                        first.details.as_ref().unwrap().loved,
+                    )
+                })
+                .collect()
+        };
+        assert_eq!(named(&saved.stars.now).last().unwrap().1, "Ranked");
+        assert!(
+            saved
+                .firsts_then
+                .iter()
+                .all(|first| first.title == "Ranked")
+        );
+        let with_loved = named(&saved.stars.now_loved);
+        assert!(
+            with_loved.contains(&(5, "Loved".to_owned(), true)),
+            "{with_loved:?}"
+        );
+        assert!(
+            with_loved.contains(&(1, "Ranked".to_owned(), false)),
+            "{with_loved:?}"
+        );
+        assert!(!saved.stars.then_loved.is_empty());
+        assert!(!saved.stars.then_loved_strict.is_empty());
+        let without = told(&replays[..1], &catalog);
+        assert!(without.stars.now_loved.is_empty() && without.stars.then_loved.is_empty());
+    }
+
+    #[test]
+    fn a_loved_play_that_reaches_no_new_star_leaves_the_choice_out() {
+        let replays = [
+            played("a", 600_000, 5_000, "Ranked"),
+            played("l", 150_000, 6_000, "Loved"),
+        ];
+        let catalog = on_maps(&[("a", 11, MapStatus::Ranked), ("l", 12, MapStatus::Loved)]);
+        let saved = told(&replays, &catalog);
+        assert!(saved.stars.then_loved.is_empty() && saved.stars.now_loved_strict.is_empty());
+    }
+
+    #[test]
+    fn an_overweighted_first_names_the_first_without_such_maps() {
+        let replays = [
+            played("o", 527_000, 5_000, "Hidamari no Uta"),
+            played("b", 512_000, 5_060, "Another Song"),
+        ];
+        let catalog = on_maps(&[
+            ("o", 1_945_175, MapStatus::Ranked),
+            ("b", 12, MapStatus::Ranked),
+        ]);
+        let saved = told(&replays, &catalog);
+        let first = saved
+            .firsts_then
+            .iter()
+            .find(|first| first.milestone == 500)
+            .unwrap();
+        assert!(first.overweighted);
+        let without = first.details.as_ref().unwrap().without.as_ref().unwrap();
+        assert_eq!(
+            (without.title.as_str(), without.time),
+            ("Another Song", 5_060)
+        );
+        assert_eq!(without.then, 512.0);
+        assert_eq!(without.milestone, 500);
+        let alone = told(&replays[..1], &catalog);
+        let first = alone.firsts_then.last().unwrap();
+        assert!(first.overweighted);
+        assert_eq!(first.details.as_ref().unwrap().without, None);
+    }
+
     #[test]
     fn plays_dated_before_osu_or_days_ahead_stay_out_of_the_history() {
         let replays = [
@@ -1017,6 +1257,7 @@ pub(crate) mod tests {
             score,
             max_combo: 120,
             beatmap_md5: Some(md5.to_owned()),
+            score_page: Some("77".to_owned()),
             unix_time,
             played: String::new(),
         }

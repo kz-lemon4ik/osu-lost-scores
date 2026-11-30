@@ -232,6 +232,7 @@ mod tests {
     fn replay(md5: &str) -> ScannedReplay {
         ScannedReplay {
             file_name: "r.osr".into(),
+            score_page: None,
             header: ReplayHeader {
                 mode: 0,
                 version: 20190906,

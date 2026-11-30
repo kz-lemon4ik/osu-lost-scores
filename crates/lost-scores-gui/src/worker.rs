@@ -390,12 +390,12 @@ pub fn create_images(
         count: job.share_count,
         include_all: scan.include_all,
         show_lost_in_top: job.show_lost_in_top,
-        strict_stars: false,
+        stars: Default::default(),
     };
     if let Some(dir) = cache::covers_dir() {
         let mut keys = cover_keys(scan, &options);
         if let Some(timeline) = &scan.timeline {
-            keys.extend(crate::history_panel::cover_keys(timeline));
+            keys.extend(crate::share::milestones::cover_keys(timeline));
             keys.sort_unstable();
             keys.dedup();
         }
