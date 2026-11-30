@@ -1,6 +1,7 @@
 use std::io;
 use std::path::Path;
 
+use rosu_pp::model::hit_object::{HitObject, HitObjectKind};
 use rosu_pp_older::{
     osu_2014_july, osu_2014_may, osu_2015_april, osu_2015_february, osu_2018, osu_2019,
     osu_2021_january, osu_2021_july, osu_2021_november, osu_2022, osu_2024, osu_2025,
@@ -142,6 +143,48 @@ impl Map {
 
     pub fn from_path(path: impl AsRef<Path>) -> io::Result<Self> {
         Self::from_bytes(&std::fs::read(path)?)
+    }
+
+    pub fn two_b(&self) -> bool {
+        let objects = &self.older.hit_objects;
+        let mut started = f64::NEG_INFINITY;
+        let mut busy = f64::NEG_INFINITY;
+        let mut overlaps = 0;
+        for object in objects {
+            let start = object.start_time;
+            if start < busy - SAME_MOMENT || start - started < SAME_MOMENT {
+                overlaps += 1;
+            }
+            started = start;
+            busy = busy.max(end_of(&self.older, object));
+        }
+        overlaps * TWO_B_SHARE >= objects.len().max(1)
+    }
+}
+
+const SAME_MOMENT: f64 = 2.0;
+const TWO_B_SHARE: usize = 20;
+
+fn end_of(map: &rosu_pp::Beatmap, object: &HitObject) -> f64 {
+    let start = object.start_time;
+    match &object.kind {
+        HitObjectKind::Circle => start,
+        HitObjectKind::Spinner(spinner) => start + spinner.duration,
+        HitObjectKind::Hold(hold) => start + hold.duration,
+        HitObjectKind::Slider(slider) => {
+            let timing = map.timing_points.partition_point(|at| at.time <= start);
+            let beat = map
+                .timing_points
+                .get(timing.saturating_sub(1))
+                .map_or(0.0, |at| at.beat_len);
+            let speeds = map.difficulty_points.partition_point(|at| at.time <= start);
+            let speed = speeds
+                .checked_sub(1)
+                .map_or(1.0, |at| map.difficulty_points[at].slider_velocity);
+            let length = slider.expected_dist.unwrap_or(0.0) * slider.span_count() as f64;
+            let end = start + length * beat / (100.0 * map.slider_multiplier * speed);
+            if end.is_finite() { end } else { start }
+        }
     }
 }
 

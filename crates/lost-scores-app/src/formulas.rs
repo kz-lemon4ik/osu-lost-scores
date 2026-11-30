@@ -15,7 +15,7 @@ impl Rater for Losu {
 
     fn formulas(&self) -> String {
         format!(
-            "losu-pp {VERSION}, {} systems, live {}, stars",
+            "losu-pp {VERSION}, {} systems, live {}, stars, 2b",
             System::ALL.len(),
             lost_scores_core::pp::FORMULA
         )
@@ -51,6 +51,7 @@ impl Rater for Losu {
                 .rev()
                 .find_map(|rating| rating.max_combo)
                 .unwrap_or(0),
+            two_b: map.two_b(),
         }
     }
 }
@@ -146,7 +147,7 @@ mod tests {
         let key = Losu.formulas();
         assert!(key.contains(lost_scores_core::pp::FORMULA), "{key}");
         assert!(key.starts_with("losu-pp "), "{key}");
-        assert!(key.ends_with(", stars"), "{key}");
+        assert!(key.ends_with(", stars, 2b"), "{key}");
     }
 
     #[test]

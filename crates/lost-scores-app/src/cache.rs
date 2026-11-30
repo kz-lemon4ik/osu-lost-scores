@@ -94,6 +94,7 @@ mod tests {
                     pp: vec![Some(1.5), None],
                     stars: vec![Some(4.5), None],
                     max_combo: 300,
+                    two_b: true,
                 },
             )]
             .into(),

@@ -195,6 +195,8 @@ pub struct Rating {
     pub pp: Vec<Option<f64>>,
     pub stars: Vec<Option<f64>>,
     pub max_combo: u32,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub two_b: bool,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
@@ -277,6 +279,7 @@ pub fn plays<R: Rater>(
                                 pp: finite(rating.pp),
                                 stars: finite(rating.stars),
                                 max_combo: rating.max_combo,
+                                two_b: rating.two_b,
                             }
                         }
                     };
@@ -292,10 +295,13 @@ pub fn plays<R: Rater>(
         .collect();
     found
         .into_iter()
-        .map(|(index, rating)| {
+        .filter_map(|(index, rating)| {
             let header = &replays[index].header;
             let time = header.unix_time();
-            TimelinePlay {
+            let loved = catalog
+                .get(&header.beatmap_md5)
+                .is_some_and(|info| info.status == MapStatus::Loved);
+            (!loved || !rating.two_b).then(|| TimelinePlay {
                 id: index,
                 md5: header.beatmap_md5.clone(),
                 group: reference_mod_bits(header.mods),
@@ -312,10 +318,8 @@ pub fn plays<R: Rater>(
                     .and_then(|info| info.ranked_at)
                     .is_some_and(|at| time < at),
                 online: false,
-                loved: catalog
-                    .get(&header.beatmap_md5)
-                    .is_some_and(|info| info.status == MapStatus::Loved),
-            }
+                loved,
+            })
         })
         .collect()
 }
@@ -411,6 +415,15 @@ fn steps_of(play: &TimelinePlay, mut reached: Vec<u32>) -> Vec<u32> {
         reached.drain(..reached.len().saturating_sub(1));
     }
     reached
+}
+
+const STAR_STEPS: usize = 5;
+
+fn star_steps_of(play: &TimelinePlay, mut reached: Vec<u32>) -> Vec<u32> {
+    if reached.len() > STAR_STEPS {
+        reached.drain(..reached.len() - 1);
+    }
+    steps_of(play, reached)
 }
 
 fn crossings(
@@ -882,7 +895,7 @@ fn star_firsts(
             .filter_map(|play| stars(play, system).map(|value| (play, value)))
             .max_by(|a, b| a.1.total_cmp(&b.1));
         if let Some((play, value)) = best {
-            for milestone in steps_of(play, reached_by(value, &mut next, 1, STAR_SLACK)) {
+            for milestone in star_steps_of(play, reached_by(value, &mut next, 1, STAR_SLACK)) {
                 then.push(first(
                     milestone,
                     at,
@@ -902,7 +915,7 @@ fn star_firsts(
         let then = system_at(eras.starts, play.time)
             .and_then(|system| stars(play, system))
             .unwrap_or(0.0);
-        for milestone in steps_of(play, reached_by(value, &mut next, 1, STAR_SLACK)) {
+        for milestone in star_steps_of(play, reached_by(value, &mut next, 1, STAR_SLACK)) {
             now.push(first(milestone, play.time, play, then, value));
         }
     }
@@ -944,6 +957,7 @@ mod tests {
                 pp: vec![Some(f64::from(header.score) / 1_000.0)],
                 stars: vec![Some(f64::from(header.score) / 100_000.0)],
                 max_combo: 100,
+                ..Rating::default()
             }
         }
     }
@@ -1152,6 +1166,52 @@ mod tests {
         assert_eq!(rater.loads.load(Ordering::Relaxed), 2);
         assert_eq!(grown[2].pp, [Some(300.0)]);
         assert_eq!(cache.plays.len(), 3);
+    }
+
+    #[test]
+    fn plays_on_loved_2b_maps_are_left_out_and_stay_in_the_cache() {
+        struct TwoB(AtomicUsize);
+
+        impl Rater for TwoB {
+            type Map = ();
+
+            fn formulas(&self) -> String {
+                "two b".to_owned()
+            }
+
+            fn load(&self, _: &Path) -> Option<()> {
+                self.0.fetch_add(1, Ordering::Relaxed);
+                Some(())
+            }
+
+            fn rate(&self, _: &(), header: &ReplayHeader) -> Rating {
+                Rating {
+                    pp: vec![Some(1.0)],
+                    stars: vec![Some(12.0)],
+                    max_combo: 100,
+                    two_b: header.beatmap_md5.starts_with("two"),
+                }
+            }
+        }
+
+        let catalog = catalog(&[
+            ("two-loved", MapStatus::Loved, 0),
+            ("one-loved", MapStatus::Loved, 0),
+            ("two-ranked", MapStatus::Ranked, 0),
+        ]);
+        let replays = [
+            replay("two-loved", 0, 100_000, Some(1.0), 2_000),
+            replay("one-loved", 0, 200_000, Some(1.0), 2_000),
+            replay("two-ranked", 0, 300_000, Some(1.0), 2_000),
+        ];
+        let rater = TwoB(AtomicUsize::new(0));
+        let mut cache = RatedPlays::default();
+        for _ in 0..2 {
+            let rated = plays(Path::new("/osu"), &replays, &catalog, &rater, &mut cache);
+            assert_eq!(rated.iter().map(|play| play.id).collect::<Vec<_>>(), [1, 2]);
+        }
+        assert_eq!(cache.plays.len(), 3);
+        assert_eq!(rater.0.load(Ordering::Relaxed), 3);
     }
 
     #[test]
@@ -1436,6 +1496,33 @@ mod tests {
             assert_eq!(shown(&stars.pass), both);
         }
         assert_eq!(without.loved, super::LovedStars::default());
+    }
+
+    #[test]
+    fn a_play_that_jumps_many_stars_shows_only_the_top_one() {
+        let star = |play, stars| starred(play, &[stars], false, false);
+        let five = build(
+            &[star(play(0, "a", 0, 100, 100, &[150.0]), 5.2)],
+            &ONE,
+            &sum,
+        );
+        assert_eq!(reached(&five.stars_then.pass).len(), 5);
+        let plays = [
+            star(play(0, "a", 0, 100, 100, &[150.0]), 2.2),
+            star(play(1, "b", 0, 100, 200, &[150.0]), 8.2),
+            star(play(2, "c", 0, 100, 300, &[150.0]), 262.5),
+            star(play(3, "d", 0, 100, 400, &[150.0]), 263.5),
+        ];
+        let shown = [
+            (1, 0, 100),
+            (2, 0, 100),
+            (8, 1, 200),
+            (262, 2, 300),
+            (263, 3, 400),
+        ];
+        let timeline = build(&plays, &ONE, &sum);
+        assert_eq!(reached(&timeline.stars_then.pass), shown);
+        assert_eq!(reached(&timeline.stars_now.pass), shown);
     }
 
     #[test]
@@ -1997,6 +2084,7 @@ mod tests {
                     pp: vec![Some(f64::NAN), Some(f64::NEG_INFINITY), Some(80.0)],
                     stars: vec![Some(f64::INFINITY), Some(4.0), None],
                     max_combo: 100,
+                    ..Rating::default()
                 }
             }
         }

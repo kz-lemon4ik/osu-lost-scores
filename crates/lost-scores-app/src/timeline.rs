@@ -704,6 +704,7 @@ pub(crate) mod tests {
                 pp: vec![Some(pp), Some(pp / 2.0)],
                 stars: vec![Some(pp / 100.0), Some(pp / 50.0)],
                 max_combo: u32::from(header.max_combo) + 10,
+                two_b: false,
             }
         }
     }
@@ -1004,7 +1005,7 @@ pub(crate) mod tests {
     fn loved_plays_are_kept_in_stars_of_their_own() {
         let replays = [
             played("a", 150_000, 5_000, "Ranked"),
-            played("l", 600_000, 6_000, "Loved"),
+            played("l", 400_000, 6_000, "Loved"),
         ];
         let catalog = on_maps(&[("a", 11, MapStatus::Ranked), ("l", 12, MapStatus::Loved)]);
         let saved = told(&replays, &catalog);
