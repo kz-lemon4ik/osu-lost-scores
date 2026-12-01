@@ -15,6 +15,7 @@ use crate::timeline::{Coverage, MonthPlays, SavedTimeline};
 
 use crate::pipeline::PotentialResult;
 use crate::rows::{LostRow, OnlineRow};
+use crate::session;
 use crate::setup;
 
 pub const VERSION: u32 = 1;
@@ -283,7 +284,8 @@ pub fn load(folder: &Path) -> Result<SavedScan> {
 }
 
 pub fn submission(folder: &Path, server: &str) -> Option<Sent> {
-    let sent: Sent = serde_json::from_slice(&fs::read(folder.join(SUBMISSION)).ok()?).ok()?;
+    let mut sent: Sent = serde_json::from_slice(&fs::read(folder.join(SUBMISSION)).ok()?).ok()?;
+    sent.server = session::server_now(&sent.server).to_owned();
     (sent.server == server.trim_end_matches('/')).then_some(sent)
 }
 
@@ -575,6 +577,22 @@ mod tests {
         assert_eq!(submission(&folder, "https://api.test"), None);
         forget(&folder).unwrap();
         assert!(folder.join("scan.json").is_file());
+    }
+
+    #[test]
+    fn a_scan_sent_to_the_earlier_address_of_the_server_is_still_sent() {
+        let dir = tempfile::tempdir().unwrap();
+        let folder = save(dir.path(), &scan(1_700_000_000)).unwrap();
+        let answer = Submission {
+            id: "abc".into(),
+            visibility: "public".into(),
+            status: "verified".into(),
+        };
+        remember(&folder, &Sent::new(&answer, "https://lost.lemon4ik.kz")).unwrap();
+        let sent = submission(&folder, osu_api::SERVER_URL).unwrap();
+        assert_eq!(sent.id, "abc");
+        assert_eq!(sent.server, osu_api::SERVER_URL);
+        assert_eq!(submission(&folder, "https://api.test"), None);
     }
 
     #[test]

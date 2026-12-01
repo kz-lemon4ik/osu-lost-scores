@@ -15,8 +15,20 @@ pub struct Session {
     pub server: String,
 }
 
+const EARLIER_SERVER: &str = "https://lost.lemon4ik.kz";
+
+pub fn server_now(saved: &str) -> &str {
+    if saved.trim_end_matches('/') == EARLIER_SERVER {
+        osu_api::SERVER_URL
+    } else {
+        saved
+    }
+}
+
 pub fn load(path: &Path) -> Option<Session> {
-    serde_json::from_slice(&fs::read(path).ok()?).ok()
+    let mut session: Session = serde_json::from_slice(&fs::read(path).ok()?).ok()?;
+    session.server = server_now(&session.server).to_owned();
+    Some(session)
 }
 
 pub fn load_for(path: &Path, server: &str) -> Option<Session> {
@@ -70,5 +82,35 @@ mod tests {
         save(&path, &session()).unwrap();
         assert_eq!(load_for(&path, "https://api.test/"), Some(session()));
         assert_eq!(load_for(&path, "https://elsewhere.test"), None);
+    }
+
+    #[test]
+    fn a_login_at_the_earlier_address_of_the_server_stays_a_login() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("session.json");
+        for address in ["https://lost.lemon4ik.kz", "https://lost.lemon4ik.kz/"] {
+            let earlier = Session {
+                server: address.into(),
+                ..session()
+            };
+            save(&path, &earlier).unwrap();
+            let loaded = load_for(&path, osu_api::SERVER_URL).unwrap();
+            assert_eq!(loaded.server, osu_api::SERVER_URL);
+            assert_eq!(loaded.token, "tok");
+            assert_eq!(load(&path), Some(loaded));
+        }
+        for address in [
+            "https://api.test",
+            "http://lost.lemon4ik.kz",
+            "https://lost.lemon4ik.kz.evil.test",
+        ] {
+            let other = Session {
+                server: address.into(),
+                ..session()
+            };
+            save(&path, &other).unwrap();
+            assert_eq!(load(&path).unwrap().server, address);
+            assert_eq!(load_for(&path, osu_api::SERVER_URL), None, "{address}");
+        }
     }
 }

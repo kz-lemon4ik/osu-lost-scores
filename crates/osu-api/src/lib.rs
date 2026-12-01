@@ -15,7 +15,7 @@ pub const MAX_REPLAY: usize = 4 * 1024 * 1024;
 pub const MAX_PICTURE: usize = 4 * 1024 * 1024;
 const UPLOAD_BASE: Duration = Duration::from_secs(30);
 const SLOWEST_UPLOAD_BYTES_PER_SECOND: usize = 32 * 1024;
-pub const SERVER_URL: &str = "https://lost.lemon4ik.kz";
+pub const SERVER_URL: &str = "https://osu.scans.moe";
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Credentials {
