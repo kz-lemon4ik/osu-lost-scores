@@ -15,7 +15,7 @@ pub struct UserConfig {
     pub beatmap_directory: Option<String>,
 }
 
-pub const TERMS_VERSION: &str = "2026-11-29";
+pub const TERMS_VERSION: &str = "2026-12-01";
 pub const SCORES_TO_SHOW: RangeInclusive<u16> = 1..=100;
 const DEFAULT_SCORES_TO_SHOW: u16 = 10;
 
