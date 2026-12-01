@@ -119,6 +119,8 @@ pub enum ApiError {
     PictureQuota,
     #[error("the Lost Scores server takes no pictures from your account")]
     PicturesBlocked,
+    #[error("make a scan while you are logged in first")]
+    NoScan,
     #[error(
         "this picture is too big to share ({:.1} MB; the server takes 4 MB): set fewer Plays next to the pictures",
         megabytes(.bytes)
@@ -765,6 +767,7 @@ fn refusal(url: &str, response: Response) -> ApiError {
         (401, Some("login_required")) => ApiError::LoginRequired,
         (403, Some("not_your_scan")) => ApiError::NotYourScan,
         (403, Some("pictures_blocked")) => ApiError::PicturesBlocked,
+        (403, Some("no_scan")) => ApiError::NoScan,
         (409, Some("no_potential_top")) => ApiError::NoPotentialTop,
         (404, Some("not_found")) => ApiError::NotOnServer,
         (404, Some("no_such_play")) => ApiError::NoSuchPlay,
@@ -1392,7 +1395,8 @@ mod tests {
             .answer(401, r#"{"error":"login_required"}"#)
             .answer(409, r#"{"error":"quota"}"#)
             .answer(413, r#"{"error":"too_big"}"#)
-            .answer(403, r#"{"error":"pictures_blocked"}"#);
+            .answer(403, r#"{"error":"pictures_blocked"}"#)
+            .answer(403, r#"{"error":"no_scan"}"#);
         let mut api = server(fake).with_session("tok");
         let mut next = || api.upload_picture("badge", b"RIFF").unwrap_err();
         let paused = next();
@@ -1412,6 +1416,12 @@ mod tests {
         assert_eq!(
             blocked.to_string(),
             "the Lost Scores server takes no pictures from your account"
+        );
+        let without_scan = next();
+        assert!(matches!(without_scan, ApiError::NoScan));
+        assert_eq!(
+            without_scan.to_string(),
+            "make a scan while you are logged in first"
         );
         let huge = vec![0; MAX_PICTURE + 1];
         let too_big = server(Fake::default())
