@@ -6538,6 +6538,65 @@ mod tests {
         );
     }
 
+    fn no_pictures_after(before: impl Fn(&Session, &Path)) {
+        let (_window, session, root) = keyless(650.0);
+        let received = record_calls(&session);
+        let folder = scan_with_a_badge(&session, root.path());
+        assert_eq!(calls(&received, 1), ["tok submit the shown scan"]);
+        before(&session, &folder);
+        session.answered(&folder, Ok(Reply::Sent(answer("public", "unverified"))));
+        std::thread::sleep(std::time::Duration::from_millis(200));
+        let seen: Vec<String> = received
+            .try_iter()
+            .filter(|call| call.contains("picture"))
+            .collect();
+        assert!(seen.is_empty(), "{seen:?}");
+    }
+
+    #[test]
+    fn no_pictures_go_up_while_others_do() {
+        no_pictures_after(|session, _| session.uploading.set(true));
+    }
+
+    #[test]
+    fn no_pictures_go_up_for_a_scan_kept_private() {
+        no_pictures_after(|session, folder| {
+            session.publish_next.set(false);
+            session.answered(folder, Ok(Reply::Sent(answer("private", "unverified"))));
+        });
+    }
+
+    #[test]
+    fn no_pictures_go_up_for_the_answer_about_another_scan() {
+        no_pictures_after(|session, folder| {
+            let elsewhere = folder.with_file_name("2020-01-01_00-00-00Z");
+            std::fs::create_dir(&elsewhere).unwrap();
+            std::fs::write(elsewhere.join(crate::share::render::BADGE_FILE), png()).unwrap();
+            session.answered(&elsewhere, Ok(Reply::Sent(answer("public", "unverified"))));
+        });
+    }
+
+    #[test]
+    fn the_pictures_of_another_players_scan_do_not_wait_for_it() {
+        let (_window, session, root) = keyless(650.0);
+        let _received = record_calls(&session);
+        shown_replay_scan(&session, root.path(), None);
+        session.shown_player.set(Some(login().osu_id + 1));
+        session.publish_after_scan();
+        assert!(session.pictures_next.borrow().is_none());
+    }
+
+    #[test]
+    fn a_scan_that_could_not_be_sent_leaves_no_pictures_waiting() {
+        let (window, session, root) = keyless(650.0);
+        shown_replay_scan(&session, root.path(), None);
+        session.shown_player.set(Some(login().osu_id));
+        begin(&session);
+        session.publish_after_scan();
+        assert!(!window.global::<State>().get_sending());
+        assert!(session.pictures_next.borrow().is_none());
+    }
+
     #[test]
     fn the_pictures_of_a_scan_already_sent_go_up_at_once() {
         let (_window, session, root) = keyless(650.0);
