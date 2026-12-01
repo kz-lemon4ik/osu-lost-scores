@@ -73,7 +73,7 @@ pub struct ShareImage {
     pub path: PathBuf,
 }
 
-pub const PICTURES_VERSION: u32 = 5;
+pub const PICTURES_VERSION: u32 = 6;
 const VERSION_FILE: &str = "pictures.version";
 
 pub fn drawn_version(folder: &Path) -> u32 {
@@ -533,6 +533,7 @@ pub fn lane_items(
                             note: play.note.as_str().into(),
                             loved: play.loved,
                             overweighted: play.overweighted,
+                            fair: play.fair,
                             sheet: sheet(play),
                             mods: ModelRc::new(VecModel::from(
                                 play.mods

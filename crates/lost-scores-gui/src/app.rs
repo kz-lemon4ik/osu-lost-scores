@@ -4833,14 +4833,7 @@ mod tests {
         let shown = |label: &str| {
             i_slint_backend_testing::ElementHandle::find_by_accessible_label(&window, label).count()
         };
-        for label in [
-            "lost pp",
-            "pp from reworks",
-            "peak pp",
-            "1,200",
-            "Pictures",
-            "My page",
-        ] {
+        for label in ["lost", "reworks", "peak", "1,200", "Pictures", "My page"] {
             assert_eq!(shown(label), 1, "{label}");
         }
         for label in [
@@ -4867,7 +4860,7 @@ mod tests {
         .next()
         .unwrap();
         let end = card.absolute_position().x + card.size().width;
-        let order = ["peak pp", "lost pp", "pp from reworks"].map(place);
+        let order = ["peak", "lost", "reworks"].map(place);
         for two in order.windows(2) {
             assert!(two[0].0.x + two[0].1.width < two[1].0.x);
             assert!((two[0].0.y - two[1].0.y).abs() < 1.0);

@@ -47,11 +47,18 @@ component CornerMark inherits Rectangle {
 export component CornerMarks inherits HorizontalLayout {
     in property <bool> loved;
     in property <bool> overweighted;
-    out property <length> room: (root.loved ? 18px : 0px) + (root.overweighted ? 18px : 0px);
+    in property <bool> fair;
+    out property <length> room: (root.loved ? 18px : 0px) + (root.overweighted ? 18px : 0px) + (root.fair ? 18px : 0px);
+    out property <string> tip: (root.overweighted ? "Overweighted map" : "") + (root.overweighted && root.fair ? ", " : "") + (root.fair ? "First without overweighted" : "") + (root.loved && (root.overweighted || root.fair) ? ", " : "") + (root.loved ? "Loved map" : "");
     if root.overweighted: CornerMark {
         icon: @image-url("../assets/i-weight.svg");
         tone: T.warn;
         name: "Overweighted map";
+    }
+    if root.fair: CornerMark {
+        icon: @image-url("../assets/i-feather.svg");
+        tone: #ffffff;
+        name: "First without overweighted";
     }
     if root.loved: CornerMark {
         icon: @image-url("../assets/i-heart.svg");

@@ -1570,29 +1570,55 @@ mod tests {
         state.set_has_results(true);
         settle();
         assert_eq!((shown("#14,856"), shown("8,557 pp")), (0, 0));
-        assert_eq!(shown("lost pp"), 1);
+        assert_eq!((shown("lost"), shown("lost pp")), (1, 0));
     }
 
     #[test]
-    fn loved_and_overweighted_stand_in_the_corner_of_the_card() {
+    fn the_badge_names_its_numbers_like_the_card() {
+        i_slint_backend_testing::init_no_event_loop();
+        let badge = crate::ShareBadge::new().unwrap();
+        badge.set_peak("9,000".into());
+        badge.set_lost("+54.2".into());
+        badge.set_reworks("+1,181".into());
+        badge.show().unwrap();
+        settle();
+        let shown = |label: &str| ElementHandle::find_by_accessible_label(&badge, label).count();
+        for label in ["peak", "lost", "reworks"] {
+            assert_eq!(shown(label), 1, "{label}");
+        }
+        for label in ["peak pp", "lost pp", "pp from reworks"] {
+            assert_eq!(shown(label), 0, "{label}");
+        }
+    }
+
+    #[test]
+    fn the_marks_of_a_play_stand_in_the_corner_of_the_card() {
+        const MARKS: [&str; 3] = [
+            "Overweighted map",
+            "First without overweighted",
+            "Loved map",
+        ];
         i_slint_backend_testing::init_no_event_loop();
         let window = milestones_window(1440.0, 900.0);
         let state = window.global::<State>();
-        let card = |loved: bool, overweighted: bool| {
+        let card = |loved: bool, overweighted: bool, fair: bool| {
             lanes_of_cards(vec![ShareMilestonePlay {
                 title: "A title that is far too long for the card it stands on and more".into(),
                 version: "Insane".into(),
                 loved,
                 overweighted,
+                fair,
                 beatmap_id: 5,
                 ..Default::default()
             }])
         };
         let find = |label: &str| ElementHandle::find_by_accessible_label(&window, label).next();
-        state.set_history_lanes(card(false, false));
+        state.set_history_lanes(card(false, false, false));
         settle();
-        assert!(find("Loved map").is_none() && find("Overweighted map").is_none());
-        state.set_history_lanes(card(true, true));
+        for label in MARKS {
+            assert!(find(label).is_none(), "{label}");
+        }
+        state.set_history_lanes(card(true, true, true));
         settle();
         let frame = ElementHandle::find_by_element_type_name(&window, "MilestoneCard")
             .next()
@@ -1612,14 +1638,17 @@ mod tests {
                 ),
             });
         i_slint_backend_testing::mock_elapsed_time(std::time::Duration::from_millis(600));
-        assert_eq!(tips.get_text(), "Overweighted map, Loved map");
+        assert_eq!(
+            tips.get_text(),
+            "Overweighted map, First without overweighted, Loved map"
+        );
         let title = find("A title that is far too long for the card it stands on and more")
             .filter(|found| found.accessible_role() == Some(AccessibleRole::Text));
-        for label in ["Loved map", "Overweighted map"] {
+        for label in MARKS {
             let mark = find(label).unwrap_or_else(|| panic!("no {label}"));
             let place = mark.absolute_position();
             assert!(place.y - top <= 16.0, "{label} {}", place.y - top);
-            assert!(right - (place.x + mark.size().width) <= 40.0, "{label}");
+            assert!(right - (place.x + mark.size().width) <= 58.0, "{label}");
             if let Some(title) = &title {
                 assert!(title.absolute_position().x + title.size().width <= place.x);
             }
@@ -2510,7 +2539,7 @@ mod tests {
         state.set_history_lanes(lanes_of_cards(vec![ShareMilestonePlay {
             title: "Song".into(),
             version: "Insane".into(),
-            note: "first without overweighted".into(),
+            note: "deleted by osu!".into(),
             beatmap_id: 5,
             ..Default::default()
         }]));
@@ -2520,7 +2549,7 @@ mod tests {
                 .next()
                 .unwrap_or_else(|| panic!("no {label}"))
         };
-        let note = found("first without overweighted");
+        let note = found("deleted by osu!");
         let card = ElementHandle::find_by_element_type_name(&window, "MilestoneCard")
             .next()
             .unwrap();

@@ -617,17 +617,17 @@ export component ShareBadge inherits Window {
                 alignment: start;
                 if root.peak != "": BadgeStat {
                     value: root.peak;
-                    label: "peak pp";
+                    label: "peak";
                     tone: T.up;
                 }
                 if root.lost != "": BadgeStat {
                     value: root.lost;
-                    label: "lost pp";
+                    label: "lost";
                     tone: T.lost;
                 }
                 if root.reworks != "": BadgeStat {
                     value: root.reworks;
-                    label: "pp from reworks";
+                    label: "reworks";
                     tone: root.reworks-tone == 1 ? T.up : root.reworks-tone == 2 ? T.down : #ffffff;
                 }
             }
@@ -664,6 +664,7 @@ export struct ShareMilestonePlay {
     note: string,
     loved: bool,
     overweighted: bool,
+    fair: bool,
     sheet: int,
 }
 
@@ -746,6 +747,7 @@ export component MilestonePlayView inherits Rectangle {
         y: 8px;
         loved: root.play.loved;
         overweighted: root.play.overweighted;
+        fair: root.play.fair;
     }
     if root.play.ring == 3: Text {
         x: 76px;

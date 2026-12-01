@@ -75,6 +75,7 @@ pub struct MilestonePlay {
     pub note: String,
     pub loved: bool,
     pub overweighted: bool,
+    pub fair: bool,
     pub first: Option<Box<SavedFirst>>,
 }
 
@@ -435,22 +436,13 @@ fn card(
         note: note(play, zone),
         loved: play.details.as_ref().is_some_and(|details| details.loved),
         overweighted: play.overweighted,
+        fair: false,
         first: Some(Box::new(play.clone())),
     }
 }
 
 fn fair(play: &SavedFirst) -> Option<&SavedFirst> {
     play.details.as_ref()?.without.as_ref()
-}
-
-const FAIR: &str = "first without overweighted";
-
-fn caption(card: &mut MilestonePlay) {
-    card.note = if card.note.is_empty() {
-        FAIR.to_owned()
-    } else {
-        format!("{} \u{b7} {FAIR}", card.note)
-    };
 }
 
 fn note(play: &SavedFirst, zone: &TimeZone) -> String {
@@ -538,7 +530,7 @@ pub fn lanes_of(
                 .map(|(play, ring)| card(play, ring, milestone, (scale, systems), zone))
                 .collect();
             if let Some(index) = fair {
-                caption(&mut cards[index]);
+                cards[index].fair = true;
             }
             if today.is_none() {
                 cards.push(MilestonePlay::default());
@@ -957,10 +949,10 @@ mod tests {
         .remove(0)
     }
 
-    fn captions(lane: &Lane) -> Vec<(Ring, &str, &str)> {
+    fn marked(lane: &Lane) -> Vec<(Ring, &str, bool)> {
         lane.plays
             .iter()
-            .map(|play| (play.ring, play.title.as_str(), play.note.as_str()))
+            .map(|play| (play.ring, play.title.as_str(), play.fair))
             .collect()
     }
 
@@ -969,11 +961,11 @@ mod tests {
         let fair = detailed(play(2, 500, JAN_2017 + 615 * DAY, 503.4, 492.0));
         let lane = lane_of(overweighted_first(fair.clone()), &[], &[]);
         assert_eq!(
-            captions(&lane),
+            marked(&lane),
             [
-                (Ring::First, "Song 1", ""),
-                (Ring::First, "Song 2", "first without overweighted"),
-                (Ring::Missing, "", ""),
+                (Ring::First, "Song 1", false),
+                (Ring::First, "Song 2", true),
+                (Ring::Missing, "", false),
             ]
         );
         assert!(lane.plays[0].overweighted && !lane.plays[1].overweighted);
@@ -981,11 +973,12 @@ mod tests {
         assert_eq!((card.then.as_str(), card.now.as_str()), ("503", "492"));
         assert_eq!(card.day, "8 Sep 2018");
         assert_eq!(card.first.as_deref(), Some(&fair));
-        assert_eq!((lane.lines(), super::extra_lines([&lane])), (1, 1));
+        assert_eq!((lane.lines(), super::extra_lines([&lane])), (0, 0));
+        assert!(card.note.is_empty());
     }
 
     #[test]
-    fn a_first_play_without_overweighted_maps_that_is_already_there_is_only_captioned() {
+    fn a_first_play_without_overweighted_maps_that_is_already_there_is_only_marked() {
         let later =
             |index: u32, days: i64| detailed(play(index, 500, JAN_2017 + days * DAY, 503.4, 492.0));
         let lane = lane_of(
@@ -994,20 +987,20 @@ mod tests {
             &[],
         );
         assert_eq!(
-            captions(&lane),
+            marked(&lane),
             [
-                (Ring::First, "Song 1", ""),
-                (Ring::Again, "Song 3", ""),
-                (Ring::Again, "Song 2", "first without overweighted"),
-                (Ring::Missing, "", ""),
+                (Ring::First, "Song 1", false),
+                (Ring::Again, "Song 3", false),
+                (Ring::Again, "Song 2", true),
+                (Ring::Missing, "", false),
             ]
         );
         let lane = lane_of(overweighted_first(later(2, 10)), &[], &[later(2, 10)]);
         assert_eq!(
-            captions(&lane),
+            marked(&lane),
             [
-                (Ring::First, "Song 1", ""),
-                (Ring::Today, "Song 2", "first without overweighted"),
+                (Ring::First, "Song 1", false),
+                (Ring::Today, "Song 2", true),
             ]
         );
     }
@@ -1027,8 +1020,8 @@ mod tests {
         deleted.deleted = true;
         let lane = lane_of(overweighted_first(deleted), &[], &[]);
         assert_eq!(
-            lane.plays[1].note,
-            "deleted by osu! \u{b7} first without overweighted"
+            (lane.plays[1].note.as_str(), lane.plays[1].fair),
+            ("deleted by osu!", true)
         );
     }
 

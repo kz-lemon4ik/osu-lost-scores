@@ -432,6 +432,7 @@ component MilestoneCard inherits Rectangle {
         y: 11px;
         loved: root.play.loved;
         overweighted: root.play.overweighted;
+        fair: root.play.fair;
     }
     if root.play.ring == 3: Text {
         x: 90px;
@@ -578,7 +579,7 @@ component MilestoneCard inherits Rectangle {
         y: 4px;
         width: corner.room + 12px;
         height: 28px;
-        tip: root.play.overweighted && root.play.loved ? "Overweighted map, Loved map" : root.play.overweighted ? "Overweighted map" : "Loved map";
+        tip: corner.tip;
         anchor: self.absolute-position;
         anchor-height: self.height;
         mouse-cursor: MouseCursor.pointer;

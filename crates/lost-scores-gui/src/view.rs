@@ -285,11 +285,15 @@ fn sentence(text: &str) -> String {
 }
 
 fn notes_of(sheet: &Sheet) -> String {
-    match (sheet.first.overweighted, sheet.note.is_empty()) {
-        (true, true) => "overweighted map".to_owned(),
-        (true, false) => format!("overweighted map \u{b7} {}", sheet.note),
-        (false, _) => sheet.note.clone(),
-    }
+    [
+        sheet.first.overweighted.then_some("overweighted map"),
+        (!sheet.note.is_empty()).then_some(sheet.note.as_str()),
+        sheet.fair.then_some("first without overweighted"),
+    ]
+    .into_iter()
+    .flatten()
+    .collect::<Vec<_>>()
+    .join(" \u{b7} ")
 }
 
 pub fn milestone_info(sheet: &Sheet, zone: &TimeZone) -> ScoreInfo {
@@ -473,6 +477,7 @@ mod tests {
             first,
             scale,
             note: String::new(),
+            fair: false,
         }
     }
 
@@ -526,6 +531,20 @@ mod tests {
         noted.first.beatmap_id = 0;
         let shown = milestone_info(&noted, &TimeZone::UTC);
         assert_eq!(shown.kept, "Overweighted map \u{b7} earlier: 5 Sep 2018");
+        noted.fair = true;
+        let shown = milestone_info(&noted, &TimeZone::UTC);
+        assert_eq!(
+            shown.kept,
+            "Overweighted map \u{b7} earlier: 5 Sep 2018 \u{b7} first without overweighted"
+        );
+        noted.first.overweighted = false;
+        let shown = milestone_info(&noted, &TimeZone::UTC);
+        assert_eq!(
+            shown.kept,
+            "Earlier: 5 Sep 2018 \u{b7} first without overweighted"
+        );
+        noted.fair = false;
+        noted.first.overweighted = true;
         noted.note = String::new();
         let shown = milestone_info(&noted, &TimeZone::UTC);
         assert_eq!(shown.kept, "Overweighted map");

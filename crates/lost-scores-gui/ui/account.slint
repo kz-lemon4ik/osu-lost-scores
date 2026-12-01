@@ -357,17 +357,17 @@ component Profile inherits HorizontalLayout {
             alignment: start;
             if State.summary-peak != "": SummaryStat {
                 value: State.summary-peak;
-                label: "peak pp";
+                label: "peak";
                 tone: T.up;
             }
             if State.summary-lost != "": SummaryStat {
                 value: State.summary-lost;
-                label: "lost pp";
+                label: "lost";
                 tone: T.lost;
             }
             if State.summary-reworks != "": SummaryStat {
                 value: State.summary-reworks;
-                label: "pp from reworks";
+                label: "reworks";
                 tone: State.summary-reworks-tone == 1 ? T.up : State.summary-reworks-tone == 3 ? T.down : #ffffff;
             }
         }
