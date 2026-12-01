@@ -126,6 +126,7 @@ struct Session {
     publish_next: Cell<bool>,
     quiet_next: Cell<bool>,
     replays_next: RefCell<Option<PathBuf>>,
+    pictures_next: RefCell<Option<PathBuf>>,
     replays_running: RefCell<Option<(PathBuf, Arc<AtomicBool>)>>,
     replays_turned_away: RefCell<Vec<PathBuf>>,
     top_rows: RefCell<Vec<usize>>,
@@ -222,6 +223,7 @@ impl Session {
             publish_next: Cell::new(false),
             quiet_next: Cell::new(false),
             replays_next: RefCell::new(None),
+            pictures_next: RefCell::new(None),
             replays_running: RefCell::new(None),
             replays_turned_away: RefCell::new(Vec::new()),
             top_rows: RefCell::new(Vec::new()),
@@ -1303,24 +1305,31 @@ impl Session {
         let Some(folder) = self.folder.borrow().clone() else {
             return;
         };
-        if self.shown_player.get() == Some(login.osu_id) && !self.uploading.get() {
-            let images = images_in(&folder);
-            if !images.is_empty() {
-                self.upload_all(images, true);
-            }
-        }
+        let own = self.shown_player.get() == Some(login.osu_id);
         if self.shown_sent().is_some() {
+            if own {
+                self.send_pictures(&folder);
+            }
             return;
         }
         let wanted = !self.top_rows.borrow().is_empty();
         self.quiet_next.set(true);
         self.publish_next.set(true);
+        *self.pictures_next.borrow_mut() = own.then(|| folder.clone());
         *self.replays_next.borrow_mut() = wanted.then_some(folder);
         self.submit_scan();
         if !self.window.global::<State>().get_sending() {
             self.quiet_next.set(false);
             self.publish_next.set(false);
             self.replays_next.borrow_mut().take();
+            self.pictures_next.borrow_mut().take();
+        }
+    }
+
+    fn send_pictures(&self, folder: &Path) {
+        let images = images_in(folder);
+        if !self.uploading.get() && !images.is_empty() {
+            self.upload_all(images, true, folder);
         }
     }
 
@@ -1479,6 +1488,7 @@ impl Session {
         self.window.global::<State>().set_sending(false);
         let quiet = self.quiet_next.replace(false);
         let replays = self.replays_next.borrow_mut().take().as_deref() == Some(folder);
+        let pictures = self.pictures_next.borrow_mut().take().as_deref() == Some(folder);
         let publish_next =
             self.publish_next.replace(false) && self.folder.borrow().as_deref() == Some(folder);
         let Some(login) = self.sending_login() else {
@@ -1506,6 +1516,9 @@ impl Session {
                         if replays {
                             *self.replays_next.borrow_mut() = Some(folder.to_path_buf());
                         }
+                        if pictures {
+                            *self.pictures_next.borrow_mut() = Some(folder.to_path_buf());
+                        }
                         self.quiet_next.set(quiet);
                         self.send_about(Call::Publish);
                     }
@@ -1513,6 +1526,9 @@ impl Session {
                         self.log(&format!("{done}: {}", sent.id));
                         if !quiet {
                             self.toast(done);
+                        }
+                        if send::published(&sent) && pictures {
+                            self.send_pictures(folder);
                         }
                         if send::published(&sent) && replays {
                             self.queue_top_replays(folder);
@@ -1739,15 +1755,16 @@ impl Session {
         }
         let images = self.choices.borrow().all().to_vec();
         if !images.is_empty() {
-            self.upload_all(images, false);
+            let folder = self.folder.borrow().clone().unwrap_or_default();
+            self.upload_all(images, false, &folder);
         }
     }
 
-    fn upload_all(self: &Rc<Self>, images: Vec<ShareImage>, quiet: bool) {
+    fn upload_all(&self, images: Vec<ShareImage>, quiet: bool, folder: &Path) {
         let Some(login) = self.sending_login() else {
             return;
         };
-        let folder = self.folder.borrow().clone().unwrap_or_default();
+        let folder = folder.to_path_buf();
         self.uploading.set(true);
         let total = images.len();
         let count = match total {
@@ -6470,20 +6487,108 @@ mod tests {
         std::fs::write(folder.join(crate::share::render::BADGE_FILE), png()).unwrap();
         session.shown_player.set(Some(login().osu_id));
         session.publish_after_scan();
-        assert_eq!(
-            calls(&received, 3),
-            [
-                "tok picture badge true",
-                "tok picture lost true",
-                "tok submit the shown scan"
-            ]
-        );
+        assert_eq!(calls(&received, 1), ["tok submit the shown scan"]);
         session.answered(&folder, Ok(Reply::Sent(answer("private", "unverified"))));
         assert_eq!(calls(&received, 1), ["tok publish abc"]);
         session.answered(&folder, Ok(Reply::Sent(answer("public", "unverified"))));
         let sent = history::submission(&folder, &login().server).unwrap();
         assert_eq!(sent.queued.into_iter().collect::<Vec<_>>(), [0, 1]);
-        assert_eq!(calls(&received, 1), ["tok replay abc 0"]);
+        assert_eq!(
+            calls(&received, 3),
+            [
+                "tok picture badge true",
+                "tok picture lost true",
+                "tok replay abc 0"
+            ]
+        );
+    }
+
+    fn scan_with_a_badge(session: &std::rc::Rc<Session>, root: &Path) -> PathBuf {
+        let folder = shown_replay_scan(session, root, None);
+        std::fs::write(folder.join(crate::share::render::BADGE_FILE), png()).unwrap();
+        session.shown_player.set(Some(login().osu_id));
+        session.publish_after_scan();
+        folder
+    }
+
+    #[test]
+    fn the_pictures_of_a_scan_the_server_did_not_take_stay_here() {
+        let (_window, session, root) = keyless(650.0);
+        let received = record_calls(&session);
+        let folder = scan_with_a_badge(&session, root.path());
+        assert_eq!(calls(&received, 1), ["tok submit the shown scan"]);
+        session.answered(
+            &folder,
+            Err(ApiError::Server("the server is away".to_owned()).into()),
+        );
+        assert!(calls(&received, 0).is_empty());
+        let folder = scan_with_a_badge(&session, root.path());
+        assert_eq!(calls(&received, 1), ["tok submit the shown scan"]);
+        session.answered(&folder, Ok(Reply::Sent(answer("private", "unverified"))));
+        assert_eq!(calls(&received, 1), ["tok publish abc"]);
+        session.answered(
+            &folder,
+            Err(ApiError::Server("the server is away".to_owned()).into()),
+        );
+        assert!(calls(&received, 0).is_empty());
+        session.answered(&folder, Ok(Reply::Sent(answer("public", "unverified"))));
+        assert!(
+            calls(&received, 0).is_empty(),
+            "a later publish is not the end of a scan"
+        );
+    }
+
+    #[test]
+    fn the_pictures_of_a_scan_already_sent_go_up_at_once() {
+        let (_window, session, root) = keyless(650.0);
+        let received = record_calls(&session);
+        let sent = history::Sent::new(&answer("public", "verified"), &login().server);
+        let folder = shown_replay_scan(&session, root.path(), Some(sent));
+        std::fs::write(folder.join(crate::share::render::BADGE_FILE), png()).unwrap();
+        session.shown_player.set(Some(login().osu_id));
+        assert_eq!(calls(&received, 1), ["tok list"]);
+        session.publish_after_scan();
+        assert_eq!(calls(&received, 1), ["tok picture badge true"]);
+        session.uploading.set(false);
+        session.shown_player.set(Some(login().osu_id + 1));
+        session.publish_after_scan();
+        assert!(calls(&received, 0).is_empty(), "another player's pictures");
+    }
+
+    #[test]
+    fn the_pictures_belong_to_the_scan_that_was_sent_whatever_is_open_by_then() {
+        let (_window, session, root) = keyless(650.0);
+        let received = record_calls(&session);
+        let folder = scan_with_a_badge(&session, root.path());
+        assert_eq!(calls(&received, 1), ["tok submit the shown scan"]);
+        session.answered(&folder, Ok(Reply::Sent(answer("private", "unverified"))));
+        assert_eq!(calls(&received, 1), ["tok publish abc"]);
+        let mut other = replay_scan();
+        other.made_at += 60;
+        let elsewhere = history::save(root.path(), &other).unwrap();
+        session.show_scan(0, Some(elsewhere.clone()), &other);
+        session.answered(&folder, Ok(Reply::Sent(answer("public", "unverified"))));
+        let seen = calls(&received, 2);
+        assert_eq!(seen[0], "tok picture badge true");
+        session.uploaded_all(
+            &[(
+                "Badge",
+                Ok(osu_api::Picture {
+                    url: "http://server/i/7/badge.webp".to_owned(),
+                    page: "http://server/pictures/7".to_owned(),
+                }),
+            )],
+            true,
+            &folder,
+        );
+        assert_eq!(
+            session
+                .pictures_page
+                .borrow()
+                .as_ref()
+                .map(|(of, _)| of.clone()),
+            Some(folder)
+        );
     }
 
     #[test]
