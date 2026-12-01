@@ -164,6 +164,9 @@ impl ScanState {
         self.done = true;
         self.status = match reason {
             Some(reason) => format!("Scan finished. {reason}"),
+            None if lost_total == 1 => {
+                format!("Found 1 lost play, {lost_ranked} on ranked maps")
+            }
             None => format!("Found {lost_total} lost plays, {lost_ranked} on ranked maps"),
         };
         if images {
@@ -677,6 +680,8 @@ mod tests {
         assert_eq!(state.phase, Phase::Idle);
         assert_eq!(state.progress, 1.0);
         assert_eq!(state.status, "Found 340 lost plays, 238 on ranked maps");
+        state.finish(1, 1, false, None);
+        assert_eq!(state.status, "Found 1 lost play, 1 on ranked maps");
         assert!(state.can_start(true));
     }
 }

@@ -60,6 +60,32 @@ mod tests {
     }
 
     #[test]
+    fn a_tile_names_one_play_in_the_singular() {
+        i_slint_backend_testing::init_no_event_loop();
+        let window = MainWindow::new().unwrap();
+        window.show().unwrap();
+        window.window().set_size(LogicalSize::new(650.0, 900.0));
+        let state = window.global::<State>();
+        state.set_has_results(true);
+        let shown = |text: &str| {
+            ElementHandle::find_by_accessible_label(&window, text)
+                .next()
+                .is_some()
+        };
+        for (count, caption, other) in [
+            (1, "lost play", "lost plays"),
+            (2, "lost plays", "lost play"),
+            (0, "lost plays", "lost play"),
+        ] {
+            state.set_lost_count(count);
+            state.set_tile_lost(count.to_string().into());
+            i_slint_backend_testing::mock_elapsed_time(std::time::Duration::from_secs(1));
+            assert!(shown(caption), "{count}");
+            assert!(!shown(other), "{count}");
+        }
+    }
+
+    #[test]
     fn clicks_do_not_reach_the_controls_under_the_results_overlay() {
         i_slint_backend_testing::init_integration_test_with_mock_time();
         let window = MainWindow::new().unwrap();

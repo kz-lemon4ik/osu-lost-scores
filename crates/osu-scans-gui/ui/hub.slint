@@ -172,7 +172,7 @@ export component Roster inherits HorizontalLayout {
         title: "Lost scores";
         ready: State.has-results;
         value: State.has-results ? State.tile-lost : "";
-        caption: State.has-results ? "lost plays" : "scan first";
+        caption: !State.has-results ? "scan first" : State.lost-count == 1 ? "lost play" : "lost plays";
         selected: root.two-columns && State.feature == 1;
         clicked => {
             if (root.two-columns) {
