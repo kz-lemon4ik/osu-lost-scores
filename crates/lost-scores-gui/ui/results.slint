@@ -1141,7 +1141,7 @@ export component ResultsPanel inherits Rectangle {
         }
         Rectangle {
             vertical-stretch: 1;
-            if State.empty-title != "": EmptyState {
+            if State.has-results && State.empty-title != "": EmptyState {
                 width: root.table-width;
                 height: parent.height;
                 title: State.empty-title;

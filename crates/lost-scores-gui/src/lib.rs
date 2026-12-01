@@ -950,6 +950,7 @@ mod tests {
         let scans = Rc::new(Cell::new(0));
         let started = scans.clone();
         state.on_start_scan(move || started.set(started.get() + 1));
+        state.set_empty_title("No lost plays".into());
         let shown = |text: &str| ElementHandle::find_by_accessible_label(&window, text).count();
         for (feature, lost_scores) in [(2, false), (0, true), (4, false)] {
             state.set_has_results(false);
@@ -957,6 +958,7 @@ mod tests {
             state.set_show_results(lost_scores);
             settle();
             assert_eq!(shown("No scan yet"), 1, "{feature}");
+            assert_eq!(shown("No lost plays"), 0, "{feature}");
             activate(&window, "Scan now");
         }
         state.set_show_results(false);
