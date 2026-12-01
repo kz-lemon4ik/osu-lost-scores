@@ -473,8 +473,9 @@ pub fn view(timeline: &SavedTimeline, zone: &TimeZone) -> Option<TimelineView> {
         rework_bars[index].divider = ESTIMATES;
     }
     let helped = changes.iter().filter(|change| change.1).count();
-    let net: f64 = changes.iter().map(|change| change.0).sum();
-    let net_mark = about(changes.iter().any(|change| change.3));
+    let net = changes.iter().fold(0.0, |sum, change| sum + change.0);
+    let estimated = timeline.partial || changes.iter().any(|change| change.3);
+    let net_mark = about(estimated && net.abs() >= 0.5);
     let worst = changes.iter().min_by(|a, b| a.0.total_cmp(&b.0));
     let rework_title = if net < 0.0 {
         format!("Reworks took {net_mark}{} pp from you", thousands(-net))
@@ -947,6 +948,26 @@ mod tests {
         assert_eq!(shown.rework_bars[2].text, "\u{2248}+100");
         assert_eq!(shown.rework_bars[1].text, "+200");
         assert_eq!(shown.rework_title, "Reworks took \u{2248}100 pp from you");
+    }
+
+    #[test]
+    fn the_title_of_the_reworks_marks_an_estimate_like_the_number_above_it() {
+        let title = |partial: bool, after: f64| {
+            let mut shown = timeline();
+            shown.partial = partial;
+            shown.reworks = vec![ReworkChange {
+                system: 3,
+                time: 1_600_000_000,
+                before: 1000.0,
+                after,
+                moved: Vec::new(),
+            }];
+            view(&shown, &TimeZone::UTC).unwrap().rework_title
+        };
+        assert_eq!(title(true, 800.0), "Reworks took \u{2248}200 pp from you");
+        assert_eq!(title(true, 1200.0), "Reworks gave you \u{2248}200 pp");
+        assert_eq!(title(false, 800.0), "Reworks took 200 pp from you");
+        assert_eq!(title(true, 1000.0), "Reworks gave you 0 pp");
     }
 
     #[test]
