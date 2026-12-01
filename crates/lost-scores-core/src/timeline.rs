@@ -196,7 +196,7 @@ pub struct Rating {
     pub stars: Vec<Option<f64>>,
     pub max_combo: u32,
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
-    pub two_b: bool,
+    pub odd: bool,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
@@ -279,7 +279,7 @@ pub fn plays<R: Rater>(
                                 pp: finite(rating.pp),
                                 stars: finite(rating.stars),
                                 max_combo: rating.max_combo,
-                                two_b: rating.two_b,
+                                odd: rating.odd,
                             }
                         }
                     };
@@ -301,7 +301,7 @@ pub fn plays<R: Rater>(
             let loved = catalog
                 .get(&header.beatmap_md5)
                 .is_some_and(|info| info.status == MapStatus::Loved);
-            (!loved || !rating.two_b).then(|| TimelinePlay {
+            (!loved || !rating.odd).then(|| TimelinePlay {
                 id: index,
                 md5: header.beatmap_md5.clone(),
                 group: reference_mod_bits(header.mods),
@@ -1169,7 +1169,7 @@ mod tests {
     }
 
     #[test]
-    fn plays_on_loved_2b_maps_are_left_out_and_stay_in_the_cache() {
+    fn plays_on_odd_loved_maps_are_left_out_and_stay_in_the_cache() {
         struct TwoB(AtomicUsize);
 
         impl Rater for TwoB {
@@ -1189,7 +1189,7 @@ mod tests {
                     pp: vec![Some(1.0)],
                     stars: vec![Some(12.0)],
                     max_combo: 100,
-                    two_b: header.beatmap_md5.starts_with("two"),
+                    odd: header.beatmap_md5.starts_with("two"),
                 }
             }
         }

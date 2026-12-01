@@ -124,6 +124,7 @@ pub struct Score {
 pub struct Map {
     older: rosu_pp::Beatmap,
     live: rosu_pp_live::Beatmap,
+    broken_timing: bool,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -138,11 +139,16 @@ impl Map {
         Ok(Self {
             older: rosu_pp::Beatmap::from_bytes(bytes)?,
             live: rosu_pp_live::Beatmap::from_bytes(bytes)?,
+            broken_timing: breaks_timing(&String::from_utf8_lossy(bytes)),
         })
     }
 
     pub fn from_path(path: impl AsRef<Path>) -> io::Result<Self> {
         Self::from_bytes(&std::fs::read(path)?)
+    }
+
+    pub const fn broken_timing(&self) -> bool {
+        self.broken_timing
     }
 
     pub fn two_b(&self) -> bool {
@@ -160,6 +166,26 @@ impl Map {
         }
         overlaps * TWO_B_SHARE >= objects.len().max(1)
     }
+}
+
+const SHORTEST_BEAT: f64 = 6.0;
+const LONGEST_BEAT: f64 = 60_000.0;
+
+fn breaks_timing(text: &str) -> bool {
+    text.lines()
+        .map(str::trim)
+        .skip_while(|line| *line != "[TimingPoints]")
+        .skip(1)
+        .take_while(|line| !line.starts_with('['))
+        .any(|line| {
+            let fields: Vec<&str> = line.split(',').map(str::trim).collect();
+            let sets_the_beat = fields.get(6).is_none_or(|flag| *flag == "1");
+            fields
+                .get(1)
+                .filter(|_| sets_the_beat && !line.starts_with("//"))
+                .and_then(|beat| beat.parse::<f64>().ok())
+                .is_some_and(|beat| beat != 0.0 && !(SHORTEST_BEAT..=LONGEST_BEAT).contains(&beat))
+        })
 }
 
 const SAME_MOMENT: f64 = 2.0;

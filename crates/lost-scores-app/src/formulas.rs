@@ -15,7 +15,7 @@ impl Rater for Losu {
 
     fn formulas(&self) -> String {
         format!(
-            "losu-pp {VERSION}, {} systems, live {}, stars, 2b",
+            "losu-pp {VERSION}, {} systems, live {}, stars, odd",
             System::ALL.len(),
             lost_scores_core::pp::FORMULA
         )
@@ -51,7 +51,7 @@ impl Rater for Losu {
                 .rev()
                 .find_map(|rating| rating.max_combo)
                 .unwrap_or(0),
-            two_b: map.two_b(),
+            odd: map.two_b() || map.broken_timing(),
         }
     }
 }
@@ -147,7 +147,24 @@ mod tests {
         let key = Losu.formulas();
         assert!(key.contains(lost_scores_core::pp::FORMULA), "{key}");
         assert!(key.starts_with("losu-pp "), "{key}");
-        assert!(key.ends_with(", stars, 2b"), "{key}");
+        assert!(key.ends_with(", stars, odd"), "{key}");
+    }
+
+    #[test]
+    fn a_map_whose_stars_mean_nothing_is_odd() {
+        let odd = |timing: &str, second: u32| {
+            let text = format!(
+                "osu file format v14\n\n[General]\nMode: 0\n\n[Difficulty]\nHPDrainRate:5\n\
+                 CircleSize:4\nOverallDifficulty:8\nApproachRate:9\nSliderMultiplier:1\n\
+                 SliderTickRate:1\n\n[TimingPoints]\n{timing},4,2,0,100,1,0\n\n[HitObjects]\n\
+                 100,100,1000,1,0\n300,100,{second},1,0\n"
+            );
+            let map = Map::from_bytes(text.as_bytes()).unwrap();
+            Losu.rate(&map, &header(1_234)).odd
+        };
+        assert!(!odd("0,400", 1_400));
+        assert!(odd("0,400", 1_000));
+        assert!(odd("0,1E+90", 1_400));
     }
 
     #[test]

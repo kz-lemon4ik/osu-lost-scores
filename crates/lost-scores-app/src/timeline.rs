@@ -701,7 +701,7 @@ pub(crate) mod tests {
                 pp: vec![Some(pp), Some(pp / 2.0)],
                 stars: vec![Some(pp / 100.0), Some(pp / 50.0)],
                 max_combo: u32::from(header.max_combo) + 10,
-                two_b: false,
+                odd: false,
             }
         }
     }
