@@ -36,6 +36,13 @@ jobs:
           fi
           echo "version=$version" >> "$GITHUB_OUTPUT"
           echo "name=$name" >> "$GITHUB_OUTPUT"
+      - name: Library licenses
+        run: python3 scripts/third_party.py THIRD-PARTY-LICENSES.txt
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: Licenses
+          path: THIRD-PARTY-LICENSES.txt
+          if-no-files-found: error
 
   build:
     needs: meta
@@ -65,6 +72,9 @@ jobs:
         env:
           LOST_SCORES_OFFICIAL: ${{ github.ref_type == 'tag' && '1' || '' }}
         run: cargo build --release --locked -p lost-scores-gui -p lost-scores-cli
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          name: Licenses
       - name: Package (Linux)
         if: runner.os == 'Linux'
         run: |
@@ -73,7 +83,7 @@ jobs:
           cp target/release/lost-scores-gui target/release/lost-scores "dist/$dir/"
           cp packaging/linux/install.sh packaging/linux/kz.lemon4ik.LostScores.desktop "dist/$dir/"
           cp crates/lost-scores-gui/assets/icon/lemon-*.png "dist/$dir/icons/"
-          cp LICENSE README.md "dist/$dir/"
+          cp LICENSE THIRD-PARTY-LICENSES.txt README.md "dist/$dir/"
           tar -C dist -czf "dist/$dir.tar.gz" "$dir"
           rm -rf "dist/$dir"
       - name: Package (Windows)
@@ -91,7 +101,7 @@ jobs:
           Copy-Item $exe "dist/lost-scores-$env:NAME-windows-x64.exe"
           $cli = "lost-scores-cli-$env:NAME-windows-x64"
           New-Item -ItemType Directory -Force "cli/$cli" | Out-Null
-          Copy-Item target/release/lost-scores.exe, LICENSE, README.md "cli/$cli/"
+          Copy-Item target/release/lost-scores.exe, LICENSE, THIRD-PARTY-LICENSES.txt, README.md "cli/$cli/"
           Compress-Archive -Path "cli/$cli" -DestinationPath "dist/$cli.zip"
       - name: Package (macOS)
         if: runner.os == 'macOS'
@@ -99,7 +109,7 @@ jobs:
           app="dist/Lost Scores.app"
           mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources"
           cp target/release/lost-scores-gui "$app/Contents/MacOS/"
-          cp crates/lost-scores-gui/assets/icon/lemon.icns "$app/Contents/Resources/"
+          cp crates/lost-scores-gui/assets/icon/lemon.icns LICENSE THIRD-PARTY-LICENSES.txt "$app/Contents/Resources/"
           sed "s/@VERSION@/$VERSION/g" packaging/macos/Info.plist > "$app/Contents/Info.plist"
           plutil -lint "$app/Contents/Info.plist"
           lipo -archs "$app/Contents/MacOS/lost-scores-gui"
@@ -109,7 +119,7 @@ jobs:
           rm -rf "$app"
           cli="lost-scores-cli-$NAME-macos-arm64"
           mkdir -p "cli/$cli"
-          cp target/release/lost-scores LICENSE README.md "cli/$cli/"
+          cp target/release/lost-scores LICENSE THIRD-PARTY-LICENSES.txt README.md "cli/$cli/"
           codesign --force --sign - "cli/$cli/lost-scores"
           (cd cli && ditto -c -k --keepParent "$cli" "../dist/$cli.zip")
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9

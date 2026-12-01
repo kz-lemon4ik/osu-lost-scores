@@ -39,6 +39,11 @@ jobs:
         run: cargo clippy --workspace --all-targets --locked -- -D warnings
       - name: Tests
         run: cargo test --workspace --locked
+      - name: Library licenses
+        if: runner.os == 'Linux'
+        run: |
+          python3 scripts/test_third_party.py
+          python3 scripts/third_party.py "$RUNNER_TEMP/licenses.txt"
       - name: Older pp formulas
         if: runner.os == 'Linux'
         run: |

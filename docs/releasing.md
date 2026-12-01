@@ -15,6 +15,7 @@ The files:
 - `lost-scores-<version>-linux-x64.tar.gz`: both programs, `install.sh`, the launcher entry and the icons. Built on Ubuntu 22.04, so it needs glibc 2.35 or newer.
 - `lost-scores-<version>-macos-arm64.zip`: Lost Scores.app for Apple Silicon, with an ad-hoc signature only. The workflow runs the tests on macOS first, because CI does not.
 - `lost-scores-cli-<version>-macos-arm64.zip`: the command line for macOS.
+- `THIRD-PARTY-LICENSES.txt`: the libraries in the programs and their licenses, written by `scripts/third_party.py` from `Cargo.lock`. It also lies inside every archive and the app; About in the window links to it. The script stops the release when a library carries no license text.
 
 While the repository is private, a macOS minute of GitHub Actions counts ten times, so macOS builds only in this workflow.
 

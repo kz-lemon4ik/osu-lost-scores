@@ -91,6 +91,13 @@ export component AboutSheet inherits Rectangle {
                         State.check-updates();
                     }
                 }
+                Link {
+                    text: "Library licenses";
+                    sheet: true;
+                    clicked => {
+                        State.open-licenses();
+                    }
+                }
             }
             Rectangle { height: 16px; }
             HorizontalLayout {

@@ -1158,6 +1158,7 @@ mod tests {
         state.on_open_hall(record("open-hall"));
         state.on_open_profile(record("open-profile"));
         state.on_check_updates(record("check-updates"));
+        state.on_open_licenses(record("open-licenses"));
         state.on_delete_older_scans(record("delete-older-scans"));
         let tabs = calls.clone();
         state.on_set_tab(move |tab| {
@@ -1920,12 +1921,22 @@ mod tests {
         record_more(&window, &calls);
         window.global::<State>().set_about_open(true);
         settle();
-        for label in ["Made by KZ_Lemon4ik", "Check for updates", "Clear cache"] {
+        for label in [
+            "Made by KZ_Lemon4ik",
+            "Check for updates",
+            "Library licenses",
+            "Clear cache",
+        ] {
             activate(&window, label);
         }
         assert_eq!(
             *calls.borrow(),
-            ["open-developer-site", "check-updates", "clear-cache"]
+            [
+                "open-developer-site",
+                "check-updates",
+                "open-licenses",
+                "clear-cache"
+            ]
         );
     }
 

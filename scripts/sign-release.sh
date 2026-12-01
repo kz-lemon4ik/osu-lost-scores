@@ -15,7 +15,7 @@ trap 'rm -rf "$work"' EXIT
 gh release download "$tag" --dir "$work"
 cd "$work"
 rm -f SHA256SUMS.minisig
-expected="lost-scores-$version-windows-x64.exe lost-scores-cli-$version-windows-x64.zip lost-scores-$version-linux-x64.tar.gz lost-scores-$version-macos-arm64.zip lost-scores-cli-$version-macos-arm64.zip"
+expected="lost-scores-$version-windows-x64.exe lost-scores-cli-$version-windows-x64.zip lost-scores-$version-linux-x64.tar.gz lost-scores-$version-macos-arm64.zip lost-scores-cli-$version-macos-arm64.zip THIRD-PARTY-LICENSES.txt"
 for file in *; do
   [ "$file" = SHA256SUMS ] && continue
   case " $expected " in

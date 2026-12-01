@@ -765,6 +765,13 @@ impl Session {
         let session = self.clone();
         state.on_open_developer_site(move || session.launch("the page", DEVELOPER_SITE.into()));
         let session = self.clone();
+        state.on_open_licenses(move || {
+            session.launch(
+                "the page",
+                lost_scores_app::updates::licenses_page(env!("CARGO_PKG_VERSION")).into(),
+            )
+        });
+        let session = self.clone();
         state.on_open_terms(move || session.launch("the page", TERMS_URL.into()));
         let session = self.clone();
         state.on_open_privacy(move || session.launch("the page", PRIVACY_URL.into()));

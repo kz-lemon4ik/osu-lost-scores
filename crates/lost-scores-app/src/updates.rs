@@ -139,6 +139,12 @@ pub fn release_page(tag: &str) -> String {
     format!("https://github.com/kz-lemon4ik/osu-lost-scores/releases/tag/{tag}")
 }
 
+pub fn licenses_page(version: &str) -> String {
+    format!(
+        "https://github.com/kz-lemon4ik/osu-lost-scores/releases/download/v{version}/THIRD-PARTY-LICENSES.txt"
+    )
+}
+
 pub trait Download {
     fn bytes(&mut self, url: &str, limit: u64) -> Result<Vec<u8>>;
 }
@@ -465,8 +471,8 @@ mod tests {
 
     use super::{
         Asset, Download, LATEST, MIRROR, PUBLIC_KEY, Platform, Refusal, Release, bundle_of,
-        check_sum, fetch, install_file, is_newer, latest_from, parse_release, place_of,
-        remove_leftover, swap_bundle, verified_sum, verify, writable,
+        check_sum, fetch, install_file, is_newer, latest_from, licenses_page, parse_release,
+        place_of, remove_leftover, swap_bundle, verified_sum, verify, writable,
     };
 
     const TEST_KEY: &str = "RWT4qOlmRvAyTEn8Jjsu5Qqzej6v4pYcdTVRWW53SnLBPxbVexasWtfu";
@@ -522,6 +528,14 @@ mod tests {
     }
 
     const ALL: [&str; 3] = [EXE, "SHA256SUMS", "SHA256SUMS.minisig"];
+
+    #[test]
+    fn the_licenses_of_the_libraries_lie_next_to_the_files_of_the_release() {
+        assert_eq!(
+            licenses_page("7.27.0"),
+            "https://github.com/kz-lemon4ik/osu-lost-scores/releases/download/v7.27.0/THIRD-PARTY-LICENSES.txt"
+        );
+    }
 
     #[test]
     fn a_signed_list_gives_the_checksum_of_a_file() {

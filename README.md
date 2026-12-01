@@ -164,6 +164,7 @@ On Linux the window needs the fontconfig development files (`libfontconfig1-dev`
 - [Fredoka](https://fonts.google.com/specimen/Fredoka) (OFL 1.1, the licence is in `crates/lost-scores-gui/assets/OFL.txt`).
 - [Font Awesome Free](https://fontawesome.com) (CC BY 4.0), the icons.
 - [Twemoji](https://github.com/jdecked/twemoji) (CC BY 4.0), the lemon; the app icon adds a violet shadow behind it.
+- The Rust libraries in the programs and their licenses are in `THIRD-PARTY-LICENSES.txt` of every release.
 
 ## License
 
