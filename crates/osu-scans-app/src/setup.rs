@@ -306,6 +306,10 @@ mod tests {
             "new"
         );
         assert!(base.path().join("lost-scores").join("config.json").exists());
+        fs::remove_file(folder.join("config.json")).unwrap();
+        assert_eq!(own_folder(base.path()), folder);
+        assert!(!folder.join("config.json").exists());
+        assert!(base.path().join("lost-scores").join("config.json").exists());
     }
 
     #[test]
@@ -337,26 +341,35 @@ mod tests {
 
     #[test]
     fn many_starts_at_once_agree_on_the_folder() {
-        let base = tempfile::tempdir().unwrap();
-        let old = base.path().join("lost-scores");
-        fs::create_dir(&old).unwrap();
-        fs::write(old.join("config.json"), "kept").unwrap();
-        let folders: Vec<_> = std::thread::scope(|scope| {
-            let starts: Vec<_> = (0..16)
-                .map(|_| scope.spawn(|| own_folder(base.path())))
-                .collect();
-            starts
-                .into_iter()
-                .map(|start| start.join().unwrap())
-                .collect()
-        });
-        for folder in folders {
-            assert_eq!(folder, base.path().join("osu-scans"));
+        const STARTS: usize = 16;
+        for _ in 0..200 {
+            let base = tempfile::tempdir().unwrap();
+            let old = base.path().join("lost-scores");
+            fs::create_dir(&old).unwrap();
+            fs::write(old.join("config.json"), "kept").unwrap();
+            let together = std::sync::Barrier::new(STARTS);
+            let folders: Vec<_> = std::thread::scope(|scope| {
+                let starts: Vec<_> = (0..STARTS)
+                    .map(|_| {
+                        scope.spawn(|| {
+                            together.wait();
+                            own_folder(base.path())
+                        })
+                    })
+                    .collect();
+                starts
+                    .into_iter()
+                    .map(|start| start.join().unwrap())
+                    .collect()
+            });
+            for folder in folders {
+                assert_eq!(folder, base.path().join("osu-scans"));
+            }
+            assert_eq!(
+                fs::read_to_string(base.path().join("osu-scans").join("config.json")).unwrap(),
+                "kept"
+            );
         }
-        assert_eq!(
-            fs::read_to_string(base.path().join("osu-scans").join("config.json")).unwrap(),
-            "kept"
-        );
     }
 
     #[test]
