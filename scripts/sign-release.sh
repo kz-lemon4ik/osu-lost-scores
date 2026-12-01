@@ -15,7 +15,7 @@ trap 'rm -rf "$work"' EXIT
 gh release download "$tag" --dir "$work"
 cd "$work"
 rm -f SHA256SUMS.minisig
-expected="osu-scans-$version-windows-x64.exe osu-scans-cli-$version-windows-x64.zip osu-scans-$version-linux-x64.tar.gz osu-scans-$version-macos-arm64.zip osu-scans-cli-$version-macos-arm64.zip THIRD-PARTY-LICENSES.txt"
+expected="osu-scans-$version-windows-x64.exe osu-scans-cli-$version-windows-x64.zip osu-scans-$version-linux-x64.tar.gz osu-scans-$version-macos-arm64.zip osu-scans-cli-$version-macos-arm64.zip THIRD-PARTY-LICENSES.txt lost-scores-$version-windows-x64.exe lost-scores-$version-linux-x64.tar.gz lost-scores-$version-macos-arm64.zip"
 for file in *; do
   [ "$file" = SHA256SUMS ] && continue
   case " $expected " in

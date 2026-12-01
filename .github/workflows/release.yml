@@ -86,6 +86,13 @@ jobs:
           cp LICENSE THIRD-PARTY-LICENSES.txt README.md "dist/$dir/"
           tar -C dist -czf "dist/$dir.tar.gz" "$dir"
           rm -rf "dist/$dir"
+          earlier="lost-scores-$NAME-linux-x64"
+          mkdir -p "dist/$earlier"
+          cp target/release/osu-scans-gui "dist/$earlier/lost-scores-gui"
+          cp target/release/osu-scans "dist/$earlier/lost-scores"
+          cp LICENSE THIRD-PARTY-LICENSES.txt "dist/$earlier/"
+          tar -C dist -czf "dist/$earlier.tar.gz" "$earlier"
+          rm -rf "dist/$earlier"
       - name: Package (Windows)
         if: runner.os == 'Windows'
         shell: pwsh
@@ -99,6 +106,7 @@ jobs:
           }
           New-Item -ItemType Directory -Force dist | Out-Null
           Copy-Item $exe "dist/osu-scans-$env:NAME-windows-x64.exe"
+          Copy-Item $exe "dist/lost-scores-$env:NAME-windows-x64.exe"
           $cli = "osu-scans-cli-$env:NAME-windows-x64"
           New-Item -ItemType Directory -Force "cli/$cli" | Out-Null
           Copy-Item target/release/osu-scans.exe, LICENSE, THIRD-PARTY-LICENSES.txt, README.md "cli/$cli/"
@@ -116,7 +124,10 @@ jobs:
           codesign --force --deep --sign - "$app"
           codesign --verify --deep --strict "$app"
           (cd dist && ditto -c -k --keepParent "osu! Scans.app" "osu-scans-$NAME-macos-arm64.zip")
-          rm -rf "$app"
+          mv "$app" "dist/Lost Scores.app"
+          codesign --verify --deep --strict "dist/Lost Scores.app"
+          (cd dist && ditto -c -k --keepParent "Lost Scores.app" "lost-scores-$NAME-macos-arm64.zip")
+          rm -rf "dist/Lost Scores.app"
           cli="osu-scans-cli-$NAME-macos-arm64"
           mkdir -p "cli/$cli"
           cp target/release/osu-scans LICENSE THIRD-PARTY-LICENSES.txt README.md "cli/$cli/"
