@@ -2209,7 +2209,7 @@ impl Session {
         let account = parse_account(&user);
         let (_, shown) = account_key(&account);
         state.set_keys_busy(true);
-        state.set_status(format!("Validating user '{shown}' and API keys\u{2026}").into());
+        state.set_status(format!("Checking the API keys and the player '{shown}'\u{2026}").into());
         let credentials = Credentials {
             client_id: id,
             client_secret: secret,

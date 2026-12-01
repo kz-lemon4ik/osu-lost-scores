@@ -122,7 +122,7 @@ pub enum ApiError {
     #[error("make a scan while you are logged in first")]
     NoScan,
     #[error(
-        "this picture is too big to share ({:.1} MB; the server takes 4 MB): set fewer Plays next to the pictures",
+        "this picture is too big to share ({:.1} MB; the server takes 4 MB): set fewer Plays on pictures",
         megabytes(.bytes)
     )]
     PictureTooBig { bytes: usize },
@@ -1429,9 +1429,7 @@ mod tests {
             .unwrap_err();
         assert!(matches!(too_big, ApiError::PictureTooBig { .. }));
         assert!(
-            too_big
-                .to_string()
-                .ends_with("set fewer Plays next to the pictures"),
+            too_big.to_string().ends_with("set fewer Plays on pictures"),
             "{too_big}"
         );
     }

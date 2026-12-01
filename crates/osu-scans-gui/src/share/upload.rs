@@ -14,7 +14,7 @@ pub fn webp_of(png: &[u8]) -> Result<Vec<u8>> {
     let side = pixels.width().max(pixels.height());
     if side > WEBP_SIDE {
         anyhow::bail!(
-            "this picture is too tall to share ({side} px; WebP takes {WEBP_SIDE}): set fewer Plays next to the pictures"
+            "this picture is too tall to share ({side} px; WebP takes {WEBP_SIDE}): set fewer Plays on pictures"
         );
     }
     let mut webp = Vec::new();
@@ -110,7 +110,7 @@ mod tests {
         let error = super::webp_of(&png).unwrap_err().to_string();
         assert_eq!(
             error,
-            "this picture is too tall to share (16384 px; WebP takes 16383): set fewer Plays next to the pictures"
+            "this picture is too tall to share (16384 px; WebP takes 16383): set fewer Plays on pictures"
         );
     }
 

@@ -63,7 +63,7 @@ component PicturesButton inherits VerticalLayout {
         ta := TipArea {
             accessible-role: AccessibleRole.button;
             accessible-label: State.pictures-label != "" ? State.pictures-label : "Copy link";
-            tip: State.pictures-error != "" ? State.pictures-error : "Copies the link to your pictures on the osu! Scans site; the pictures of every new scan go up by themselves";
+            tip: State.pictures-error != "" ? State.pictures-error : "Copies the link to your pictures on the osu! Scans site";
             anchor: button.absolute-position;
             anchor-height: button.height;
             mouse-cursor: State.pictures-busy ? MouseCursor.default : MouseCursor.pointer;
@@ -302,7 +302,6 @@ export component PicturesPanel inherits Rectangle {
                 width: parent.width;
                 height: parent.height;
                 title: "No pictures for this scan";
-                text: "Scans made before pictures have none.";
                 action: State.drawing-images ? "Drawing pictures…" : "Draw pictures";
                 action-enabled: !State.drawing-images && !State.busy;
                 act => {

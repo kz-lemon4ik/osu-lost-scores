@@ -488,7 +488,7 @@ export component ScoresBox inherits Rectangle {
     box := TipArea {
         accessible-role: button;
         accessible-label: "Plays in the pictures: " + root.value;
-        tip: "How many plays the Lost Scores and Potential Top pictures list";
+        tip: "How many plays the Lost scores and Potential Top pictures list";
         anchor: root.absolute-position;
         anchor-height: root.height;
         mouse-cursor: !root.enabled ? MouseCursor.default : (root.editing ? MouseCursor.text : MouseCursor.pointer);

@@ -1012,7 +1012,7 @@ export component HistoryPanel inherits Rectangle {
         if !State.history-ready && !State.history-busy && State.has-results && State.history-gone == "": EmptyState {
             vertical-stretch: 1;
             title: "No milestones in this scan";
-            text: "A new scan builds them from your osu! stable replays and profile. Lazer support is next.";
+            text: "A new scan builds them from your osu!stable replays and profile.";
             action: "Scan again";
             action-enabled: !State.busy;
             act => {
@@ -1135,7 +1135,7 @@ export component HistoryPanel inherits Rectangle {
                         if State.history-star-kinds.length == 0: EmptyState {
                             height: 220px;
                             title: "No star milestones in this scan";
-                            text: "Scans made before star milestones have none. A new scan adds them.";
+                            text: "Scan again to add them.";
                             action: "Scan again";
                             action-enabled: !State.busy;
                             act => {
