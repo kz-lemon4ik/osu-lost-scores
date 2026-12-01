@@ -1,5 +1,5 @@
 use jiff::tz::TimeZone;
-use osu_scans_app::timeline::{SavedFirst, SavedTimeline};
+use osu_scans_app::timeline::{SavedFirst, SavedStars, SavedTimeline};
 
 use crate::share::milestones::{Lane, PER_ROW, Scale, lanes_of};
 
@@ -61,12 +61,22 @@ pub fn stars_card(
     let stars = &timeline.stars;
     let strict = choice.strict && has_strict(timeline);
     let loved = choice.loved && has_loved(timeline);
-    let (then, now) = match (strict, loved) {
-        (false, false) => (&stars.then, &stars.now),
-        (true, false) => (&stars.then_strict, &stars.now_strict),
-        (false, true) => (&stars.then_loved, &stars.now_loved),
-        (true, true) => (&stars.then_loved_strict, &stars.now_loved_strict),
+    let (plain, with_loved) = if strict {
+        (
+            [&stars.then_strict, &stars.now_strict],
+            [&stars.then_loved_strict, &stars.now_loved_strict],
+        )
+    } else {
+        (
+            [&stars.then, &stars.now],
+            [&stars.then_loved, &stars.now_loved],
+        )
     };
+    let mut counted = plain.to_vec();
+    if loved {
+        counted.extend(with_loved);
+    }
+    let [then, now] = if loved { with_loved } else { plain };
     let kinds = [
         ("Pass", &then.pass, &now.pass),
         ("Full combo", &then.full_combo, &now.full_combo),
@@ -85,8 +95,10 @@ pub fn stars_card(
         .flat_map(|section| &section.lanes)
         .map(|lane| lane.milestone);
     let (low, high) = (levels.clone().min()?, levels.max()?);
-    let best = |list: &[SavedFirst]| {
-        list.iter()
+    let best = |kind: fn(&SavedStars) -> &Vec<SavedFirst>| {
+        counted
+            .iter()
+            .flat_map(|side| kind(side))
             .map(|first| first.then)
             .reduce(f64::max)
             .map_or_else(String::new, |value| {
@@ -95,9 +107,9 @@ pub fn stars_card(
     };
     Some(StarsCard {
         subtitle: format!("passes, full combos and perfects, {low}\u{2605} to {high}\u{2605}"),
-        best_pass: best(&then.pass),
-        best_full_combo: best(&then.full_combo),
-        best_perfect: best(&then.perfect),
+        best_pass: best(|side| &side.pass),
+        best_full_combo: best(|side| &side.full_combo),
+        best_perfect: best(|side| &side.perfect),
         sections,
     })
 }
@@ -334,5 +346,34 @@ mod tests {
         };
         let card = stars_card(&older, &TimeZone::UTC, choice).unwrap();
         assert_eq!(card.sections[0].lanes[0].plays[0].title, "Song 1");
+    }
+
+    #[test]
+    fn a_tick_that_adds_plays_never_lowers_the_best() {
+        let pass = |id: u32, then: f64, now: f64| SavedStars {
+            pass: vec![star(id, 10, then, now)],
+            ..SavedStars::default()
+        };
+        let mut shown = timeline(pass(1, 10.13, 10.09), pass(1, 10.13, 10.09));
+        shown.stars.then_loved = pass(2, 10.02, 6.78);
+        shown.stars.now_loved = pass(2, 10.02, 10.01);
+        shown.stars.then_strict = pass(3, 9.5, 9.4);
+        shown.stars.now_strict = pass(3, 9.5, 9.4);
+        shown.stars.then_loved_strict = pass(4, 9.2, 9.1);
+        shown.stars.now_loved_strict = pass(4, 9.2, 9.1);
+        let best = |timeline: &SavedTimeline, strict: bool, loved: bool| {
+            let choice = StarChoice { strict, loved };
+            let card = stars_card(timeline, &TimeZone::UTC, choice).unwrap();
+            card.best_pass
+        };
+        assert_eq!(best(&shown, false, false), "10.13\u{2605}");
+        assert_eq!(best(&shown, false, true), "10.13\u{2605}");
+        assert_eq!(best(&shown, true, false), "9.50\u{2605}");
+        assert_eq!(best(&shown, true, true), "9.50\u{2605}");
+        shown.stars.then_loved = pass(2, 10.5, 6.78);
+        assert_eq!(best(&shown, false, true), "10.50\u{2605}");
+        assert_eq!(best(&shown, false, false), "10.13\u{2605}");
+        shown.stars.now = pass(5, 10.4, 10.3);
+        assert_eq!(best(&shown, false, false), "10.40\u{2605}");
     }
 }
