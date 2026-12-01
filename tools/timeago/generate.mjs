@@ -56,6 +56,6 @@ const cases = [...seconds]
 const source = { package: "timeago", version: "1.6.7", plugin_sha256: sha256(pluginPath) };
 if (tarballPath) source.tarball_sha256 = sha256(tarballPath);
 
-const output = join(dirname(fileURLToPath(import.meta.url)), "../../crates/lost-scores-app/tests/data/timeago-1.6.7.json");
+const output = join(dirname(fileURLToPath(import.meta.url)), "../../crates/osu-scans-app/tests/data/timeago-1.6.7.json");
 writeFileSync(output, `${JSON.stringify({ source, cases })}\n`);
 console.log(`wrote ${cases.length} cases to ${output}`);

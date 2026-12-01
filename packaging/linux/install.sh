@@ -9,7 +9,7 @@ BIN="${XDG_BIN_HOME:-$HOME/.local/bin}"
 if [ -d "$HERE/icons" ]; then
     ICONS="$HERE/icons"
 else
-    ICONS="$HERE/../../crates/lost-scores-gui/assets/icon"
+    ICONS="$HERE/../../crates/osu-scans-gui/assets/icon"
 fi
 
 if [ -f "$HERE/osu-scans-gui" ]; then

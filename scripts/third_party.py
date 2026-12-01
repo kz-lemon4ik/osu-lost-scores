@@ -4,7 +4,7 @@ import re
 import subprocess
 import sys
 
-PROGRAMS = ["lost-scores-gui", "lost-scores-cli"]
+PROGRAMS = ["osu-scans-gui", "osu-scans-cli"]
 TARGETS = ["x86_64-pc-windows-msvc", "x86_64-unknown-linux-gnu", "aarch64-apple-darwin"]
 TEXT_NAMES = ("LICEN", "COPYING", "NOTICE", "UNLICENSE", "COPYRIGHT")
 PREFERRED = ["MIT", "Zlib", "BSD-3-Clause", "BSD-2-Clause", "ISC", "BSL-1.0", "Apache-2.0"]

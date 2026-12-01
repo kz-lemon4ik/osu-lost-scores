@@ -1,0 +1,26 @@
+[package]
+name = "osu-scans-cli"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+anyhow = "1.0.104"
+clap = { version = "4.6.7", features = ["derive"] }
+indicatif = { version = "0.18.6", default-features = false, features = ["unicode-width"] }
+osu-scans-core = { path = "../osu-scans-core" }
+osu-api = { path = "../osu-api" }
+rpassword = "7.5.5"
+osu-scans-app = { path = "../osu-scans-app" }
+serde = { version = "1.0.229", features = ["derive"] }
+serde_json = "1.0.154"
+open = "5.4.5"
+
+[dev-dependencies]
+osu-formats = { path = "../osu-formats" }
+tempfile = "3.27.0"
+
+[[bin]]
+name = "osu-scans"
+path = "src/main.rs"

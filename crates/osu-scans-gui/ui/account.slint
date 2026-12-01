@@ -1,0 +1,455 @@
+import { T } from "theme.slint";
+import { State } from "state.slint";
+import { IconButton, KeyFocus, Link, PrimaryButton, SecondaryButton, TickBox, HintArea } from "widgets.slint";
+import { NumbersLine } from "marks.slint";
+
+component NameField inherits Rectangle {
+    height: 44px;
+    border-radius: 8px;
+    background: T.field;
+    border-width: 2px;
+    border-color: T.acc;
+    input := TextInput {
+        x: 10px;
+        width: parent.width - 20px;
+        height: parent.height;
+        text: State.user-name;
+        color: #ffffff;
+        selection-background-color: T.acc.with-alpha(0.45);
+        selection-foreground-color: #ffffff;
+        font-size: T.text-name;
+        font-weight: 600;
+        vertical-alignment: center;
+        single-line: true;
+        enabled: !State.name-busy;
+        init => {
+            self.focus();
+            self.select-all();
+        }
+        accepted => {
+            State.change-player(self.text);
+        }
+    }
+}
+
+component Avatar inherits VerticalLayout {
+    alignment: start;
+    Rectangle {
+        width: 120px;
+        height: 120px;
+        Rectangle {
+            x: round(parent.absolute-position.x / 4px) * 4px - parent.absolute-position.x;
+            y: round(parent.absolute-position.y / 4px) * 4px - parent.absolute-position.y;
+            width: 120px;
+            height: 120px;
+            border-radius: 16px;
+            background: T.field;
+            if State.has-avatar: Image {
+                x: 0px;
+                y: 0px;
+                source: State.avatar;
+                width: 120px;
+                height: 120px;
+                image-fit: fill;
+                image-rendering: pixelated;
+            }
+        }
+    }
+}
+
+export component AgreeLine inherits HorizontalLayout {
+    in property <bool> centered;
+    in property <bool> sheet;
+    alignment: root.centered ? center : start;
+    spacing: 8px;
+    VerticalLayout {
+        alignment: center;
+        TickBox {
+            checked: State.terms-ticked;
+            label: "I agree to the Terms and Privacy policy";
+            sheet: root.sheet;
+            toggled(on) => {
+                State.terms-ticked = on;
+            }
+        }
+    }
+    HorizontalLayout {
+        spacing: 4px;
+        Text {
+            text: "I agree to the";
+            color: T.lbl;
+            font-size: T.text-body;
+            vertical-alignment: center;
+        }
+        VerticalLayout {
+            alignment: center;
+            padding-top: 3px;
+            Link {
+                text: "Terms";
+                sheet: root.sheet;
+                clicked => {
+                    State.open-terms();
+                }
+            }
+        }
+        Text {
+            text: "and";
+            color: T.lbl;
+            font-size: T.text-body;
+            vertical-alignment: center;
+        }
+        VerticalLayout {
+            alignment: center;
+            padding-top: 3px;
+            Link {
+                text: "Privacy policy";
+                sheet: root.sheet;
+                clicked => {
+                    State.open-privacy();
+                }
+            }
+        }
+    }
+}
+
+component Connect inherits HorizontalLayout {
+    padding-left: 20px;
+    padding-right: 26px;
+    padding-top: 20px;
+    padding-bottom: 20px;
+    spacing: 20px;
+    Avatar { }
+    VerticalLayout {
+        alignment: start;
+        Text {
+            height: 28px;
+            text: "Log in to scan";
+            color: #ffffff;
+            font-size: T.text-panel;
+            font-weight: 600;
+            horizontal-alignment: center;
+            vertical-alignment: center;
+        }
+        Rectangle { height: 8px; }
+        PrimaryButton {
+            text: State.logging-in ? "Finish logging in in your browser…" : "Log in with osu!";
+            enabled: !State.busy && State.terms-ticked && !State.logging-in;
+            tip: State.logging-in ? "" : (State.terms-ticked ? "Log in with your osu! account in the browser" : "Tick the box below to log in");
+            clicked => {
+                State.log-in();
+            }
+        }
+        Rectangle { height: 10px; }
+        AgreeLine {
+            height: 22px;
+            centered: true;
+        }
+        Rectangle { height: 12px; }
+        line := Rectangle {
+            height: 1px;
+            background: T.togb;
+        }
+        Rectangle { height: 12px; }
+        Rectangle {
+            height: 65px;
+            if State.logging-in: HorizontalLayout {
+                y: 0px;
+                width: parent.width;
+                height: 22px;
+                alignment: center;
+                spacing: 18px;
+                Link {
+                    text: "Open the browser again";
+                    clicked => {
+                        State.log-in();
+                    }
+                }
+                Link {
+                    text: "Cancel";
+                    clicked => {
+                        State.cancel-login();
+                    }
+                }
+            }
+            if !State.logging-in: VerticalLayout {
+                y: 0px;
+                width: parent.width;
+                SecondaryButton {
+                    text: "Use your own API keys";
+                    enabled: !State.busy;
+                    tip: "With your own osu! OAuth app. Nothing is sent to osu! Scans.";
+                    clicked => {
+                        State.open-keys();
+                    }
+                }
+                Rectangle { height: 6px; }
+                Text {
+                    height: 15px;
+                    text: "Anonymous mode";
+                    color: T.k;
+                    font-size: T.text-small;
+                    horizontal-alignment: center;
+                    vertical-alignment: center;
+                }
+            }
+        }
+    }
+}
+
+component SummaryStat inherits Rectangle {
+    in property <string> value;
+    in property <string> label;
+    in property <string> tip;
+    in property <color> tone: #ffffff;
+    VerticalLayout {
+        spacing: 0px;
+        Text {
+            text: root.value;
+            color: root.tone;
+            font-size: T.text-panel;
+            font-weight: 600;
+        }
+        Text {
+            text: root.label;
+            color: T.k;
+            font-size: T.text-small;
+        }
+    }
+    if root.tip != "": HintArea {
+        tip: root.tip;
+        anchor: root.absolute-position;
+        anchor-height: root.height;
+    }
+}
+
+component CardButton inherits Rectangle {
+    in property <string> text;
+    in property <image> icon;
+    in property <bool> enabled: true;
+    callback clicked;
+    height: 34px;
+    width: row.preferred-width + 26px;
+    border-radius: 9px;
+    background: root.enabled && ta.pressed ? T.btn-down : root.enabled && ta.has-hover ? T.btn-hover : T.btn;
+    opacity: root.enabled ? 1 : 0.45;
+    animate background, opacity { duration: 120ms; }
+    KeyFocus {
+        active: root.enabled;
+        radius: 9px;
+        press => {
+            root.clicked();
+        }
+    }
+    row := HorizontalLayout {
+        x: 13px;
+        spacing: 7px;
+        alignment: start;
+        VerticalLayout {
+            alignment: center;
+            Image {
+                source: root.icon;
+                width: 16px;
+                height: 16px;
+                image-fit: contain;
+                colorize: T.ibicon;
+            }
+        }
+        Text {
+            accessible-role: none;
+            text: root.text;
+            color: #ffffff;
+            font-size: T.text-body;
+            font-weight: 600;
+            vertical-alignment: center;
+        }
+    }
+    ta := TouchArea {
+        accessible-role: button;
+        accessible-label: root.text;
+        accessible-action-default => {
+            if (root.enabled) {
+                root.clicked();
+            }
+        }
+        mouse-cursor: root.enabled ? MouseCursor.pointer : MouseCursor.default;
+        clicked => {
+            if (root.enabled) {
+                root.clicked();
+            }
+        }
+    }
+}
+
+component Profile inherits HorizontalLayout {
+    in property <bool> two-columns;
+    padding-left: 20px;
+    padding-right: 20px;
+    padding-top: 20px;
+    padding-bottom: 20px;
+    spacing: 20px;
+    Avatar { }
+    VerticalLayout {
+        spacing: 10px;
+        HorizontalLayout {
+            spacing: 8px;
+            Rectangle {
+                horizontal-stretch: 1;
+                min-width: 40px;
+                if !State.editing-name: Text {
+                    width: parent.width;
+                    text: State.user-name;
+                    color: #ffffff;
+                    font-size: T.text-name;
+                    font-weight: 600;
+                    vertical-alignment: center;
+                    overflow: elide;
+                }
+                if !State.editing-name: HintArea {
+                    tip: State.user-name;
+                    anchor: parent.absolute-position;
+                    anchor-height: parent.height;
+                }
+                if State.editing-name: NameField { }
+            }
+            if !State.logged-in: IconButton {
+                icon: @image-url("../assets/i-user-pen.svg");
+                tip: "Change player: name, ID or profile link";
+                enabled: !State.busy && !State.name-busy;
+                clicked => {
+                    State.editing-name = !State.editing-name;
+                }
+            }
+            IconButton {
+                icon: @image-url("../assets/i-door.svg");
+                tip: "Log out";
+                clicked => {
+                    State.ask-logout();
+                }
+            }
+            IconButton {
+                icon: @image-url("../assets/i-circle-info.svg");
+                tip: "About";
+                clicked => {
+                    State.open-about();
+                }
+            }
+        }
+        if !State.stats-ready && !State.has-results: Text {
+            text: "Loading your profile…";
+            color: T.k;
+            font-size: T.text-body;
+            font-italic: true;
+        }
+        if (State.stats-ready || State.has-results) && State.summary-lost == "" && State.summary-earned == "": HorizontalLayout {
+            spacing: 8px;
+            alignment: start;
+            if State.rank != "": Text {
+                text: State.rank;
+                color: #ffffff;
+                font-size: T.text-number;
+                font-weight: 600;
+            }
+            if State.rank != "" && State.perf-now != "": Text {
+                text: "\u{b7}";
+                color: T.arrow;
+                font-size: T.text-number;
+            }
+            if State.perf-now != "": Text {
+                text: State.perf-now + " pp";
+                color: #ffffff;
+                font-size: T.text-number;
+                font-weight: 600;
+            }
+        }
+        if State.has-results && (State.summary-lost != "" || State.summary-earned != ""): HorizontalLayout {
+            spacing: 26px;
+            alignment: start;
+            if State.summary-earned != "": SummaryStat {
+                value: State.summary-earned;
+                label: "earned";
+                tone: T.up;
+                tip: State.earned-tip;
+            }
+            if State.summary-reworks != "": SummaryStat {
+                value: State.summary-reworks;
+                label: "reworks";
+                tone: State.summary-reworks-tone == 1 ? T.up : State.summary-reworks-tone == 3 ? T.down : #ffffff;
+            }
+            if State.summary-earned != "" && State.summary-lost != "": NumbersLine { }
+            if State.summary-lost != "": SummaryStat {
+                value: State.summary-lost;
+                label: "lost";
+                tone: T.acc;
+            }
+        }
+        HorizontalLayout {
+            spacing: 8px;
+            alignment: start;
+            CardButton {
+                text: "Pictures";
+                icon: @image-url("../assets/i-image.svg");
+                enabled: State.has-results;
+                clicked => {
+                    if (root.two-columns) {
+                        State.feature = 4;
+                    } else {
+                        State.see-pictures();
+                    }
+                }
+            }
+            if State.logged-in: CardButton {
+                text: "My page";
+                icon: @image-url("../assets/i-user.svg");
+                clicked => {
+                    State.open-profile();
+                }
+            }
+        }
+    }
+}
+
+export component AccountCard inherits Rectangle {
+    in property <bool> two-columns;
+    preferred-height: inner.preferred-height;
+    max-height: inner.preferred-height;
+    vertical-stretch: 0;
+    border-radius: 12px;
+    background: T.card;
+    inner := VerticalLayout {
+        if !State.connected: Rectangle {
+            property <float> shown;
+            animate shown {
+                duration: 200ms;
+                easing: ease-out;
+            }
+            init => {
+                self.shown = 1;
+            }
+            opacity: self.shown;
+            Connect { }
+            IconButton {
+                x: parent.width - self.width - 26px;
+                y: 20px;
+                icon: @image-url("../assets/i-circle-info.svg");
+                tip: "About";
+                clicked => {
+                    State.open-about();
+                }
+            }
+        }
+        if State.connected: Rectangle {
+            property <float> shown;
+            animate shown {
+                duration: 200ms;
+                easing: ease-out;
+            }
+            init => {
+                self.shown = 1;
+            }
+            opacity: self.shown;
+            Profile {
+                two-columns: root.two-columns;
+            }
+        }
+    }
+}

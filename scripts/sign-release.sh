@@ -4,7 +4,7 @@ tag="${1:?usage: scripts/sign-release.sh v<version>}"
 version="${tag#v}"
 GH_REPO=$(gh repo view --json nameWithOwner --jq .nameWithOwner)
 export GH_REPO
-key=$(sed -n 's/^pub const PUBLIC_KEY: &str = "\(.*\)";$/\1/p' crates/lost-scores-app/src/updates.rs)
+key=$(sed -n 's/^pub const PUBLIC_KEY: &str = "\(.*\)";$/\1/p' crates/osu-scans-app/src/updates.rs)
 [ -n "$key" ] || { echo "cannot read PUBLIC_KEY from the code" >&2; exit 1; }
 [ "$(gh release view "$tag" --json isDraft --jq .isDraft)" = "true" ] || { echo "$tag is not a draft release" >&2; exit 1; }
 mine=$(git rev-parse "$tag^{commit}")
@@ -15,7 +15,7 @@ trap 'rm -rf "$work"' EXIT
 gh release download "$tag" --dir "$work"
 cd "$work"
 rm -f SHA256SUMS.minisig
-expected="lost-scores-$version-windows-x64.exe lost-scores-cli-$version-windows-x64.zip lost-scores-$version-linux-x64.tar.gz lost-scores-$version-macos-arm64.zip lost-scores-cli-$version-macos-arm64.zip THIRD-PARTY-LICENSES.txt"
+expected="osu-scans-$version-windows-x64.exe osu-scans-cli-$version-windows-x64.zip osu-scans-$version-linux-x64.tar.gz osu-scans-$version-macos-arm64.zip osu-scans-cli-$version-macos-arm64.zip THIRD-PARTY-LICENSES.txt"
 for file in *; do
   [ "$file" = SHA256SUMS ] && continue
   case " $expected " in

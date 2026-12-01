@@ -1,8 +1,8 @@
 use std::collections::HashMap;
 
 use anyhow::{Context, Result, bail};
-use lost_scores_core::map_table::{MapTable, TableMap, TableSet, parse_md5};
-use lost_scores_core::maps::MapStatus;
+use osu_scans_core::map_table::{MapTable, TableMap, TableSet, parse_md5};
+use osu_scans_core::maps::MapStatus;
 
 pub fn build(maps_sql: &str, sets_sql: &str, made_at: i64) -> Result<MapTable> {
     let sets = Dump::new(sets_sql, "osu_beatmapsets")?;
@@ -216,7 +216,7 @@ fn quoted(bytes: &[u8], mut at: usize) -> Option<(Option<String>, usize)> {
 
 #[cfg(test)]
 mod tests {
-    use lost_scores_core::maps::MapStatus;
+    use osu_scans_core::maps::MapStatus;
 
     use super::{build, unix_seconds};
 

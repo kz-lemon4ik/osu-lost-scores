@@ -7,4 +7,4 @@ publish = false
 
 [dependencies]
 anyhow = "1.0.104"
-lost-scores-core = { path = "../lost-scores-core" }
+osu-scans-core = { path = "../osu-scans-core" }

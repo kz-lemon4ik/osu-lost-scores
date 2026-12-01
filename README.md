@@ -1,28 +1,28 @@
 <p align="center">
-  <img src="crates/lost-scores-gui/assets/lemon.svg" width="88" alt="">
+  <img src="crates/osu-scans-gui/assets/lemon.svg" width="88" alt="">
 </p>
 
-<h1 align="center">osu! Lost Scores</h1>
+<h1 align="center">osu! Scans</h1>
 
 <p align="center">Finds your osu!stable plays that ScoreV1 overwrote and the pp they were worth.</p>
 
 <p align="center">
-  <a href="https://github.com/kz-lemon4ik/osu-lost-scores/releases/latest"><img alt="Latest release" src="https://img.shields.io/github/v/release/kz-lemon4ik/osu-lost-scores?label=release&color=a28aea"></a>
-  <a href="https://github.com/kz-lemon4ik/osu-lost-scores/releases"><img alt="Downloads" src="https://img.shields.io/github/downloads/kz-lemon4ik/osu-lost-scores/total?color=a28aea"></a>
-  <a href="LICENSE"><img alt="License" src="https://img.shields.io/github/license/kz-lemon4ik/osu-lost-scores?color=a28aea"></a>
-  <a href="https://github.com/kz-lemon4ik/osu-lost-scores/actions/workflows/ci.yml"><img alt="CI" src="https://img.shields.io/github/actions/workflow/status/kz-lemon4ik/osu-lost-scores/ci.yml?branch=main&label=CI"></a>
-  <a href="https://lost.lemon4ik.kz"><img alt="Website" src="https://img.shields.io/badge/website-lost.lemon4ik.kz-ff66aa"></a>
+  <a href="https://github.com/kz-lemon4ik/osu-scans/releases/latest"><img alt="Latest release" src="https://img.shields.io/github/v/release/kz-lemon4ik/osu-scans?label=release&color=a28aea"></a>
+  <a href="https://github.com/kz-lemon4ik/osu-scans/releases"><img alt="Downloads" src="https://img.shields.io/github/downloads/kz-lemon4ik/osu-scans/total?color=a28aea"></a>
+  <a href="LICENSE"><img alt="License" src="https://img.shields.io/github/license/kz-lemon4ik/osu-scans?color=a28aea"></a>
+  <a href="https://github.com/kz-lemon4ik/osu-scans/actions/workflows/ci.yml"><img alt="CI" src="https://img.shields.io/github/actions/workflow/status/kz-lemon4ik/osu-scans/ci.yml?branch=main&label=CI"></a>
+  <a href="https://osu.scans.moe"><img alt="Website" src="https://img.shields.io/badge/website-osu.scans.moe-ff66aa"></a>
   <a href="https://discord.gg/bAs5wr9Skv"><img alt="Discord" src="https://img.shields.io/badge/Discord-join-5865f2?logo=discord&logoColor=white"></a>
 </p>
 
 <p align="center">
-  <a href="https://lost.lemon4ik.kz">Website</a> ·
-  <a href="https://lost.lemon4ik.kz/download">Download</a> ·
-  <a href="https://lost.lemon4ik.kz/rankings">Hall of Copium</a> ·
-  <a href="https://lost.lemon4ik.kz/faq">FAQ</a> ·
+  <a href="https://osu.scans.moe">Website</a> ·
+  <a href="https://osu.scans.moe/download">Download</a> ·
+  <a href="https://osu.scans.moe/rankings">Hall of Copium</a> ·
+  <a href="https://osu.scans.moe/faq">FAQ</a> ·
   <a href="https://discord.gg/bAs5wr9Skv">Discord</a> ·
-  <a href="https://lost.lemon4ik.kz/privacy">Privacy</a> ·
-  <a href="https://lost.lemon4ik.kz/terms">Terms</a>
+  <a href="https://osu.scans.moe/privacy">Privacy</a> ·
+  <a href="https://osu.scans.moe/terms">Terms</a>
 </p>
 
 <p align="center"><img src="docs/images/window.webp" width="900" alt="The window after a scan: the player card, the tiles of the program and the lost plays with the pp each one lost"></p>
@@ -33,28 +33,28 @@ This is a Rust rewrite of the original Python desktop app.
 
 ## Download
 
-Get the files from the [latest release](https://github.com/kz-lemon4ik/osu-lost-scores/releases/latest).
+Get the files from the [latest release](https://github.com/kz-lemon4ik/osu-scans/releases/latest).
 
-- **Windows 10 and 11:** `lost-scores-<version>-windows-x64.exe`. It is one file and needs no installation: put it anywhere and run it. The settings, the keys, the scans and the map catalog are kept in `%APPDATA%\lost-scores`, the downloaded `.osu` files, covers and avatars in `%LOCALAPPDATA%\lost-scores`, so a newer version simply replaces the file. To remove the program, delete the file and these two folders.
-- **Linux:** `lost-scores-<version>-linux-x64.tar.gz`, for distributions with glibc 2.35 or newer. Unpack it and run `./lost-scores-gui`, or run `./install.sh` to copy the programs into `~/.local/bin` and add the launcher entry and the icons.
-- **macOS 11 or newer on Apple Silicon:** `lost-scores-<version>-macos-arm64.zip`. Unpack it and move Lost Scores to Applications. osu!stable runs on a Mac only through Wine, so pick its osu! folder with the folder button. In that dialog, Cmd+Shift+G opens a path you type or paste, and Cmd+Shift+. shows hidden folders such as `~/Library`, where Whisky and CrossOver keep their bottles.
-- On Linux and macOS the settings and the keys are kept in `~/.config/lost-scores`, the scans and the map catalog in `~/.local/share/lost-scores`, the downloaded `.osu` files, covers and avatars in `~/.cache/lost-scores`.
-- The command line `lost-scores` comes in the Linux archive and, for Windows and macOS, in `lost-scores-cli-<version>-windows-x64.zip` and `lost-scores-cli-<version>-macos-arm64.zip`. Open a terminal in the unpacked folder and run `.\lost-scores.exe` on Windows or `./lost-scores` elsewhere, or put the program on your PATH to type `lost-scores` as below.
+- **Windows 10 and 11:** `osu-scans-<version>-windows-x64.exe`. It is one file and needs no installation: put it anywhere and run it. The settings, the keys, the scans and the map catalog are kept in `%APPDATA%\osu-scans`, the downloaded `.osu` files, covers and avatars in `%LOCALAPPDATA%\osu-scans`, so a newer version simply replaces the file. To remove the program, delete the file and these two folders.
+- **Linux:** `osu-scans-<version>-linux-x64.tar.gz`, for distributions with glibc 2.35 or newer. Unpack it and run `./osu-scans-gui`, or run `./install.sh` to copy the programs into `~/.local/bin` and add the launcher entry and the icons.
+- **macOS 11 or newer on Apple Silicon:** `osu-scans-<version>-macos-arm64.zip`. Unpack it and move osu! Scans to Applications. osu!stable runs on a Mac only through Wine, so pick its osu! folder with the folder button. In that dialog, Cmd+Shift+G opens a path you type or paste, and Cmd+Shift+. shows hidden folders such as `~/Library`, where Whisky and CrossOver keep their bottles.
+- On Linux and macOS the settings and the keys are kept in `~/.config/osu-scans`, the scans and the map catalog in `~/.local/share/osu-scans`, the downloaded `.osu` files, covers and avatars in `~/.cache/osu-scans`.
+- The command line `osu-scans` comes in the Linux archive and, for Windows and macOS, in `osu-scans-cli-<version>-windows-x64.zip` and `osu-scans-cli-<version>-macos-arm64.zip`. Open a terminal in the unpacked folder and run `.\osu-scans.exe` on Windows or `./osu-scans` elsewhere, or put the program on your PATH to type `osu-scans` as below.
 - `SHA256SUMS` has the checksums of every file.
 
 The program is not signed yet, so the first start needs one more step:
 
 - **Windows:** SmartScreen may say "Windows protected your PC". Choose "More info", then "Run anyway". With Smart App Control turned on in Windows 11, an unsigned program cannot start at all and cannot be allowed one by one; that ends when the builds are signed.
-- **macOS 15 and newer:** the system says it cannot verify Lost Scores. Choose Done, open System Settings, Privacy & Security, and choose "Open Anyway" next to Lost Scores. On macOS 14 and older, Control-click Lost Scores, choose Open, then Open again. For the command line, run `xattr -d com.apple.quarantine lost-scores` once.
+- **macOS 15 and newer:** the system says it cannot verify osu! Scans. Choose Done, open System Settings, Privacy & Security, and choose "Open Anyway" next to osu! Scans. On macOS 14 and older, Control-click osu! Scans, choose Open, then Open again. For the command line, run `xattr -d com.apple.quarantine osu-scans` once.
 
-You need osu!stable with your replays, and either your osu! account or the keys of your own osu! OAuth application. Logged in with osu!, the program asks the Lost Scores server, which shares one map cache and one queue between all players; with your own keys it asks the osu! API itself. The program only reads the osu! folder and never changes or deletes what is there.
+You need osu!stable with your replays, and either your osu! account or the keys of your own osu! OAuth application. Logged in with osu!, the program asks the osu! Scans server, which shares one map cache and one queue between all players; with your own keys it asks the osu! API itself. The program only reads the osu! folder and never changes or deletes what is there.
 
 ## Window
 
-The window runs the same scan as the command line. "Log in with osu!" opens osu!'s login in the browser once you tick "I agree to the Terms and Privacy policy": the scans you make, their pictures and the replays of their lost plays become public on the Lost Scores site. After it, the scan goes through the Lost Scores server under your account, and a wait in its queue counts down in the status line. While the window waits for the browser you can open it again or cancel. When a login expires, the window says so and returns to the login. "Use your own API keys" saves the keys of your own osu! OAuth application instead; the sheet lists the steps, and the keys are checked before they are saved. With your own keys the player name comes from the osu! config, and the pen next to the name lets you type another name, an ID or a profile link in its place; a player that is not found leaves the name as it was. The door next to the name logs out and deletes the saved login and keys, so you can switch between your account and your own keys. The card only shows the numbers of the player it names.
+The window runs the same scan as the command line. "Log in with osu!" opens osu!'s login in the browser once you tick "I agree to the Terms and Privacy policy": the scans you make, their pictures and the replays of their lost plays become public on the osu! Scans site. After it, the scan goes through the osu! Scans server under your account, and a wait in its queue counts down in the status line. While the window waits for the browser you can open it again or cancel. When a login expires, the window says so and returns to the login. "Use your own API keys" saves the keys of your own osu! OAuth application instead; the sheet lists the steps, and the keys are checked before they are saved. With your own keys the player name comes from the osu! config, and the pen next to the name lets you type another name, an ID or a profile link in its place; a player that is not found leaves the name as it was. The door next to the name logs out and deletes the saved login and keys, so you can switch between your account and your own keys. The card only shows the numbers of the player it names.
 
 - The osu! folder is found the same way as in the command line and remembered; the folder button picks another one.
-- The player card sums you up the way the badge picture and the site do: the pp your plays earned and the pp from reworks, which add up to your pp now, and, after a line, the lost pp osu! does not count; before the first scan it shows your rank and pp. Pictures on the card opens the share pictures of the shown scan, and My page opens your page on the Lost Scores site.
+- The player card sums you up the way the badge picture and the site do: the pp your plays earned and the pp from reworks, which add up to your pp now, and, after a line, the lost pp osu! does not count; before the first scan it shows your rank and pp. Pictures on the card opens the share pictures of the shown scan, and My page opens your page on the osu! Scans site.
 - Under it, a tile for each part of the program: Milestones, Unranked PP, Lost scores and Restore maps. Unranked PP and Restore maps come in the next versions and wait as dimmed tiles that say soon. A click opens a tile, next to the tiles in a wide window or over them in a narrow one.
 - Start scan becomes Cancel scan while a scan runs. The status tells the step, and in red what stopped it, with Details for the log. Every finished scan is kept in the scan history, and any panel opens an earlier one.
 - A finished scan opens Milestones. Lost scores shows Lost plays, numbered and ordered by pp or by the pp they lost, and Potential Top. A row shows the status of its map with the same icon as the site, its mods, the accuracy and the pp; hover the pp to see what osu! kept or how much the play weighs. A click on a row opens the whole score, with Open on osu! and Copy; a right click copies it as text. A click on a column header sorts by it and a second click reverses the order. The magnifier, or Ctrl+F, opens a search that keeps only the plays whose title, artist, difficulty, mapper, mods or date match. The date button lists your scans and opens the folder of the shown scan.
@@ -63,10 +63,10 @@ The window runs the same scan as the command line. "Log in with osu!" opens osu!
 - The window opens 1440 by 820, or as large as the screen allows, and comes back at the size it was left. From 1300 px wide the controls and the results sit side by side; in a narrower window Milestones opens over the controls when a scan ends, a tile opens its view, and Back returns to the controls.
 - Every button works from the keyboard: Tab moves, Space or Enter presses. Esc closes the top layer: a menu, a sheet, the search, then the results.
 - Once a day the window looks for a new release. A newer release signed by the author is downloaded, checked against its checksum and put in place of the program, which runs it from the next start; the log says so. A copy built from source does not update itself, and Check for updates in About names the new version and opens its page.
-- The text of the log can be selected and copied. The log is also written to `log.txt` in the program's data folder (`%APPDATA%\lost-scores` on Windows, `~/.local/share/lost-scores` elsewhere); when it grows past 1 MiB it moves to `log.old.txt` at the next start.
+- The text of the log can be selected and copied. The log is also written to `log.txt` in the program's data folder (`%APPDATA%\osu-scans` on Windows, `~/.local/share/osu-scans` elsewhere); when it grows past 1 MiB it moves to `log.old.txt` at the next start.
 - The settings are shared with the command line. Clear cache, in About, removes the downloaded avatars and covers and keeps the scan history, the map catalog and the settings.
 
-On Linux the launcher entry and the icons come from `install.sh`. It copies `kz.lemon4ik.LostScores.desktop` and the lemon icons into `$XDG_DATA_HOME` (`~/.local/share` by default). Under Wayland the window takes its icon from this entry, which has the same app id as the window. On Windows the icon is built into the executable.
+On Linux the launcher entry and the icons come from `install.sh`. It copies `moe.scans.OsuScans.desktop` and the lemon icons into `$XDG_DATA_HOME` (`~/.local/share` by default). Under Wayland the window takes its icon from this entry, which has the same app id as the window. On Windows the icon is built into the executable.
 
 ## Share images
 
@@ -88,7 +88,7 @@ After every scan the window saves these pictures into the scan's folder:
 
 Pictures, on the player card, shows every picture of the shown scan one under the other, under the headings Summary, Milestones and Lost scores. A click on a picture opens it in your image viewer, and a right click offers Copy image and Open. The arrows above them jump to the previous or the next picture.
 
-The pictures of every new scan go to your page on the Lost Scores site by themselves, where each one can be opened, downloaded or linked on its own. Copy link copies the link to that page; for a scan whose pictures are not there yet, such as one made before you agreed, it uploads them first, and when the link cannot be copied the page opens in the browser. While pictures upload, the button counts them, and after a failure its tooltip shows why. A scan made before the images existed has none, and Draw pictures makes them.
+The pictures of every new scan go to your page on the osu! Scans site by themselves, where each one can be opened, downloaded or linked on its own. Copy link copies the link to that page; for a scan whose pictures are not there yet, such as one made before you agreed, it uploads them first, and when the link cannot be copied the page opens in the browser. While pictures upload, the button counts them, and after a failure its tooltip shows why. A scan made before the images existed has none, and Draw pictures makes them.
 
 Shared pictures are public: the address of their page holds your osu! user id, so anyone can find them. The window sends them as lossless WebP, the site keeps only your newest picture of each kind, and Remove my pictures on their page deletes them.
 
@@ -112,46 +112,46 @@ The cross next to an older scan, or "Delete older scans" at the bottom of the li
 
 ## Hall of Copium
 
-Published scans go to the Hall of Copium on [lost.lemon4ik.kz](https://lost.lemon4ik.kz/rankings). It ranks players by the pp they lost and single plays by the pp they lost on one map, and every player has a page with the lost plays, the Milestones, the Potential Top and the lost plays fixed since. Every published scan is checked against osu!, and the rankings show whether the check passed.
+Published scans go to the Hall of Copium on [osu.scans.moe](https://osu.scans.moe/rankings). It ranks players by the pp they lost and single plays by the pp they lost on one map, and every player has a page with the lost plays, the Milestones, the Potential Top and the lost plays fixed since. Every published scan is checked against osu!, and the rankings show whether the check passed.
 
 <p align="center"><img src="docs/images/site-profile.webp" width="900" alt="A player's page on the website: the player summary, the milestones and the lost plays"></p>
 
 ## Command line
 
-`lost-scores` finds the osu! folder and remembers it, reads the player name and the Songs folder from the osu! config, calculates pp for your replays and prints the plays that ScoreV1 overwrote, best first. It never writes to the osu! folder. `lost-scores --help` lists the options with examples and shows where the settings, keys and map data are kept.
+`osu-scans` finds the osu! folder and remembers it, reads the player name and the Songs folder from the osu! config, calculates pp for your replays and prints the plays that ScoreV1 overwrote, best first. It never writes to the osu! folder. `osu-scans --help` lists the options with examples and shows where the settings, keys and map data are kept.
 
 - `--all` also shows loved and unranked maps; `--sort date`, `--limit N` and `--json` change the output.
-- `lost-scores potential` shows your top 200 as it would be if ScoreV1 had kept your best plays: the potential pp and accuracy, and which lost plays would be in it.
+- `osu-scans potential` shows your top 200 as it would be if ScoreV1 had kept your best plays: the potential pp and accuracy, and which lost plays would be in it.
 - `--check-missing` also finds lost plays on maps you no longer have in Songs. It downloads only the maps that can hold a lost play into the map cache; the first run takes a few minutes.
-- `lost-scores login --agree` agrees to the terms and logs in with your osu! account in the browser: the scans you send, their pictures and lost replays become public on the Lost Scores site. Then your player and the statuses of your maps come from the Lost Scores server. Maps it already knows come back at once; new ones wait in its queue, which asks osu! for all players together within the osu! rate limit, and a wait counts down on the progress bar. The browser has to run on the same computer as the program; over SSH, use your own keys.
-- `lost-scores login --keys` saves the keys of your own osu! OAuth application (create one at https://osu.ppy.sh/home/account/edit), and the program then asks the osu! API itself: the first run asks about the statuses and ranked dates of your maps, about 180 requests for a few thousand maps, and later runs only about new maps; statuses that can still change are asked again once a week. Long steps show a progress bar with the time left. `--offline` stays offline, `lost-scores logout` logs out and deletes the keys. `LOST_SCORES_CLIENT_ID` and `LOST_SCORES_CLIENT_SECRET` work instead of saved keys.
-- `lost-scores submit` scans like the window, keeps the scan in the history, publishes it in the Hall of Copium and sends the replays of the lost plays in your Potential Top; `lost-scores replays` later sends the ones that had to wait. It needs `lost-scores login --agree`: a scan belongs to an osu! account, so your own keys are not enough. The server takes five new scans an hour from each account.
-- `--osu-dir`, `--player` and `--songs-dir` override the detection. Options of a command go after it: `lost-scores potential --limit 100`.
+- `osu-scans login --agree` agrees to the terms and logs in with your osu! account in the browser: the scans you send, their pictures and lost replays become public on the osu! Scans site. Then your player and the statuses of your maps come from the osu! Scans server. Maps it already knows come back at once; new ones wait in its queue, which asks osu! for all players together within the osu! rate limit, and a wait counts down on the progress bar. The browser has to run on the same computer as the program; over SSH, use your own keys.
+- `osu-scans login --keys` saves the keys of your own osu! OAuth application (create one at https://osu.ppy.sh/home/account/edit), and the program then asks the osu! API itself: the first run asks about the statuses and ranked dates of your maps, about 180 requests for a few thousand maps, and later runs only about new maps; statuses that can still change are asked again once a week. Long steps show a progress bar with the time left. `--offline` stays offline, `osu-scans logout` logs out and deletes the keys. `OSU_SCANS_CLIENT_ID` and `OSU_SCANS_CLIENT_SECRET` work instead of saved keys.
+- `osu-scans submit` scans like the window, keeps the scan in the history, publishes it in the Hall of Copium and sends the replays of the lost plays in your Potential Top; `osu-scans replays` later sends the ones that had to wait. It needs `osu-scans login --agree`: a scan belongs to an osu! account, so your own keys are not enough. The server takes five new scans an hour from each account.
+- `--osu-dir`, `--player` and `--songs-dir` override the detection. Options of a command go after it: `osu-scans potential --limit 100`.
 - `--timings` prints how long each step took.
-- `lost-scores scan --output replays.json` dumps every replay of the player with its beatmap and pp, for checks. For checks too, the table and `lost-scores potential` take a hidden `--maps <file>` that uses another map catalog instead of the saved one.
+- `osu-scans scan --output replays.json` dumps every replay of the player with its beatmap and pp, for checks. For checks too, the table and `osu-scans potential` take a hidden `--maps <file>` that uses another map catalog instead of the saved one.
 
 ## Privacy
 
 The program has no telemetry. It goes online for these things and nothing else:
 
-- logging in opens osu!'s login page through the Lost Scores server, which keeps your osu! ID, your name and your earlier names, the session of the program and which version of the terms you agreed to and when; the program keeps the session in its settings folder, and logging out ends it on the server;
-- saving keys, in the window or with `lost-scores login --keys`, checks them with the osu! API;
+- logging in opens osu!'s login page through the osu! Scans server, which keeps your osu! ID, your name and your earlier names, the session of the program and which version of the terms you agreed to and when; the program keeps the session in its settings folder, and logging out ends it on the server;
+- saving keys, in the window or with `osu-scans login --keys`, checks them with the osu! API;
 - the window looks up your player when it starts, for the account card, and loads your avatar from a.ppy.sh;
 - a scan asks about your player, your online top and the statuses of your maps; the check for missing beatmap IDs also downloads the `.osu` files of the maps you no longer have from osu.ppy.sh;
-- with your keys these questions go to the osu! API; without them they go to the Lost Scores server at lost.lemon4ik.kz, which gets the player name and the beatmap ids and md5 hashes of the maps that can hold a lost play, and asks osu! for them. The server keeps the map statuses for everybody and the player answers for five minutes, and counts the requests of each account per day to share the queue fairly;
+- with your keys these questions go to the osu! API; without them they go to the osu! Scans server at osu.scans.moe, which gets the player name and the beatmap ids and md5 hashes of the maps that can hold a lost play, and asks osu! for them. The server keeps the map statuses for everybody and the player answers for five minutes, and counts the requests of each account per day to share the queue fairly;
 - the results load the map covers from assets.ppy.sh;
-- once a day, and from Check for updates in About, the window asks GitHub for the latest release, or the mirror at lost.lemon4ik.kz/dl when GitHub does not answer, and downloads a newer signed release from there;
-- when its table of ranked and loved maps is a month old, the window and the command line download a new one from lost.lemon4ik.kz/dl/maps, at most once a week; the request carries nothing about you;
-- with the osu! login and your agreement to the terms, every finished scan of your own is public on the Lost Scores site: your player, your lost plays, the Potential Top and the pp history, its pictures and the replays of the lost plays in your Potential Top. Scans made before you agreed stay private. Your data is deleted on request, through the address in the privacy policy.
+- once a day, and from Check for updates in About, the window asks GitHub for the latest release, or the mirror at osu.scans.moe/dl when GitHub does not answer, and downloads a newer signed release from there;
+- when its table of ranked and loved maps is a month old, the window and the command line download a new one from osu.scans.moe/dl/maps, at most once a week; the request carries nothing about you;
+- with the osu! login and your agreement to the terms, every finished scan of your own is public on the osu! Scans site: your player, your lost plays, the Potential Top and the pp history, its pictures and the replays of the lost plays in your Potential Top. Scans made before you agreed stay private. Your data is deleted on request, through the address in the privacy policy.
 
-Your keys and settings stay on your computer, and with your own API keys so do your scans. The full [privacy policy](https://lost.lemon4ik.kz/privacy) and the [terms of use](https://lost.lemon4ik.kz/terms) are on the website; logging in with osu! needs your agreement to both.
+Your keys and settings stay on your computer, and with your own API keys so do your scans. The full [privacy policy](https://osu.scans.moe/privacy) and the [terms of use](https://osu.scans.moe/terms) are on the website; logging in with osu! needs your agreement to both.
 
 ## Build from source
 
 With the current stable Rust:
 
-    cargo install --locked --path crates/lost-scores-gui
-    cargo install --locked --path crates/lost-scores-cli
+    cargo install --locked --path crates/osu-scans-gui
+    cargo install --locked --path crates/osu-scans-cli
 
 On Linux the window needs the fontconfig development files (`libfontconfig1-dev` on Debian and Ubuntu). After installing, `packaging/linux/install.sh` adds the launcher entry and the icons.
 
@@ -161,7 +161,7 @@ On Linux the window needs the fontconfig development files (`libfontconfig1-dev`
 - [rosu-pp](https://github.com/MaxOhn/rosu-pp) by MaxOhn (MIT), the pp calculation, through a fork.
 - [rosu-pp-older](https://github.com/MaxOhn/rosu-pp-older) by MaxOhn (MIT), the pp systems of earlier years, through a fork.
 - [Slint](https://slint.dev) (GPLv3), the window toolkit.
-- [Fredoka](https://fonts.google.com/specimen/Fredoka) (OFL 1.1, the licence is in `crates/lost-scores-gui/assets/OFL.txt`).
+- [Fredoka](https://fonts.google.com/specimen/Fredoka) (OFL 1.1, the licence is in `crates/osu-scans-gui/assets/OFL.txt`).
 - [Font Awesome Free](https://fontawesome.com) (CC BY 4.0), the icons.
 - [Twemoji](https://github.com/jdecked/twemoji) (CC BY 4.0), the lemon; the app icon adds a violet shadow behind it.
 - The Rust libraries in the programs and their licenses are in `THIRD-PARTY-LICENSES.txt` of every release.

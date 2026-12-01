@@ -2858,82 +2858,6 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "5d15f86d12da44cd8d4ec3c73984537eb7f4cadcb9776a575a0a8a05ca11005c"
 
 [[package]]
-name = "lost-scores-app"
-version = "7.27.0"
-dependencies = [
- "anyhow",
- "getrandom 0.3.4",
- "jiff",
- "lost-scores-core",
- "losu-pp",
- "minisign-verify",
- "osu-api",
- "osu-formats",
- "rayon",
- "serde",
- "serde_json",
- "sha2",
- "tempfile",
- "ureq",
-]
-
-[[package]]
-name = "lost-scores-cli"
-version = "7.27.0"
-dependencies = [
- "anyhow",
- "clap",
- "indicatif",
- "lost-scores-app",
- "lost-scores-core",
- "open",
- "osu-api",
- "osu-formats",
- "rpassword",
- "serde",
- "serde_json",
- "tempfile",
-]
-
-[[package]]
-name = "lost-scores-core"
-version = "7.27.0"
-dependencies = [
- "md-5",
- "osu-formats",
- "rayon",
- "rosu-pp 4.0.1 (git+https://github.com/kz-lemon4ik/rosu-pp?rev=ada8d28e52eb807f29aa21154f76b1ed6ce9af9d)",
- "serde",
- "serde_json",
- "tempfile",
- "thiserror 2.0.21",
- "walkdir",
-]
-
-[[package]]
-name = "lost-scores-gui"
-version = "7.27.0"
-dependencies = [
- "anyhow",
- "arboard",
- "i-slint-backend-testing",
- "image",
- "jiff",
- "lost-scores-app",
- "lost-scores-core",
- "open",
- "osu-api",
- "rayon",
- "rfd",
- "serde_json",
- "slint",
- "slint-build",
- "tempfile",
- "ureq",
- "winresource",
-]
-
-[[package]]
 name = "losu-pp"
 version = "0.1.0"
 dependencies = [
@@ -2999,7 +2923,7 @@ name = "map-table"
 version = "7.27.0"
 dependencies = [
  "anyhow",
- "lost-scores-core",
+ "osu-scans-core",
 ]
 
 [[package]]
@@ -3651,6 +3575,82 @@ dependencies = [
  "lzma-rs",
  "rosu-mods",
  "thiserror 2.0.21",
+]
+
+[[package]]
+name = "osu-scans-app"
+version = "7.27.0"
+dependencies = [
+ "anyhow",
+ "getrandom 0.3.4",
+ "jiff",
+ "losu-pp",
+ "minisign-verify",
+ "osu-api",
+ "osu-formats",
+ "osu-scans-core",
+ "rayon",
+ "serde",
+ "serde_json",
+ "sha2",
+ "tempfile",
+ "ureq",
+]
+
+[[package]]
+name = "osu-scans-cli"
+version = "7.27.0"
+dependencies = [
+ "anyhow",
+ "clap",
+ "indicatif",
+ "open",
+ "osu-api",
+ "osu-formats",
+ "osu-scans-app",
+ "osu-scans-core",
+ "rpassword",
+ "serde",
+ "serde_json",
+ "tempfile",
+]
+
+[[package]]
+name = "osu-scans-core"
+version = "7.27.0"
+dependencies = [
+ "md-5",
+ "osu-formats",
+ "rayon",
+ "rosu-pp 4.0.1 (git+https://github.com/kz-lemon4ik/rosu-pp?rev=ada8d28e52eb807f29aa21154f76b1ed6ce9af9d)",
+ "serde",
+ "serde_json",
+ "tempfile",
+ "thiserror 2.0.21",
+ "walkdir",
+]
+
+[[package]]
+name = "osu-scans-gui"
+version = "7.27.0"
+dependencies = [
+ "anyhow",
+ "arboard",
+ "i-slint-backend-testing",
+ "image",
+ "jiff",
+ "open",
+ "osu-api",
+ "osu-scans-app",
+ "osu-scans-core",
+ "rayon",
+ "rfd",
+ "serde_json",
+ "slint",
+ "slint-build",
+ "tempfile",
+ "ureq",
+ "winresource",
 ]
 
 [[package]]

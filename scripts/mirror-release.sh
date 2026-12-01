@@ -2,8 +2,8 @@
 set -eu
 tag="${1:?usage: scripts/mirror-release.sh v<version>}"
 bucket="lost-scores-releases"
-mirror="https://lost.lemon4ik.kz/dl"
-key=$(sed -n 's/^pub const PUBLIC_KEY: &str = "\(.*\)";$/\1/p' crates/lost-scores-app/src/updates.rs)
+mirror="https://osu.scans.moe/dl"
+key=$(sed -n 's/^pub const PUBLIC_KEY: &str = "\(.*\)";$/\1/p' crates/osu-scans-app/src/updates.rs)
 [ -n "$key" ] || { echo "cannot read PUBLIC_KEY from the code" >&2; exit 1; }
 [ "$(gh release view "$tag" --json isDraft --jq .isDraft)" = "false" ] || { echo "publish $tag before mirroring it" >&2; exit 1; }
 work=$(mktemp -d)

@@ -5,17 +5,17 @@
     <key>CFBundleDevelopmentRegion</key>
     <string>en</string>
     <key>CFBundleExecutable</key>
-    <string>lost-scores-gui</string>
+    <string>osu-scans-gui</string>
     <key>CFBundleIconFile</key>
     <string>lemon</string>
     <key>CFBundleIdentifier</key>
-    <string>kz.lemon4ik.LostScores</string>
+    <string>moe.scans.OsuScans</string>
     <key>CFBundleInfoDictionaryVersion</key>
     <string>6.0</string>
     <key>CFBundleName</key>
-    <string>Lost Scores</string>
+    <string>osu! Scans</string>
     <key>CFBundleDisplayName</key>
-    <string>osu! Lost Scores</string>
+    <string>osu! Scans</string>
     <key>CFBundlePackageType</key>
     <string>APPL</string>
     <key>CFBundleShortVersionString</key>

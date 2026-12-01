@@ -1,0 +1,377 @@
+import { ScrollView } from "std-widgets.slint";
+import { T } from "theme.slint";
+import { State, Preview } from "state.slint";
+import { EmptyState, IconButton, KeyFocus, TipArea, ScoresBox } from "widgets.slint";
+import { BackButton, ScanSelector, ScansMenu } from "results.slint";
+
+component PlaysPicker inherits HorizontalLayout {
+    horizontal-stretch: 0;
+    spacing: 6px;
+    Text {
+        horizontal-stretch: 0;
+        text: "Plays on pictures";
+        color: T.k2;
+        font-size: T.text-meta;
+        font-weight: 500;
+        vertical-alignment: center;
+    }
+    VerticalLayout {
+        alignment: center;
+        ScoresBox {
+            value: State.scores-to-show;
+            outside: State.outside-clicks;
+            pending <=> State.scores-pending;
+            enabled: !State.busy && !State.drawing-images;
+            commit(text) => {
+                State.commit-scores(text);
+            }
+        }
+    }
+}
+
+component PicturesButton inherits VerticalLayout {
+    alignment: center;
+    button := Rectangle {
+        width: row.preferred-width + 26px;
+        height: 40px;
+        border-radius: 10px;
+        background: !State.pictures-busy && ta.pressed ? T.btn-down : !State.pictures-busy && ta.has-hover ? T.btn-hover : T.btn;
+        border-width: 2px;
+        border-color: State.pictures-tone > 0 ? T.up : (State.pictures-tone < 0 ? T.down : T.up.with-alpha(0));
+        animate border-color, background { duration: 150ms; }
+        KeyFocus {
+            active: !State.pictures-busy;
+            radius: 10px;
+            press => {
+                State.upload-all();
+            }
+        }
+        row := HorizontalLayout {
+            x: 13px;
+            width: parent.width - 26px;
+            spacing: 8px;
+            alignment: center;
+            Text {
+                accessible-role: none;
+                text: State.pictures-label != "" ? State.pictures-label : "Copy link";
+                color: State.pictures-busy ? T.k : #ffffff;
+                font-size: T.text-body;
+                font-weight: 600;
+                vertical-alignment: center;
+            }
+        }
+        ta := TipArea {
+            accessible-role: AccessibleRole.button;
+            accessible-label: State.pictures-label != "" ? State.pictures-label : "Copy link";
+            tip: State.pictures-error != "" ? State.pictures-error : "Copies the link to your pictures on the osu! Scans site; the pictures of every new scan go up by themselves";
+            anchor: button.absolute-position;
+            anchor-height: button.height;
+            mouse-cursor: State.pictures-busy ? MouseCursor.default : MouseCursor.pointer;
+            clicked => {
+                if (!State.pictures-busy) {
+                    State.upload-all();
+                }
+            }
+        }
+    }
+}
+
+component PreviewCard inherits Rectangle {
+    in property <Preview> item;
+    in property <int> index;
+    in property <length> top-edge;
+    property <length> head: root.item.section != "" ? 46px : 12px;
+    property <length> span: max(root.item.width, 160px);
+    property <length> shift: max(0px, (root.width - root.span) / 2);
+    height: root.head + root.item.height + 18px;
+    if root.item.section != "": Text {
+        x: 0px;
+        y: 10px;
+        text: root.item.section;
+        color: #ffffff;
+        font-size: T.text-heading;
+        font-weight: 600;
+    }
+    if root.item.ready: Image {
+        x: root.shift;
+        y: root.head;
+        source: root.item.image;
+        width: root.item.width;
+        height: root.item.height;
+        image-fit: fill;
+        image-rendering: pixelated;
+        opacity: pic.has-hover ? 0.86 : 1;
+        animate opacity { duration: 120ms; }
+    }
+    if !root.item.ready: Text {
+        x: 0px;
+        y: root.head;
+        text: "The " + root.item.label + " preview could not be made. Open the image to see it.";
+        color: T.k;
+        font-size: T.text-body;
+        font-italic: true;
+    }
+    pic := TipArea {
+        x: root.item.ready ? root.shift : 0px;
+        y: root.head;
+        width: root.item.ready ? root.item.width : root.width;
+        height: root.item.ready ? root.item.height : 24px;
+        tip: "Click to open, right-click to copy";
+        anchor: { x: self.absolute-position.x + 12px, y: max(self.absolute-position.y, root.top-edge) };
+        anchor-height: 6px;
+        mouse-cursor: pointer;
+        accessible-role: button;
+        accessible-label: root.item.label + " picture";
+        clicked => {
+            State.open-image(root.index);
+        }
+        pointer-event(event) => {
+            if (event.button == PointerEventButton.right && event.kind == PointerEventKind.up) {
+                State.picture-menu-x = self.absolute-position.x + self.mouse-x;
+                State.picture-menu-y = self.absolute-position.y + self.mouse-y;
+                State.picture-menu-index = root.index;
+            }
+        }
+    }
+}
+
+component MenuRow inherits Rectangle {
+    in property <string> text;
+    callback clicked;
+    height: 34px;
+    border-radius: 6px;
+    background: ta.pressed ? T.btn-down : ta.has-hover ? T.btn : T.btn.with-alpha(0);
+    animate background { duration: 120ms; }
+    Text {
+        accessible-role: none;
+        x: 12px;
+        text: root.text;
+        color: #ffffff;
+        font-size: T.text-body;
+        vertical-alignment: center;
+    }
+    ta := TouchArea {
+        accessible-role: button;
+        accessible-label: root.text;
+        accessible-action-default => {
+            root.clicked();
+        }
+        mouse-cursor: pointer;
+        clicked => {
+            root.clicked();
+        }
+    }
+}
+
+component PictureArrows inherits HorizontalLayout {
+    spacing: 4px;
+    IconButton {
+        width: 40px;
+        height: 40px;
+        icon: @image-url("../assets/i-chev-up.svg");
+        tip: "Previous picture";
+        enabled: State.prev-picture-ok;
+        clicked => {
+            State.step-picture(-1);
+        }
+    }
+    IconButton {
+        width: 40px;
+        height: 40px;
+        icon: @image-url("../assets/i-chev-down.svg");
+        tip: "Next picture";
+        enabled: State.next-picture-ok;
+        clicked => {
+            State.step-picture(1);
+        }
+    }
+}
+
+export component PicturesPanel inherits Rectangle {
+    in property <bool> show-back: false;
+    property <float> shown;
+    opacity: self.shown;
+    animate shown {
+        duration: 200ms;
+        easing: ease-out;
+    }
+    property <bool> narrow: false;
+    property <bool> drawn: State.has-results && State.has-images && State.previews.length > 0;
+    property <int> jump: State.jump-serial;
+    property <bool> gliding: false;
+    property <length> glide-from;
+    property <length> glide-to;
+    property <duration> glide-start;
+    property <length> images-top: -imgs.content-y;
+    property <length> images-room: imgs.visible-height;
+    property <length> images-total: imgs.content-height;
+    background: T.bg;
+    init => {
+        self.shown = 1;
+        root.narrow = root.width < 760px;
+        State.preview-room-changed(root.width - 66px);
+    }
+    changed width => {
+        root.narrow = root.width < 760px;
+        State.preview-room-changed(root.width - 66px);
+    }
+    changed images-top => {
+        State.images-scrolled(root.images-top, root.images-room, root.images-total);
+    }
+    changed images-room => {
+        State.images-scrolled(root.images-top, root.images-room, root.images-total);
+    }
+    changed images-total => {
+        State.images-scrolled(root.images-top, root.images-room, root.images-total);
+    }
+    changed jump => {
+        root.glide-to = Math.min(0px, Math.max(State.jump-y, imgs.visible-height - imgs.content-height));
+        if (State.jump-animated) {
+            root.glide-from = imgs.content-y;
+            root.glide-start = animation-tick();
+            root.gliding = true;
+        } else {
+            root.gliding = false;
+            imgs.content-y = root.glide-to;
+        }
+    }
+    Timer {
+        running: root.gliding;
+        interval: 16ms;
+        triggered => {
+            let t = Math.min(1.0, (animation-tick() - root.glide-start) / 250ms);
+            let eased = 1.0 - (1.0 - t) * (1.0 - t) * (1.0 - t);
+            imgs.content-y = root.glide-from + (root.glide-to - root.glide-from) * eased;
+            if (t >= 1.0) {
+                root.gliding = false;
+            }
+        }
+    }
+    VerticalLayout {
+        padding-left: 26px;
+        padding-right: 26px;
+        padding-top: 24px;
+        padding-bottom: 18px;
+        spacing: 12px;
+        HorizontalLayout {
+            spacing: 6px;
+            vertical-stretch: 0;
+            if root.show-back: BackButton {
+                clicked => {
+                    State.back();
+                }
+            }
+            if State.has-results: ScanSelector { }
+            Rectangle { horizontal-stretch: 1; }
+            if State.has-results && !root.narrow: PlaysPicker { }
+            if root.drawn: PictureArrows { }
+            if State.has-results && State.has-images: PicturesButton { }
+        }
+        if State.has-results && root.narrow: HorizontalLayout {
+            alignment: start;
+            PlaysPicker { }
+        }
+        Rectangle {
+            vertical-stretch: 1;
+            imgs := ScrollView {
+                x: 0px;
+                y: 0px;
+                width: parent.width;
+                height: parent.height;
+                visible: State.has-results && State.has-images;
+                VerticalLayout {
+                    for item[i] in State.previews: PreviewCard {
+                        item: item;
+                        index: i;
+                        top-edge: imgs.absolute-position.y;
+                    }
+                }
+            }
+            if !State.has-results: EmptyState {
+                width: parent.width;
+                height: parent.height;
+                title: "No scan yet";
+                text: "Pictures are drawn after every scan.";
+                action: "Scan now";
+                action-enabled: !State.busy;
+                act => {
+                    State.start-scan();
+                }
+            }
+            if State.has-results && !State.has-images: EmptyState {
+                width: parent.width;
+                height: parent.height;
+                title: "No pictures for this scan";
+                text: "Scans made before pictures have none.";
+                action: State.drawing-images ? "Drawing pictures…" : "Draw pictures";
+                action-enabled: !State.drawing-images && !State.busy;
+                act => {
+                    State.draw-images();
+                }
+            }
+            if State.has-results && State.has-images && State.previews.length == 0: EmptyState {
+                width: parent.width;
+                height: parent.height;
+                title: "Preparing the pictures\u{2026}";
+            }
+        }
+    }
+    if State.picture-menu-index >= 0: TouchArea {
+        pointer-event(event) => {
+            if (event.kind == PointerEventKind.down) {
+                State.picture-menu-index = -1;
+            }
+        }
+    }
+    if State.picture-menu-index >= 0: Rectangle {
+        x: max(8px, min(State.picture-menu-x - root.absolute-position.x, root.width - self.width - 8px));
+        y: max(8px, min(State.picture-menu-y - root.absolute-position.y, root.height - self.height - 8px));
+        width: 176px;
+        height: 12px + 2 * 34px + 2px;
+        border-radius: 10px;
+        background: T.card;
+        border-width: 2px;
+        border-color: T.togb;
+        TouchArea { }
+        VerticalLayout {
+            padding: 6px;
+            spacing: 2px;
+            MenuRow {
+                text: "Copy image";
+                clicked => {
+                    let index = State.picture-menu-index;
+                    State.picture-menu-index = -1;
+                    State.copy-image(index);
+                }
+            }
+            MenuRow {
+                text: "Open";
+                clicked => {
+                    let index = State.picture-menu-index;
+                    State.picture-menu-index = -1;
+                    State.open-image(index);
+                }
+            }
+        }
+    }
+    if State.scans-open: ScansMenu {
+        width: root.width;
+        height: root.height;
+        show-back: root.show-back;
+    }
+    if State.copied: Rectangle {
+        x: (root.width - self.width) / 2;
+        y: root.height - 110px;
+        width: copied-text.preferred-width + 28px;
+        height: 36px;
+        border-radius: 8px;
+        background: #0c0b10;
+        border-width: 1px;
+        border-color: T.togb;
+        copied-text := Text {
+            text: State.copied-text;
+            color: T.ftext;
+            font-size: T.text-body;
+        }
+    }
+}
