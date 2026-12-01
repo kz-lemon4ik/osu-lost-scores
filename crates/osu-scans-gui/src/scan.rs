@@ -515,6 +515,24 @@ mod tests {
             "Step 4 of 9: fetching map statuses, 0 of 40",
             "a step that starts over counts anew"
         );
+        state.apply(&progress(Step::Catalog, 30, 40), CLOCK);
+        state.queued(
+            1,
+            Some(Left {
+                pending: 0,
+                asked: 60,
+            }),
+        );
+        assert_eq!(
+            state.status,
+            "Getting map info from osu!: 40 of 40 maps ready"
+        );
+        state.start(false);
+        assert_eq!(
+            state.apply_and_show(&progress(Step::Catalog, 5, 2522)),
+            "Step 4 of 9: fetching map statuses, 5 of 2,522",
+            "a new scan counts anew"
+        );
         state.apply(&progress(Step::Catalog, 800, 2522), CLOCK);
         state.apply(&progress(Step::Refresh, 10, 30), CLOCK);
         state.queued(

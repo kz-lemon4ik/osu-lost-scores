@@ -1116,10 +1116,16 @@ mod tests {
     #[test]
     fn fill_reports_progress_in_maps_after_every_request() {
         let mut source = FakeSource {
-            batch: vec![FetchedMap {
-                checksum: Some("a".into()),
-                info: info(11, MapStatus::Ranked),
-            }],
+            batch: vec![
+                FetchedMap {
+                    checksum: Some("a".into()),
+                    info: info(11, MapStatus::Ranked),
+                },
+                FetchedMap {
+                    checksum: Some("newer b".into()),
+                    info: info(22, MapStatus::Ranked),
+                },
+            ],
             ..FakeSource::default()
         };
         let wanted = [
