@@ -254,6 +254,9 @@ impl Write for Capped {
 
 fn frames_text(stream: &[u8]) -> Option<Vec<u8>> {
     let declared = u64::from_le_bytes(stream.get(5..13)?.try_into().ok()?);
+    if *stream.get(13)? != 0 {
+        return None;
+    }
     whole_stream(stream, UnpackedSize::ReadFromHeader).or_else(|| {
         if declared == u64::MAX {
             return None;
@@ -445,6 +448,21 @@ mod tests {
                 Err(ReplayError::Frames)
             );
         }
+    }
+
+    #[test]
+    fn frames_that_do_not_start_with_a_zero_byte_of_the_coder_are_refused() {
+        for lead in [1, 0x40, 0xff] {
+            let mut frames = FRAMES.to_vec();
+            assert_eq!(frames[13], 0);
+            frames[13] = lead;
+            assert_eq!(
+                ReplayHeader::check(&with_frames(&frames)),
+                Err(ReplayError::Frames),
+                "{lead}"
+            );
+        }
+        assert!(ReplayHeader::check(&with_frames(&FRAMES[..13])).is_err());
     }
 
     #[test]

@@ -18,7 +18,10 @@ pub struct Mods(u32);
 
 impl Mods {
     pub const fn from_bits(bits: u32) -> Self {
-        Self(bits)
+        Self(
+            bits | implied(bits, GameModsLegacy::Nightcore, GameModsLegacy::DoubleTime)
+                | implied(bits, GameModsLegacy::Perfect, GameModsLegacy::SuddenDeath),
+        )
     }
 
     pub const fn bits(self) -> u32 {
@@ -26,14 +29,8 @@ impl Mods {
     }
 
     pub fn from_acronyms(text: &str) -> Option<Self> {
-        let mut mods: GameModsLegacy = text.parse().ok()?;
-        if mods.contains(GameModsLegacy::Nightcore) {
-            mods.insert(GameModsLegacy::DoubleTime);
-        }
-        if mods.contains(GameModsLegacy::Perfect) {
-            mods.insert(GameModsLegacy::SuddenDeath);
-        }
-        Some(Self(mods.bits()))
+        let mods: GameModsLegacy = text.parse().ok()?;
+        Some(Self::from_bits(mods.bits()))
     }
 
     pub const fn is_ranked_in_standard(self) -> bool {
@@ -52,6 +49,11 @@ impl Mods {
     }
 }
 
+const fn implied(bits: u32, whole: GameModsLegacy, part: GameModsLegacy) -> u32 {
+    let own = whole.difference(part).bits();
+    if bits & own == 0 { 0 } else { part.bits() }
+}
+
 #[cfg(test)]
 mod tests {
     use super::Mods;
@@ -68,6 +70,22 @@ mod tests {
         ] {
             assert_eq!(Mods::from_bits(bits).acronyms(), expected, "{bits}");
         }
+    }
+
+    #[test]
+    fn nightcore_and_perfect_bring_the_mods_they_are_made_of() {
+        for (alone, whole, text) in [
+            (NC, NC | DT, "NC"),
+            (HD | NC, HD | NC | DT, "HDNC"),
+            (PF, PF | SD, "PF"),
+            (NC | PF, NC | DT | PF | SD, "NCPF"),
+        ] {
+            let mods = Mods::from_bits(alone);
+            assert_eq!(mods, Mods::from_bits(whole), "{text}");
+            assert_eq!(mods.acronyms(), text);
+            assert!(mods.is_ranked_in_standard(), "{text}");
+        }
+        assert_eq!(Mods::from_bits(DT | SD).acronyms(), "SDDT");
     }
 
     #[test]
