@@ -9,14 +9,19 @@ use minisign_verify::{PublicKey, Signature};
 use serde::Deserialize;
 use sha2::{Digest, Sha256};
 
-const LATEST: &str = "https://api.github.com/repos/kz-lemon4ik/osu-lost-scores/releases/latest";
-const MIRROR: &str = "https://lost.lemon4ik.kz/dl/latest.json";
+const LATEST: &str = "https://api.github.com/repos/kz-lemon4ik/osu-scans/releases/latest";
+const MIRROR: &str = "https://osu.scans.moe/dl/latest.json";
 pub const PUBLIC_KEY: &str = "RWTdGCBD/sd6R9S9//74p+bhwfQvkEoXgmSdC0yoxrBOOo/IcTOfMyud";
 const SUMS: &str = "SHA256SUMS";
 const SIGNATURE: &str = "SHA256SUMS.minisig";
 const MAX_DOWNLOAD: u64 = 256 * 1024 * 1024;
 const MAX_LIST: u64 = 64 * 1024;
-const WORK: &str = ".lost-scores-update";
+const WORK: &str = ".osu-scans-update";
+const WINDOW: &str = "osu-scans-gui";
+const CLI: &str = "osu-scans";
+const EARLIER_CLI: &str = "lost-scores";
+const BUNDLE: &str = "osu! Scans.app";
+const SIGNED_NAMES: [&str; 2] = ["lost-scores", "osu-scans"];
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Asset {
@@ -116,9 +121,9 @@ impl Platform {
 
     pub fn file(self, version: &str) -> String {
         match self {
-            Self::Windows => format!("lost-scores-{version}-windows-x64.exe"),
-            Self::Linux => format!("lost-scores-{version}-linux-x64.tar.gz"),
-            Self::MacOs => format!("lost-scores-{version}-macos-arm64.zip"),
+            Self::Windows => format!("osu-scans-{version}-windows-x64.exe"),
+            Self::Linux => format!("osu-scans-{version}-linux-x64.tar.gz"),
+            Self::MacOs => format!("osu-scans-{version}-macos-arm64.zip"),
         }
     }
 }
@@ -136,12 +141,12 @@ pub fn is_newer(tag: &str, current: &str) -> bool {
 }
 
 pub fn release_page(tag: &str) -> String {
-    format!("https://github.com/kz-lemon4ik/osu-lost-scores/releases/tag/{tag}")
+    format!("https://github.com/kz-lemon4ik/osu-scans/releases/tag/{tag}")
 }
 
 pub fn licenses_page(version: &str) -> String {
     format!(
-        "https://github.com/kz-lemon4ik/osu-lost-scores/releases/download/v{version}/THIRD-PARTY-LICENSES.txt"
+        "https://github.com/kz-lemon4ik/osu-scans/releases/download/v{version}/THIRD-PARTY-LICENSES.txt"
     )
 }
 
@@ -179,7 +184,9 @@ pub fn verified_sum(
     key.verify(sums, &signature, false)
         .map_err(|error| anyhow!("the release signature does not match: {error}"))?;
     ensure!(
-        signature.trusted_comment() == format!("lost-scores {tag}"),
+        SIGNED_NAMES
+            .iter()
+            .any(|name| signature.trusted_comment() == format!("{name} {tag}")),
         "the signature belongs to another release"
     );
     let mut found = None;
@@ -367,43 +374,47 @@ pub fn install_from_tar(target: &Path, archive: &[u8], version: &str) -> Result<
             .arg("-C")
             .arg(work.path()),
     )?;
-    let unpacked = work.path().join(format!("lost-scores-{version}-linux-x64"));
-    let window = fs::read(unpacked.join("lost-scores-gui"))?;
-    let cli_target = parent.join("lost-scores");
-    let cli = if cli_target.is_file() {
-        Some(fs::read(unpacked.join("lost-scores"))?)
-    } else {
-        None
-    };
-    let fresh_window = stage(target, &window)?;
-    let fresh_cli = match cli.map(|bytes| stage(&cli_target, &bytes)).transpose() {
-        Ok(fresh) => fresh,
-        Err(error) => {
-            let _ = fs::remove_file(&fresh_window);
-            return Err(error);
+    let unpacked = work.path().join(format!("osu-scans-{version}-linux-x64"));
+    let mut replacing = vec![(target.to_path_buf(), fs::read(unpacked.join(WINDOW))?)];
+    for name in [CLI, EARLIER_CLI] {
+        let place = parent.join(name);
+        if place.is_file() {
+            replacing.push((place, fs::read(unpacked.join(CLI))?));
         }
-    };
-    let old_window = swap_in(target, &fresh_window).inspect_err(|_| {
-        let _ = fs::remove_file(&fresh_window);
-        if let Some(fresh) = &fresh_cli {
-            let _ = fs::remove_file(fresh);
-        }
-    })?;
-    let mut leftovers = vec![old_window.clone()];
-    if let Some(fresh) = fresh_cli {
-        match swap_in(&cli_target, &fresh) {
-            Ok(old_cli) => leftovers.push(old_cli),
+    }
+    let mut fresh: Vec<(PathBuf, PathBuf)> = Vec::new();
+    for (place, bytes) in &replacing {
+        match stage(place, bytes) {
+            Ok(staged) => fresh.push((place.clone(), staged)),
             Err(error) => {
-                let _ = fs::remove_file(&fresh);
-                let _ = fs::rename(&old_window, target);
+                drop_staged(&fresh);
+                return Err(error);
+            }
+        }
+    }
+    let mut leftovers: Vec<PathBuf> = Vec::new();
+    for (place, staged) in &fresh {
+        match swap_in(place, staged) {
+            Ok(old) => leftovers.push(old),
+            Err(error) => {
+                for ((place, _), old) in fresh.iter().zip(&leftovers) {
+                    let _ = fs::rename(old, place);
+                }
+                drop_staged(&fresh);
                 return Err(error);
             }
         }
     }
     Ok(Installed {
-        old_program: old_window,
+        old_program: leftovers[0].clone(),
         leftovers,
     })
+}
+
+fn drop_staged(fresh: &[(PathBuf, PathBuf)]) {
+    for (_, staged) in fresh {
+        let _ = fs::remove_file(staged);
+    }
 }
 
 pub fn swap_bundle(bundle: &Path, fresh: &Path) -> Result<PathBuf> {
@@ -417,7 +428,13 @@ pub fn swap_bundle(bundle: &Path, fresh: &Path) -> Result<PathBuf> {
     Ok(old)
 }
 
-pub fn install_bundle(bundle: &Path, archive: &[u8]) -> Result<Installed> {
+fn replaced_program(program: &Path, old: &Path) -> PathBuf {
+    old.join("Contents")
+        .join("MacOS")
+        .join(program.file_name().unwrap_or_default())
+}
+
+pub fn install_bundle(bundle: &Path, program: &Path, archive: &[u8]) -> Result<Installed> {
     let parent = bundle.parent().context("the program has no folder")?;
     let work = work_folder(parent)?;
     let file = work.path().join("update.zip");
@@ -428,9 +445,9 @@ pub fn install_bundle(bundle: &Path, archive: &[u8]) -> Result<Installed> {
             .arg(&file)
             .arg(work.path()),
     )?;
-    let old = swap_bundle(bundle, &work.path().join("Lost Scores.app"))?;
+    let old = swap_bundle(bundle, &work.path().join(BUNDLE))?;
     Ok(Installed {
-        old_program: old.join("Contents").join("MacOS").join("lost-scores-gui"),
+        old_program: replaced_program(program, &old),
         leftovers: vec![old],
     })
 }
@@ -449,6 +466,7 @@ pub fn install(platform: Platform, program: &Path, update: &Update) -> Result<In
         Platform::Linux => install_from_tar(program, &update.bytes, &update.version),
         Platform::MacOs => install_bundle(
             &bundle_of(program).context("the program is not inside an .app bundle")?,
+            program,
             &update.bytes,
         ),
     }
@@ -466,6 +484,7 @@ pub fn remove_leftover(path: &Path) {
 mod tests {
     use std::collections::HashMap;
     use std::fs;
+    use std::path::Path;
 
     use anyhow::{Result, anyhow, bail, ensure};
 
@@ -475,11 +494,13 @@ mod tests {
         place_of, remove_leftover, swap_bundle, verified_sum, verify, writable,
     };
 
-    const TEST_KEY: &str = "RWT4qOlmRvAyTEn8Jjsu5Qqzej6v4pYcdTVRWW53SnLBPxbVexasWtfu";
-    const SUMS: &str = "4715d0af987417a8f4b79e8d8df2c4a7c69d8b9a8ffc801c058bc9739ef1fac5  lost-scores-1.2.3-windows-x64.exe\n";
-    const SIGNATURE: &str = "untrusted comment: signature from minisign secret key\nRUT4qOlmRvAyTH9VbayyqDW3XNTgHPw/FDFVsMCLkg1M/tYv3HRPLFenmaSS0K7/NHJVttXTZqTshf6CnfoXH3fiRCd49sb5hgo=\ntrusted comment: lost-scores v1.2.3\nBxrAvi8rINbbVUcZ9suE9m1jR1kQYGbhrBwkEC6W21fJSWqOzoVohOdOccC49uDjAFnVXrQkktQRSKI+voU/Dw==\n";
+    const TEST_KEY: &str = "RWQ7Xhs8JnIsDsF8iaphFqhpvD0D20aNudBM8xT2sgt/osVsUER3vDjO";
+    const SUMS: &str = "4715d0af987417a8f4b79e8d8df2c4a7c69d8b9a8ffc801c058bc9739ef1fac5  osu-scans-1.2.3-windows-x64.exe\n";
+    const SIGNATURE: &str = "untrusted comment: signature from minisign secret key\nRUQ7Xhs8JnIsDjt4IxhHYRbuYpY4zLaQFkgjOFVcaChsGYT2rXlPHfyyDhggMfENA4shQuzCrI1SS6waeO+3AlCecwNs0f7cTAo=\ntrusted comment: lost-scores v1.2.3\nr0RAGQOjRbeC6lYy9mRkw4G0OhzovCcjmpZfoAGuAnn46FPeg1psjgdgf0ctTJzJd0pfgikkXhUmY9UlfWpuBg==\n";
+    const LATER_SIGNATURE: &str = "untrusted comment: signature from minisign secret key\nRUQ7Xhs8JnIsDpuZv45JRjiTcsnCpCT7DeNwR4poOWT2iYTAvBQ2w/1ZnByVBdLaJi3Yl7UptqOrVyNzzhrqFdrWK9Q6XN4Hdgc=\ntrusted comment: osu-scans v1.2.3\ntBmvHkx68VTwbGKbvt3JD+SKZEX0TV+YMpCi5hmDrGLkhG5GCyYpj7zdErBpWnSu5eyicVliTVVkGKVPBYMPAg==\n";
+    const FOREIGN_SIGNATURE: &str = "untrusted comment: signature from minisign secret key\nRUQ7Xhs8JnIsDmw6D+JHK9Grg25rHlYuQDToy0COY15hfQ8c35Rnd18+ve2HdN+u/hpKv4g94PwI2FvN1IUC5uX7b3NILrmnGQI=\ntrusted comment: another-program v1.2.3\n6tai7eaBZrKKCAOtXOv/+ly4Z3fm312DzEgRD/sHDqrFVtJv9hRzcCe4EZZmD7M5RoWcxxB51KVxf+2CSV/PCA==\n";
     const PROGRAM: &[u8] = b"new program 1.2.3\n";
-    const EXE: &str = "lost-scores-1.2.3-windows-x64.exe";
+    const EXE: &str = "osu-scans-1.2.3-windows-x64.exe";
 
     struct Files {
         files: HashMap<String, Vec<u8>>,
@@ -533,7 +554,7 @@ mod tests {
     fn the_licenses_of_the_libraries_lie_next_to_the_files_of_the_release() {
         assert_eq!(
             licenses_page("7.27.0"),
-            "https://github.com/kz-lemon4ik/osu-lost-scores/releases/download/v7.27.0/THIRD-PARTY-LICENSES.txt"
+            "https://github.com/kz-lemon4ik/osu-scans/releases/download/v7.27.0/THIRD-PARTY-LICENSES.txt"
         );
     }
 
@@ -553,6 +574,14 @@ mod tests {
         assert!(verified_sum(changed.as_bytes(), SIGNATURE, TEST_KEY, "v1.2.3", EXE).is_err());
         let other = verified_sum(SUMS.as_bytes(), SIGNATURE, TEST_KEY, "v1.2.4", EXE).unwrap_err();
         assert!(other.to_string().contains("another release"), "{other}");
+    }
+
+    #[test]
+    fn the_signature_names_the_program_by_either_of_its_names_and_by_no_other() {
+        let sum = |signature| verified_sum(SUMS.as_bytes(), signature, TEST_KEY, "v1.2.3", EXE);
+        assert_eq!(sum(SIGNATURE).unwrap(), sum(LATER_SIGNATURE).unwrap());
+        let foreign = sum(FOREIGN_SIGNATURE).unwrap_err();
+        assert!(foreign.to_string().contains("another release"), "{foreign}");
     }
 
     #[test]
@@ -631,15 +660,15 @@ mod tests {
     fn each_platform_has_its_release_file() {
         assert_eq!(
             Platform::Windows.file("1.0.0"),
-            "lost-scores-1.0.0-windows-x64.exe"
+            "osu-scans-1.0.0-windows-x64.exe"
         );
         assert_eq!(
             Platform::Linux.file("1.0.0"),
-            "lost-scores-1.0.0-linux-x64.tar.gz"
+            "osu-scans-1.0.0-linux-x64.tar.gz"
         );
         assert_eq!(
             Platform::MacOs.file("1.0.0"),
-            "lost-scores-1.0.0-macos-arm64.zip"
+            "osu-scans-1.0.0-macos-arm64.zip"
         );
     }
 
@@ -709,13 +738,25 @@ mod tests {
         assert_eq!(bundle_of(&dir.path().join("lost-scores-gui")), None);
     }
 
+    #[test]
+    fn the_program_of_the_replaced_bundle_keeps_the_name_it_runs_under() {
+        for name in ["lost-scores-gui", "osu-scans-gui"] {
+            let program = Path::new("/Applications/Lost Scores.app/Contents/MacOS").join(name);
+            let old = Path::new("/Applications/Lost Scores.app.old");
+            assert_eq!(
+                super::replaced_program(&program, old),
+                old.join("Contents").join("MacOS").join(name)
+            );
+        }
+    }
+
     #[cfg(target_os = "linux")]
     fn linux_archive(dir: &std::path::Path, with_cli: bool) -> Vec<u8> {
-        let packed = dir.join("pack").join("lost-scores-1.2.3-linux-x64");
+        let packed = dir.join("pack").join("osu-scans-1.2.3-linux-x64");
         fs::create_dir_all(&packed).unwrap();
-        fs::write(packed.join("lost-scores-gui"), b"new window").unwrap();
+        fs::write(packed.join("osu-scans-gui"), b"new window").unwrap();
         if with_cli {
-            fs::write(packed.join("lost-scores"), b"new cli").unwrap();
+            fs::write(packed.join("osu-scans"), b"new cli").unwrap();
         }
         let archive = dir.join("update.tar.gz");
         let status = std::process::Command::new("tar")
@@ -723,7 +764,7 @@ mod tests {
             .arg(&archive)
             .arg("-C")
             .arg(dir.join("pack"))
-            .arg("lost-scores-1.2.3-linux-x64")
+            .arg("osu-scans-1.2.3-linux-x64")
             .status()
             .unwrap();
         assert!(status.success());
@@ -736,13 +777,13 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let installed = dir.path().join("bin");
         fs::create_dir_all(&installed).unwrap();
-        let program = installed.join("lost-scores-gui");
+        let program = installed.join("osu-scans-gui");
         fs::write(&program, b"old window").unwrap();
-        fs::write(installed.join("lost-scores"), b"old cli").unwrap();
+        fs::write(installed.join("osu-scans"), b"old cli").unwrap();
         let archive = linux_archive(dir.path(), true);
         let done = super::install_from_tar(&program, &archive, "1.2.3").unwrap();
         assert_eq!(fs::read(&program).unwrap(), b"new window");
-        assert_eq!(fs::read(installed.join("lost-scores")).unwrap(), b"new cli");
+        assert_eq!(fs::read(installed.join("osu-scans")).unwrap(), b"new cli");
         assert_eq!(fs::read(&done.old_program).unwrap(), b"old window");
         assert_eq!(done.leftovers.len(), 2);
         let names: Vec<String> = fs::read_dir(&installed)
@@ -752,7 +793,7 @@ mod tests {
         assert!(
             !names
                 .iter()
-                .any(|name| name.starts_with(".lost-scores-update")),
+                .any(|name| name.starts_with(".osu-scans-update")),
             "{names:?}"
         );
     }
@@ -763,14 +804,90 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let installed = dir.path().join("bin");
         fs::create_dir_all(&installed).unwrap();
-        let program = installed.join("lost-scores-gui");
+        let program = installed.join("osu-scans-gui");
         fs::write(&program, b"old window").unwrap();
-        fs::write(installed.join("lost-scores"), b"old cli").unwrap();
+        fs::write(installed.join("osu-scans"), b"old cli").unwrap();
         let archive = linux_archive(dir.path(), false);
         assert!(super::install_from_tar(&program, &archive, "1.2.3").is_err());
         assert_eq!(fs::read(&program).unwrap(), b"old window");
-        assert_eq!(fs::read(installed.join("lost-scores")).unwrap(), b"old cli");
-        assert!(!installed.join("lost-scores-gui.new").exists());
+        assert_eq!(fs::read(installed.join("osu-scans")).unwrap(), b"old cli");
+        assert!(!installed.join("osu-scans-gui.new").exists());
+    }
+
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn programs_installed_under_their_earlier_names_are_updated_where_they_are() {
+        let dir = tempfile::tempdir().unwrap();
+        let installed = dir.path().join("bin");
+        fs::create_dir_all(&installed).unwrap();
+        let program = installed.join("lost-scores-gui");
+        fs::write(&program, b"old window").unwrap();
+        fs::write(installed.join("lost-scores"), b"old cli").unwrap();
+        let archive = linux_archive(dir.path(), true);
+        let done = super::install_from_tar(&program, &archive, "1.2.3").unwrap();
+        assert_eq!(fs::read(&program).unwrap(), b"new window");
+        assert_eq!(fs::read(installed.join("lost-scores")).unwrap(), b"new cli");
+        assert!(!installed.join("osu-scans-gui").exists());
+        assert!(!installed.join("osu-scans").exists());
+        assert_eq!(done.leftovers.len(), 2);
+    }
+
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn both_command_lines_are_updated_when_both_are_there() {
+        let dir = tempfile::tempdir().unwrap();
+        let installed = dir.path().join("bin");
+        fs::create_dir_all(&installed).unwrap();
+        let program = installed.join("osu-scans-gui");
+        fs::write(&program, b"old window").unwrap();
+        for name in ["osu-scans", "lost-scores"] {
+            fs::write(installed.join(name), b"old cli").unwrap();
+        }
+        let archive = linux_archive(dir.path(), true);
+        let done = super::install_from_tar(&program, &archive, "1.2.3").unwrap();
+        for name in ["osu-scans", "lost-scores"] {
+            assert_eq!(
+                fs::read(installed.join(name)).unwrap(),
+                b"new cli",
+                "{name}"
+            );
+        }
+        assert_eq!(done.leftovers.len(), 3);
+        for leftover in &done.leftovers {
+            remove_leftover(leftover);
+        }
+        let mut names: Vec<_> = fs::read_dir(&installed)
+            .unwrap()
+            .map(|entry| entry.unwrap().file_name().into_string().unwrap())
+            .collect();
+        names.sort();
+        assert_eq!(names, ["lost-scores", "osu-scans", "osu-scans-gui"]);
+    }
+
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn a_command_line_that_cannot_be_replaced_puts_everything_back() {
+        let dir = tempfile::tempdir().unwrap();
+        let installed = dir.path().join("bin");
+        fs::create_dir_all(&installed).unwrap();
+        let program = installed.join("osu-scans-gui");
+        fs::write(&program, b"old window").unwrap();
+        for name in ["osu-scans", "lost-scores"] {
+            fs::write(installed.join(name), b"old cli").unwrap();
+        }
+        fs::create_dir(installed.join("lost-scores.old")).unwrap();
+        fs::write(installed.join("lost-scores.old").join("x"), b"in the way").unwrap();
+        let archive = linux_archive(dir.path(), true);
+        assert!(super::install_from_tar(&program, &archive, "1.2.3").is_err());
+        assert_eq!(fs::read(&program).unwrap(), b"old window");
+        for name in ["osu-scans", "lost-scores"] {
+            assert_eq!(
+                fs::read(installed.join(name)).unwrap(),
+                b"old cli",
+                "{name}"
+            );
+            assert!(!installed.join(format!("{name}.new")).exists(), "{name}");
+        }
     }
 
     #[test]
@@ -789,7 +906,7 @@ mod tests {
         assert_eq!(release.url, "https://github.com/x/y/releases/tag/v1.5.0");
     }
 
-    const MIRRORED: &str = r#"{"tag_name":"v1.5.0","html_url":"https://github.com/x/y/releases/tag/v1.5.0","assets":[{"name":"SHA256SUMS","browser_download_url":"https://lost.lemon4ik.kz/dl/v1.5.0/SHA256SUMS","size":10}]}"#;
+    const MIRRORED: &str = r#"{"tag_name":"v1.5.0","html_url":"https://github.com/x/y/releases/tag/v1.5.0","assets":[{"name":"SHA256SUMS","browser_download_url":"https://osu.scans.moe/dl/v1.5.0/SHA256SUMS","size":10}]}"#;
 
     #[test]
     fn the_mirror_answers_when_github_cannot() {
@@ -806,7 +923,7 @@ mod tests {
         assert_eq!(asked, [LATEST, MIRROR]);
         assert_eq!(
             release.assets[0].url,
-            "https://lost.lemon4ik.kz/dl/v1.5.0/SHA256SUMS"
+            "https://osu.scans.moe/dl/v1.5.0/SHA256SUMS"
         );
         let limited = latest_from(|url| {
             Ok(if url == LATEST {

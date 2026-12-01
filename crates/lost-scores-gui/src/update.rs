@@ -175,7 +175,7 @@ mod tests {
         let outcome = update(
             Some(release(
                 "v9.0.0",
-                &["lost-scores-9.0.0-windows-x64.exe", "SHA256SUMS"],
+                &["osu-scans-9.0.0-windows-x64.exe", "SHA256SUMS"],
             )),
             "1.0.0",
             Some(Platform::Windows),
@@ -194,7 +194,7 @@ mod tests {
             Some(release(
                 "v9.0.0",
                 &[
-                    "lost-scores-9.0.0-windows-x64.exe",
+                    "osu-scans-9.0.0-windows-x64.exe",
                     "SHA256SUMS",
                     "SHA256SUMS.minisig",
                 ],
@@ -225,7 +225,7 @@ mod tests {
                 version: "9.0.0".to_owned(),
                 reason: "this copy does not update itself".to_owned(),
                 page: Some(
-                    "https://github.com/kz-lemon4ik/osu-lost-scores/releases/tag/v9.0.0".to_owned()
+                    "https://github.com/kz-lemon4ik/osu-scans/releases/tag/v9.0.0".to_owned()
                 ),
             }
         );
