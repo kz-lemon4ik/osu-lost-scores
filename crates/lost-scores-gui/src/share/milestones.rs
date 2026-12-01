@@ -23,6 +23,10 @@ const MONTH_MIDDLE: i64 = 15 * 86_400;
 const LABEL_GAP: f64 = 6.0;
 const LABEL_UNDER: f64 = 26.0;
 const LABEL_ASIDE: f64 = 8.0;
+const LABEL_HEIGHT: f64 = 11.0;
+const LINE_STEP: f64 = 2.0;
+const LINE_ROOM: f64 = 3.0;
+const DOT_ROOM: f64 = 8.0;
 const FIRST_LETTER: f64 = 9.0;
 const AGAIN_LETTER: f64 = 8.0;
 
@@ -41,6 +45,7 @@ pub enum Side {
     Above,
     Below,
     Left,
+    Right,
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -549,12 +554,17 @@ pub fn lanes_of(
         .collect()
 }
 
-#[derive(Default)]
-struct Taken {
+struct Taken<'a> {
     above: Vec<(f64, f64)>,
     below: Vec<(f64, f64)>,
-    left: Vec<(f64, f64)>,
+    boxes: Vec<LabelBox>,
+    dots: Vec<(f64, f64)>,
+    line: &'a dyn Fn(f64) -> f64,
+    start: f64,
+    end: f64,
 }
+
+type LabelBox = (f64, f64, f64, f64);
 
 fn fits(taken: &[(f64, f64)], x: f64, width: f64) -> bool {
     taken
@@ -562,26 +572,95 @@ fn fits(taken: &[(f64, f64)], x: f64, width: f64) -> bool {
         .all(|(other, size)| (other - x).abs() >= (size + width) / 2.0 + LABEL_GAP)
 }
 
-fn place(
-    taken: &mut Taken,
-    (x, y): (f64, f64),
-    width: f64,
-    floor: f64,
-    start: f64,
-) -> Option<Side> {
-    let aside = x - LABEL_ASIDE - width / 2.0;
-    if fits(&taken.above, x, width) {
-        taken.above.push((x, width));
-        Some(Side::Above)
-    } else if y + LABEL_UNDER <= floor && fits(&taken.below, x, width) {
-        taken.below.push((x, width));
-        Some(Side::Below)
-    } else if x - LABEL_ASIDE - width >= start && fits(&taken.left, aside, width) {
-        taken.left.push((aside, width));
-        Some(Side::Left)
-    } else {
-        None
+fn dots(
+    firsts: &[(i64, u32)],
+    again: &[(i64, u32)],
+    at: &dyn Fn(i64) -> (f64, f64),
+) -> Vec<(f64, f64)> {
+    firsts
+        .iter()
+        .chain(again)
+        .map(|(time, _)| at(*time))
+        .collect()
+}
+
+fn label_box(center: f64, top: f64, width: f64) -> LabelBox {
+    (
+        center - width / 2.0,
+        top,
+        center + width / 2.0,
+        top + LABEL_HEIGHT,
+    )
+}
+
+fn grown(label: LabelBox, room: f64) -> LabelBox {
+    let (left, top, right, bottom) = label;
+    (left - room, top - room, right + room, bottom + room)
+}
+
+fn overlap(a: LabelBox, b: LabelBox) -> bool {
+    a.0 < b.2 && b.0 < a.2 && a.1 < b.3 && b.1 < a.3
+}
+
+fn crossed(label: LabelBox, line: &dyn Fn(f64) -> f64) -> bool {
+    let (left, top, right, bottom) = grown(label, LINE_ROOM);
+    let steps = ((right - left) / LINE_STEP) as usize;
+    (0..=steps).any(|step| {
+        let y = line(left + step as f64 * LINE_STEP);
+        y > top && y < bottom
+    })
+}
+
+impl Taken<'_> {
+    fn clear(&self, label: LabelBox) -> bool {
+        let boxes = self.boxes.iter().map(|other| grown(*other, LINE_ROOM));
+        let dots = self
+            .dots
+            .iter()
+            .map(|(x, y)| grown((*x, *y, *x, *y), DOT_ROOM));
+        boxes.chain(dots).all(|other| !overlap(label, other))
     }
+}
+
+fn place(taken: &mut Taken, (x, y): (f64, f64), width: f64, floor: f64) -> Option<Side> {
+    let aside = LABEL_ASIDE + width / 2.0;
+    let free: Vec<(Side, LabelBox)> = [
+        (
+            Side::Above,
+            label_box(x, y - 22.0, width),
+            fits(&taken.above, x, width),
+        ),
+        (
+            Side::Below,
+            label_box(x, y + 12.0, width),
+            y + LABEL_UNDER <= floor && fits(&taken.below, x, width),
+        ),
+        (
+            Side::Left,
+            label_box(x - aside, y - 6.0, width),
+            x - LABEL_ASIDE - width >= taken.start,
+        ),
+        (
+            Side::Right,
+            label_box(x + aside, y - 6.0, width),
+            x + LABEL_ASIDE + width <= taken.end,
+        ),
+    ]
+    .into_iter()
+    .filter(|(_, label, room)| *room && taken.clear(*label))
+    .map(|(side, label, _)| (side, label))
+    .collect();
+    let (side, label) = *free
+        .iter()
+        .find(|(_, label)| !crossed(*label, taken.line))
+        .or_else(|| free.first())?;
+    taken.boxes.push(label);
+    match side {
+        Side::Above => taken.above.push((x, width)),
+        Side::Below => taken.below.push((x, width)),
+        Side::Left | Side::Right => {}
+    }
+    Some(side)
 }
 
 fn marks(
@@ -602,7 +681,7 @@ fn marks(
         let (x, y) = at(time);
         let text = name(milestone);
         let width = letter * text.chars().count() as f64;
-        let (label, side) = match place(taken, (x, y), width, floor, LEFT) {
+        let (label, side) = match place(taken, (x, y), width, floor) {
             Some(side) => (text, side),
             None => (String::new(), Side::Above),
         };
@@ -733,7 +812,16 @@ pub fn chart_in(
             .collect()
     };
     let (firsts, again) = (&inside(firsts), &inside(again));
-    let mut taken = Taken::default();
+    let line = |x: f64| curve.y_at(x);
+    let mut taken = Taken {
+        above: Vec::new(),
+        below: Vec::new(),
+        boxes: Vec::new(),
+        dots: dots(firsts, again, &at),
+        line: &line,
+        start: LEFT,
+        end: width,
+    };
     let firsts = marks(firsts, first_name, FIRST_LETTER, &at, (&mut taken, height));
     let again = marks(
         again,
@@ -1406,6 +1494,111 @@ mod tests {
         assert_eq!(labels(&card.chart.firsts), ["100", "200", "400", "500"]);
         let sides: Vec<Side> = card.chart.firsts.iter().map(|mark| mark.side).collect();
         assert_eq!(sides, [Side::Above, Side::Left, Side::Below, Side::Above]);
+    }
+
+    fn placed(
+        dots: &[(f64, f64)],
+        line: &dyn Fn(f64) -> f64,
+        start: f64,
+        end: f64,
+    ) -> Vec<(String, Side)> {
+        let reached: Vec<(i64, u32)> = (1..=dots.len() as i64)
+            .map(|index| (index, index as u32 * 100))
+            .collect();
+        let mut taken = super::Taken {
+            dots: dots.to_vec(),
+            line,
+            start,
+            end,
+            above: Vec::new(),
+            below: Vec::new(),
+            boxes: Vec::new(),
+        };
+        super::marks(
+            &reached,
+            &|milestone| milestone.to_string(),
+            9.0,
+            &|time| dots[time as usize - 1],
+            (&mut taken, 290.0),
+        )
+        .into_iter()
+        .map(|mark| (mark.label, mark.side))
+        .collect()
+    }
+
+    fn away(_: f64) -> f64 {
+        -100.0
+    }
+
+    #[test]
+    fn a_label_of_the_chart_keeps_off_the_other_dots_and_labels() {
+        let named =
+            |labels: [(&str, Side); 3]| labels.map(|(label, side)| (label.to_owned(), side));
+        let steep = [(200.0, 222.0), (221.0, 201.0), (235.0, 167.0)];
+        assert_eq!(
+            placed(&steep, &away, 40.0, 1_000.0),
+            named([
+                ("100", Side::Below),
+                ("200", Side::Left),
+                ("300", Side::Above)
+            ])
+        );
+        let ladder = [(120.0, 250.0), (128.0, 220.0), (136.0, 190.0)];
+        assert_eq!(
+            placed(&ladder, &|x| 250.0 - (x - 120.0) * 3.75, 40.0, 1_000.0),
+            named([
+                ("100", Side::Left),
+                ("200", Side::Left),
+                ("300", Side::Left)
+            ])
+        );
+        let crowd: Vec<(f64, f64)> = [106.0, 112.0, 118.0, 124.0].map(|x| (x, 100.0)).to_vec();
+        let labels: Vec<String> = placed(&crowd, &away, 40.0, 1_000.0)
+            .into_iter()
+            .map(|(label, _)| label)
+            .collect();
+        assert_eq!(labels, ["100", "", "300", "400"]);
+    }
+
+    #[test]
+    fn a_label_goes_where_the_line_does_not_cross_it_if_there_is_such_a_place() {
+        let side = |line: &dyn Fn(f64) -> f64, start: f64, end: f64| {
+            placed(&[(200.0, 150.0)], line, start, end)[0].1
+        };
+        let steep = |x: f64| 150.0 - (x - 200.0) * 2.0;
+        assert_eq!(side(&|_| 110.0, 40.0, 1_000.0), Side::Above);
+        assert_eq!(side(&|_| 134.0, 40.0, 1_000.0), Side::Below);
+        assert_eq!(side(&|_| 126.0, 40.0, 1_000.0), Side::Below);
+        assert_eq!(side(&|_| 124.0, 40.0, 1_000.0), Side::Above);
+        assert_eq!(side(&steep, 40.0, 1_000.0), Side::Left);
+        assert_eq!(side(&steep, 190.0, 1_000.0), Side::Right);
+        assert_eq!(side(&steep, 190.0, 220.0), Side::Above);
+    }
+
+    #[test]
+    fn two_labels_of_the_chart_never_touch() {
+        let line = |x: f64| {
+            if (x / 2.0).floor() % 2.0 == 0.0 {
+                134.0
+            } else {
+                176.0
+            }
+        };
+        let sides: Vec<Side> = placed(&[(200.0, 150.0), (200.0, 160.0)], &line, 40.0, 1_000.0)
+            .into_iter()
+            .map(|(_, side)| side)
+            .collect();
+        assert_eq!(sides.len(), 2);
+        assert!(sides.contains(&Side::Left) && sides.contains(&Side::Right));
+    }
+
+    #[test]
+    fn labels_keep_off_the_dots_of_both_kinds() {
+        let at = |time: i64| (time as f64, 5.0);
+        assert_eq!(
+            super::dots(&[(1, 100), (2, 200)], &[(3, 100)], &at),
+            [(1.0, 5.0), (2.0, 5.0), (3.0, 5.0)]
+        );
     }
 
     #[test]

@@ -917,14 +917,14 @@ export component MilestonesChart inherits Rectangle {
         background: #ffffff;
     }
     for dot in root.firsts: Text {
-        x: dot.side == 2 ? dot.x - 68px : clamp(dot.x - 30px, 0px, parent.width - 60px);
-        y: dot.side == 1 ? dot.y + 9px : dot.side == 2 ? dot.y - 9px : dot.y - 26px;
+        x: dot.side == 2 ? dot.x - 68px : dot.side == 3 ? dot.x + 8px : clamp(dot.x - 30px, 0px, parent.width - 60px);
+        y: dot.side == 1 ? dot.y + 9px : dot.side >= 2 ? dot.y - 9px : dot.y - 26px;
         width: 60px;
         text: dot.label;
         color: #ffffff;
         font-size: 13px;
         font-weight: 600;
-        horizontal-alignment: dot.side == 2 ? right : center;
+        horizontal-alignment: dot.side == 2 ? right : dot.side == 3 ? left : center;
     }
     for dot in root.again: Rectangle {
         x: dot.x - 6px;
@@ -937,14 +937,14 @@ export component MilestonesChart inherits Rectangle {
         background: T.row;
     }
     for dot in root.again: Text {
-        x: dot.side == 2 ? dot.x - 98px : clamp(dot.x - 45px, 0px, parent.width - 90px);
-        y: dot.side == 1 ? dot.y + 10px : dot.side == 2 ? dot.y - 9px : dot.y - 27px;
+        x: dot.side == 2 ? dot.x - 98px : dot.side == 3 ? dot.x + 8px : clamp(dot.x - 45px, 0px, parent.width - 90px);
+        y: dot.side == 1 ? dot.y + 10px : dot.side >= 2 ? dot.y - 9px : dot.y - 27px;
         width: 90px;
         text: dot.label;
         color: T.k2;
         font-size: 12px;
         font-weight: 600;
-        horizontal-alignment: dot.side == 2 ? right : center;
+        horizontal-alignment: dot.side == 2 ? right : dot.side == 3 ? left : center;
     }
     for year in root.years: Text {
         x: year.x - 24px;

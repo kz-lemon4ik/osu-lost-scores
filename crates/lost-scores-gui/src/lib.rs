@@ -1615,6 +1615,41 @@ mod tests {
     }
 
     #[test]
+    fn a_label_of_the_chart_stands_on_its_side_of_the_dot() {
+        i_slint_backend_testing::init_no_event_loop();
+        let picture = crate::ShareMilestones::new().unwrap();
+        picture.show().unwrap();
+        let place = |again: bool, side: i32| {
+            let marks = ModelRc::new(VecModel::from(vec![crate::ShareMark {
+                x: 300.0,
+                y: 90.0,
+                label: "300".into(),
+                side,
+            }]));
+            picture.set_firsts(if again {
+                ModelRc::default()
+            } else {
+                marks.clone()
+            });
+            picture.set_again(if again { marks } else { ModelRc::default() });
+            settle();
+            let found = ElementHandle::find_by_accessible_label(&picture, "300")
+                .next()
+                .unwrap()
+                .absolute_position();
+            (found.x, found.y)
+        };
+        for (again, half, aside) in [(false, 30.0, 68.0), (true, 45.0, 98.0)] {
+            let [above, below, left, right] = [0, 1, 2, 3].map(|side| place(again, side));
+            assert_eq!(above.0, below.0);
+            assert!(above.1 < left.1 && left.1 < below.1);
+            assert_eq!(left.1, right.1);
+            assert_eq!(right.0 - above.0, half + 8.0);
+            assert_eq!(right.0 - left.0, aside + 8.0);
+        }
+    }
+
+    #[test]
     fn the_badge_names_its_numbers_like_the_card() {
         i_slint_backend_testing::init_no_event_loop();
         let badge = crate::ShareBadge::new().unwrap();
