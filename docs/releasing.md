@@ -43,7 +43,8 @@ On a Mac with Apple Silicon, with the zip downloaded from the draft or the test 
 - [ ] The Dock shows the lemon, and no second icon appears while the pictures render.
 - [ ] Text, icons and pictures stay sharp on the Retina screen and on an external monitor.
 - [ ] The folder button picks an osu! folder inside a Wine wrapper or a copied one; a real scan with your own keys.
-- [ ] Images mode: a click opens a picture in Preview; Copy image pastes into Telegram and Discord; Copy link.
+- [ ] Pictures: a click opens a picture in Preview; Copy image pastes into Telegram and Discord; Copy link.
+- [ ] Update from 0.7.27: the app in Applications keeps its old folder name, the window says osu! Scans, and the login, the scans and the settings are there.
 - [ ] A cross on an older scan deletes it after the confirmation, and its folder is gone from disk.
 - [ ] The command line from its zip in Terminal, after `xattr -d com.apple.quarantine osu-scans`.
 
@@ -63,12 +64,18 @@ On a real Windows 10 or 11 machine with osu!stable, with the exe downloaded from
 - [ ] The keys, the settings, the scans and `maps.json` land in `%APPDATA%\osu-scans`, the downloaded `.osu` files, covers and avatars in `%LOCALAPPDATA%\osu-scans`; Log out removes the keys.
 - [ ] The exe started from another folder, and a newer exe started in place of the old one, find the same settings and scans.
 
+### Update from 0.7.27
+- [ ] An installed 0.7.27 finds the release, installs it and asks for a restart; the exe keeps its name and place.
+- [ ] After the restart the window says osu! Scans, the login and the earlier scans are there, and `%APPDATA%\lost-scores` and `%LOCALAPPDATA%\lost-scores` are now `osu-scans`.
+- [ ] The same while another program keeps a file of those folders open, so that Windows cannot rename the folder: the program works from the old folder and moves it at a later start.
+- [ ] A shortcut on the desktop and a pinned taskbar icon still start the program.
+
 ### Scan and pictures
 - [ ] A real scan with your own keys: the progress, the log, and the Potential Top card.
 - [ ] The picture renderer is the same exe started in the background: no console window flashes and no busy cursor stays; its warnings reach the log.
-- [ ] Three PNGs in the scan folder; the folder icon in the results header opens Explorer there.
-- [ ] Images mode: a click opens a picture in the default viewer; a right click, Copy image, pastes into Discord, Telegram and Paint (check the transparent corners).
-- [ ] Copy link: the warning sheet before the first upload, the count on the button while uploading, the link to the pictures page on the clipboard, and the three pictures on that page.
+- [ ] Six PNGs in the scan folder; the folder icon in the scan list opens Explorer there.
+- [ ] Pictures: a click opens a picture in the default viewer; a right click copies it, and it pastes into Discord, Telegram and Paint (check the transparent corners).
+- [ ] The agreement to the terms at login, the new scan on the player's page by itself, and Copy link with the six pictures on that page.
 
 ### History
 - [ ] A cross on an older scan deletes it after the confirmation, and its folder is gone from disk.
