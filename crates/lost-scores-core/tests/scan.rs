@@ -139,7 +139,7 @@ fn a_play_whose_life_ran_out_and_that_never_reached_osu_is_left_out_as_failed() 
     write(
         root,
         "Data/r/sent.osr",
-        &play(0, TICKS + 2).bytes_with(life, Some(4_242)),
+        &play(0, TICKS + 2).bytes_with(life, Some(4_700_000_242)),
     );
     write(
         root,
@@ -157,12 +157,49 @@ fn a_play_whose_life_ran_out_and_that_never_reached_osu_is_left_out_as_failed() 
 }
 
 #[test]
+fn a_play_numbered_by_another_server_is_left_out() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+    write(root, BEATMAP_X_PATH, BEATMAP_X);
+    for (file, ticks, id) in [
+        ("elsewhere.osr", TICKS + 20, Some(85_412_347)),
+        ("osu.osr", TICKS + 21, Some(4_700_000_242)),
+        ("local.osr", TICKS + 22, Some(0)),
+        ("unsaid.osr", TICKS + 23, None),
+    ] {
+        write(
+            root,
+            &format!("Data/r/{file}"),
+            &Replay {
+                mode: 0,
+                player: "Lemon",
+                beatmap_md5: BEATMAP_X_MD5,
+                counts: [300, 20, 1, 60],
+                max_combo: 120,
+                mods: 0,
+                ticks,
+            }
+            .bytes_with("", id),
+        );
+    }
+    let report = scan(root, &root.join("Songs"), &["Lemon".into()]).unwrap();
+    let kept: Vec<_> = report
+        .replays
+        .iter()
+        .map(|replay| replay.file_name.as_str())
+        .collect();
+    assert_eq!(kept, ["osu.osr", "local.osr", "unsaid.osr"]);
+    assert_eq!(report.other_server, 1);
+}
+
+#[test]
 fn a_replay_that_reached_osu_knows_the_page_of_its_score() {
     let dir = tempfile::tempdir().unwrap();
     let root = dir.path();
     write(root, BEATMAP_X_PATH, BEATMAP_X);
     for (file, ticks, id) in [
         ("sent.osr", TICKS + 10, Some(4_973_600_436)),
+        ("passing.osr", TICKS + 14, Some(24_931_882_784)),
         ("local.osr", TICKS + 11, Some(0)),
         ("exported.osr", TICKS + 12, Some(-1)),
         ("short.osr", TICKS + 13, None),
@@ -193,6 +230,7 @@ fn a_replay_that_reached_osu_knows_the_page_of_its_score() {
             .clone()
     };
     assert_eq!(page("sent.osr").as_deref(), Some("osu/4973600436"));
+    assert_eq!(page("passing.osr"), None);
     assert_eq!(page("local.osr"), None);
     assert_eq!(page("exported.osr"), None);
     assert_eq!(page("short.osr"), None);

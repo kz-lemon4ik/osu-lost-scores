@@ -7,6 +7,7 @@ pub mod missing;
 pub mod potential;
 pub mod pp;
 mod scan;
+mod score_id;
 mod songs;
 mod ticker;
 pub mod timeline;

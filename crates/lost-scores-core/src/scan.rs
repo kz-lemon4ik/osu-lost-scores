@@ -10,6 +10,7 @@ use rayon::prelude::*;
 use thiserror::Error;
 
 use crate::LocalBeatmap;
+use crate::score_id;
 use crate::songs::index_songs;
 use crate::ticker::Ticker;
 
@@ -23,6 +24,7 @@ pub struct Scan {
     pub other_player: usize,
     pub unranked_mods: usize,
     pub failed: usize,
+    pub other_server: usize,
     pub beatmap_files: usize,
     pub unreadable_beatmaps: usize,
     pub replays: Vec<ScannedReplay>,
@@ -118,6 +120,7 @@ pub fn scan_with(
         other_player: 0,
         unranked_mods: 0,
         failed: 0,
+        other_server: 0,
         beatmap_files: songs.files,
         unreadable_beatmaps: songs.unreadable,
         replays: Vec::new(),
@@ -134,12 +137,17 @@ pub fn scan_with(
                 report.other_player += 1
             }
             Ok((header, _)) if !header.mods.is_ranked_in_standard() => report.unranked_mods += 1,
+            Ok((header, outcome))
+                if score_id::from_another_server(outcome.online_id, header.unix_time()) =>
+            {
+                report.other_server += 1
+            }
             Ok((header, outcome)) if failed(&header, outcome) => report.failed += 1,
             Ok((header, outcome)) => {
                 let beatmap = songs.beatmaps.get(&header.beatmap_md5).cloned();
                 report.replays.push(ScannedReplay {
                     file_name,
-                    score_page: stable_page(outcome.online_id),
+                    score_page: score_id::page(outcome.online_id, header.unix_time()),
                     header,
                     beatmap,
                     pp: None,
@@ -174,10 +182,6 @@ fn list_replays(dir: &Path) -> Result<Vec<PathBuf>, ScanError> {
         }
     }
     Ok(paths)
-}
-
-fn stable_page(online_id: i64) -> Option<String> {
-    (online_id > 0).then(|| format!("osu/{online_id}"))
 }
 
 fn read_header(path: &Path) -> Result<(ReplayHeader, Outcome), ReplayReadError> {
