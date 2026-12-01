@@ -180,7 +180,7 @@ pub fn cache_root() -> Option<PathBuf> {
 }
 
 pub fn data_root() -> Option<PathBuf> {
-    app_dir(&["XDG_DATA_HOME", "APPDATA"], ".local/share")
+    data_home().map(|base| own_folder(&base))
 }
 
 pub fn osu_cache_dir() -> Option<PathBuf> {
@@ -191,13 +191,35 @@ pub fn maps_file() -> Option<PathBuf> {
     data_root().map(|dir| dir.join("maps.json"))
 }
 
+pub fn data_home() -> Option<PathBuf> {
+    base_dir(&["XDG_DATA_HOME", "APPDATA"], ".local/share")
+}
+
 fn app_dir(vars: &[&str], home_fallback: &str) -> Option<PathBuf> {
-    let base = vars
-        .iter()
+    base_dir(vars, home_fallback).map(|base| own_folder(&base))
+}
+
+fn base_dir(vars: &[&str], home_fallback: &str) -> Option<PathBuf> {
+    vars.iter()
         .find_map(|var| env::var_os(var).filter(|value| !value.is_empty()))
         .map(PathBuf::from)
-        .or_else(|| env::var_os("HOME").map(|home| PathBuf::from(home).join(home_fallback)))?;
-    Some(base.join("lost-scores"))
+        .or_else(|| env::var_os("HOME").map(|home| PathBuf::from(home).join(home_fallback)))
+}
+
+const FOLDER: &str = "osu-scans";
+const EARLIER_FOLDER: &str = "lost-scores";
+
+fn own_folder(base: &Path) -> PathBuf {
+    let folder = base.join(FOLDER);
+    let earlier = base.join(EARLIER_FOLDER);
+    if !folder.exists()
+        && earlier.is_dir()
+        && std::fs::rename(&earlier, &folder).is_err()
+        && !folder.exists()
+    {
+        return earlier;
+    }
+    folder
 }
 
 pub fn resolve_osu_dir(arg: Option<&Path>) -> Result<PathBuf> {
@@ -250,9 +272,92 @@ mod tests {
     use std::fs;
 
     use super::{
-        Settings, TERMS_VERSION, UserConfig, load_settings, parse_scores_to_show, player,
-        read_user_config, save_settings, scores_to_show_typed, songs_dir,
+        Settings, TERMS_VERSION, UserConfig, load_settings, own_folder, parse_scores_to_show,
+        player, read_user_config, save_settings, scores_to_show_typed, songs_dir,
     };
+
+    #[test]
+    fn the_folder_of_the_earlier_name_moves_to_the_new_one_with_everything_in_it() {
+        let base = tempfile::tempdir().unwrap();
+        let old = base.path().join("lost-scores");
+        fs::create_dir_all(old.join("scans").join("one")).unwrap();
+        fs::write(old.join("scans").join("one").join("scan.json"), "{}").unwrap();
+        let folder = own_folder(base.path());
+        assert_eq!(folder, base.path().join("osu-scans"));
+        assert_eq!(
+            fs::read_to_string(folder.join("scans").join("one").join("scan.json")).unwrap(),
+            "{}"
+        );
+        assert!(!old.exists());
+        assert_eq!(own_folder(base.path()), folder);
+    }
+
+    #[test]
+    fn a_folder_of_the_new_name_is_never_replaced_by_the_earlier_one() {
+        let base = tempfile::tempdir().unwrap();
+        for (name, text) in [("lost-scores", "earlier"), ("osu-scans", "new")] {
+            fs::create_dir(base.path().join(name)).unwrap();
+            fs::write(base.path().join(name).join("config.json"), text).unwrap();
+        }
+        let folder = own_folder(base.path());
+        assert_eq!(folder, base.path().join("osu-scans"));
+        assert_eq!(
+            fs::read_to_string(folder.join("config.json")).unwrap(),
+            "new"
+        );
+        assert!(base.path().join("lost-scores").join("config.json").exists());
+    }
+
+    #[test]
+    fn without_an_earlier_folder_nothing_is_made() {
+        let base = tempfile::tempdir().unwrap();
+        fs::write(base.path().join("lost-scores"), "a program, not a folder").unwrap();
+        assert_eq!(own_folder(base.path()), base.path().join("osu-scans"));
+        assert!(!base.path().join("osu-scans").exists());
+        assert!(base.path().join("lost-scores").is_file());
+        let missing = base.path().join("missing");
+        assert_eq!(own_folder(&missing), missing.join("osu-scans"));
+        assert!(!missing.exists());
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn an_earlier_folder_that_cannot_be_moved_stays_in_use() {
+        use std::os::unix::fs::PermissionsExt;
+        let base = tempfile::tempdir().unwrap();
+        let old = base.path().join("lost-scores");
+        fs::create_dir(&old).unwrap();
+        fs::set_permissions(base.path(), fs::Permissions::from_mode(0o555)).unwrap();
+        let folder = own_folder(base.path());
+        fs::set_permissions(base.path(), fs::Permissions::from_mode(0o755)).unwrap();
+        assert_eq!(folder, old);
+        assert!(old.is_dir());
+        assert_eq!(own_folder(base.path()), base.path().join("osu-scans"));
+    }
+
+    #[test]
+    fn many_starts_at_once_agree_on_the_folder() {
+        let base = tempfile::tempdir().unwrap();
+        let old = base.path().join("lost-scores");
+        fs::create_dir(&old).unwrap();
+        fs::write(old.join("config.json"), "kept").unwrap();
+        let folders: Vec<_> = std::thread::scope(|scope| {
+            let starts: Vec<_> = (0..16)
+                .map(|_| scope.spawn(|| own_folder(base.path())))
+                .collect();
+            starts
+                .into_iter()
+                .map(|start| start.join().unwrap())
+                .collect()
+        });
+        for folder in folders {
+            assert_eq!(folder, base.path().join("osu-scans"));
+        }
+        assert_eq!(
+            fs::read_to_string(base.path().join("osu-scans").join("config.json")).unwrap(),
+            "kept"
+        );
+    }
 
     #[test]
     fn out_of_range_scores_to_show_are_clamped() {

@@ -14,11 +14,20 @@ struct StoredKeys {
     client_secret: String,
 }
 
+const PREFIX: &str = "OSU_SCANS";
+const EARLIER_PREFIX: &str = "LOST_SCORES";
+
 pub fn from_env() -> Option<Credentials> {
-    let var = |name| env::var(name).ok().filter(|value| !value.is_empty());
-    Some(Credentials {
-        client_id: var("LOST_SCORES_CLIENT_ID")?,
-        client_secret: var("LOST_SCORES_CLIENT_SECRET")?,
+    from_vars(|name| env::var(name).ok())
+}
+
+fn from_vars(var: impl Fn(&str) -> Option<String>) -> Option<Credentials> {
+    let filled = |name: String| var(&name).filter(|value| !value.is_empty());
+    [PREFIX, EARLIER_PREFIX].iter().find_map(|prefix| {
+        Some(Credentials {
+            client_id: filled(format!("{prefix}_CLIENT_ID"))?,
+            client_secret: filled(format!("{prefix}_CLIENT_SECRET"))?,
+        })
     })
 }
 
@@ -54,13 +63,41 @@ pub fn delete(path: &Path) -> Result<bool> {
 mod tests {
     use osu_api::Credentials;
 
-    use super::{delete, load, save};
+    use super::{delete, from_vars, load, save};
 
     fn keys() -> Credentials {
         Credentials {
             client_id: "123".into(),
             client_secret: "secret".into(),
         }
+    }
+
+    #[test]
+    fn keys_come_from_the_variables_of_either_name_but_never_half_from_each() {
+        let read = |vars: &[(&str, &str)]| {
+            from_vars(|name| {
+                vars.iter()
+                    .find(|(known, _)| *known == name)
+                    .map(|(_, value)| (*value).to_owned())
+            })
+            .map(|keys| (keys.client_id, keys.client_secret))
+        };
+        let pair = |id: &str, secret: &str| Some((id.to_owned(), secret.to_owned()));
+        let new = [
+            ("OSU_SCANS_CLIENT_ID", "1"),
+            ("OSU_SCANS_CLIENT_SECRET", "a"),
+        ];
+        let earlier = [
+            ("LOST_SCORES_CLIENT_ID", "2"),
+            ("LOST_SCORES_CLIENT_SECRET", "b"),
+        ];
+        assert_eq!(read(&new), pair("1", "a"));
+        assert_eq!(read(&earlier), pair("2", "b"));
+        assert_eq!(read(&[new, earlier].concat()), pair("1", "a"));
+        assert_eq!(read(&[new[0], earlier[1]]), None);
+        assert_eq!(read(&[new[0], earlier[0], earlier[1]]), pair("2", "b"));
+        assert_eq!(read(&[("OSU_SCANS_CLIENT_ID", ""), new[1]]), None);
+        assert_eq!(read(&[]), None);
     }
 
     #[test]

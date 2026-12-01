@@ -27,7 +27,7 @@ fn osu_folder(home: &Path) -> PathBuf {
 }
 
 fn save_keys(home: &Path) {
-    let dir = home.join("config").join("lost-scores");
+    let dir = home.join("config").join("osu-scans");
     fs::create_dir_all(&dir).unwrap();
     fs::write(
         dir.join("credentials.json"),
@@ -37,7 +37,7 @@ fn save_keys(home: &Path) {
 }
 
 fn save_session(home: &Path, server: &str) {
-    let dir = home.join("config").join("lost-scores");
+    let dir = home.join("config").join("osu-scans");
     fs::create_dir_all(&dir).unwrap();
     fs::write(
         dir.join("session.json"),
@@ -66,15 +66,12 @@ fn help_says_what_the_bare_command_does_and_shows_examples() {
 fn help_names_the_files_it_keeps() {
     let home = tempfile::tempdir().unwrap();
     let help = text(&lost_scores(home.path(), &["--help"]).stdout);
-    let config = home.path().join("config").join("lost-scores");
+    let config = home.path().join("config").join("osu-scans");
     for file in [
         config.join("config.json"),
         config.join("credentials.json"),
         config.join("session.json"),
-        home.path()
-            .join("data")
-            .join("lost-scores")
-            .join("maps.json"),
+        home.path().join("data").join("osu-scans").join("maps.json"),
     ] {
         let file = file.display().to_string();
         assert!(help.contains(&file), "{file} is not in the help");
@@ -156,7 +153,7 @@ fn submit_without_a_session_says_to_log_in() {
         !home
             .path()
             .join("data")
-            .join("lost-scores")
+            .join("osu-scans")
             .join("scans")
             .exists()
     );
@@ -205,7 +202,7 @@ fn logout_deletes_the_session_and_the_keys() {
     save_session(home.path(), "http://127.0.0.1:9");
     let output = lost_scores(home.path(), &["logout"]);
     assert!(output.status.success(), "{}", text(&output.stderr));
-    let dir = home.path().join("config").join("lost-scores");
+    let dir = home.path().join("config").join("osu-scans");
     assert!(!dir.join("credentials.json").exists());
     assert!(!dir.join("session.json").exists());
 }
