@@ -1,5 +1,5 @@
 import { T } from "theme.slint";
-import { CornerMarks, StatusMark } from "marks.slint";
+import { CornerMarks, NumbersLine, StatusMark } from "marks.slint";
 
 export struct ShareMod {
     icon: image,
@@ -573,7 +573,7 @@ export component ShareBadge inherits Window {
     in property <string> lost;
     in property <string> reworks;
     in property <int> reworks-tone;
-    in property <string> peak;
+    in property <string> earned;
     out property <length> image-height: 140px;
     out property <bool> summary-fits: stats.preferred-width <= stats.width;
     width: 520px;
@@ -615,20 +615,21 @@ export component ShareBadge inherits Window {
             stats := HorizontalLayout {
                 spacing: 24px;
                 alignment: start;
-                if root.peak != "": BadgeStat {
-                    value: root.peak;
-                    label: "peak";
+                if root.earned != "": BadgeStat {
+                    value: root.earned;
+                    label: "earned";
                     tone: T.up;
-                }
-                if root.lost != "": BadgeStat {
-                    value: root.lost;
-                    label: "lost";
-                    tone: T.lost;
                 }
                 if root.reworks != "": BadgeStat {
                     value: root.reworks;
                     label: "reworks";
                     tone: root.reworks-tone == 1 ? T.up : root.reworks-tone == 2 ? T.down : #ffffff;
+                }
+                if root.earned != "" && root.lost != "": NumbersLine { }
+                if root.lost != "": BadgeStat {
+                    value: root.lost;
+                    label: "lost";
+                    tone: T.acc;
                 }
             }
         }
@@ -1126,6 +1127,7 @@ export component ShareMilestones inherits Window {
     in property <string> since;
     in property <string> now-pp;
     in property <string> peak;
+    in property <string> earned;
     in property <string> reworks;
     in property <int> reworks-tone;
     out property <length> image-height: 498px + root.rows * 90px + root.extra-lines * 16px;
@@ -1163,18 +1165,22 @@ export component ShareMilestones inherits Window {
                     label: "playing since";
                 }
                 MilestonesStat {
-                    value: root.now-pp;
-                    label: "pp now";
-                }
-                MilestonesStat {
                     value: root.peak;
                     label: "peak pp";
+                }
+                MilestonesStat {
+                    value: root.earned;
+                    label: "pp earned";
                     tone: T.up;
                 }
                 MilestonesStat {
                     value: root.reworks;
                     label: "pp from reworks";
                     tone: root.reworks-tone == 1 ? T.up : root.reworks-tone == 2 ? T.down : #ffffff;
+                }
+                MilestonesStat {
+                    value: root.now-pp;
+                    label: "pp now";
                 }
             }
             VerticalLayout {
@@ -1271,6 +1277,7 @@ export component ShareAccount inherits Window {
     in property <string> since;
     in property <string> now-pp;
     in property <string> peak;
+    in property <string> earned;
     in property <string> reworks;
     in property <int> reworks-tone;
     out property <length> image-height: 332px + root.rows.length * 46px;
@@ -1299,18 +1306,22 @@ export component ShareAccount inherits Window {
                     label: "playing since";
                 }
                 MilestonesStat {
-                    value: root.now-pp;
-                    label: "pp now";
-                }
-                MilestonesStat {
                     value: root.peak;
                     label: "peak pp";
+                }
+                MilestonesStat {
+                    value: root.earned;
+                    label: "pp earned";
                     tone: T.up;
                 }
                 MilestonesStat {
                     value: root.reworks;
                     label: "pp from reworks";
                     tone: root.reworks-tone == 1 ? T.up : root.reworks-tone == 2 ? T.down : #ffffff;
+                }
+                MilestonesStat {
+                    value: root.now-pp;
+                    label: "pp now";
                 }
             }
             Rectangle {

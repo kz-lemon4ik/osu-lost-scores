@@ -200,14 +200,14 @@ pub struct PlayerSummary {
     pub lost: String,
     pub reworks: String,
     pub reworks_tone: crate::share::milestones::Tone,
-    pub peak: String,
+    pub earned: String,
 }
 
 fn lost_pp(gain: f64) -> String {
     if gain < 0.05 {
         "0".to_owned()
     } else {
-        format!("+{}", tenths(gain))
+        tenths(gain)
     }
 }
 
@@ -235,7 +235,7 @@ pub fn player_summary(scan: &SavedScan) -> PlayerSummary {
             .map_or(crate::share::milestones::Tone::Plain, |stats| {
                 stats.reworks_tone
             }),
-        peak: stats.map_or_else(String::new, |stats| stats.peak),
+        earned: stats.map_or_else(String::new, |stats| stats.earned),
     }
 }
 
@@ -590,7 +590,7 @@ mod tests {
     }
 
     #[test]
-    fn the_player_summary_tells_the_peak_what_could_be_and_the_reworks() {
+    fn the_player_summary_tells_what_was_earned_the_reworks_and_what_could_be() {
         use lost_scores_app::timeline::{SavedSystem, SavedTimeline};
         use lost_scores_core::timeline::{ReworkChange, TimelinePoint};
 
@@ -598,9 +598,9 @@ mod tests {
         let empty = super::player_summary(&shown);
         assert_eq!(
             (empty.rank.as_str(), empty.pp.as_str(), empty.lost.as_str()),
-            ("#14,856", "5,000", "+12.5")
+            ("#14,856", "5,000", "12.5")
         );
-        assert_eq!((empty.reworks.as_str(), empty.peak.as_str()), ("", ""));
+        assert_eq!((empty.reworks.as_str(), empty.earned.as_str()), ("", ""));
         let point = |time: i64, kept: f64| TimelinePoint {
             time,
             kept,
@@ -642,13 +642,13 @@ mod tests {
         });
         let full = super::player_summary(&shown);
         assert_eq!(
-            (full.reworks.as_str(), full.peak.as_str()),
-            ("\u{2248}\u{2212}400", "\u{2248}5,200")
+            (full.reworks.as_str(), full.earned.as_str()),
+            ("\u{2248}\u{2212}400", "\u{2248}5,400")
         );
         assert_eq!(full.reworks_tone, crate::share::milestones::Tone::Down);
         let unranked = super::player_summary(&scan(Vec::new(), None));
         assert_eq!((unranked.rank.as_str(), unranked.lost.as_str()), ("", ""));
-        for (potential_pp, expected) in [(5_000.44, "0"), (4_990.0, "0"), (5_000.5, "+0.1")] {
+        for (potential_pp, expected) in [(5_000.44, "0"), (4_990.0, "0"), (5_000.5, "0.1")] {
             shown.potential.as_mut().unwrap().potential_pp = potential_pp;
             assert_eq!(
                 super::player_summary(&shown).lost,

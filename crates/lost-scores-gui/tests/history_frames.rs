@@ -368,7 +368,7 @@ fn fixture() -> SavedTimeline {
 #[test]
 fn the_fixture_makes_a_history_view() {
     let view = timeline_view::view(&fixture(), &TimeZone::UTC).unwrap();
-    assert_eq!(view.kpis.len(), 4);
+    assert_eq!(view.kpis.len(), 5);
     assert_eq!(view.firsts_then.len(), 5);
     assert_eq!(view.firsts_then[3].earlier, "earlier: 12 Dec 2019");
     assert!(
@@ -416,10 +416,10 @@ fn render_history_frames() {
     state.set_status_done(true);
     state.set_progress(1.0);
     state.set_tile_lost("338".into());
-    state.set_summary_lost("+58.4".into());
+    state.set_summary_lost("58.4".into());
     state.set_summary_reworks("\u{2248}\u{2212}597".into());
     state.set_summary_reworks_tone(3);
-    state.set_summary_peak("8,580".into());
+    state.set_summary_earned("\u{2248}9,062".into());
     history_panel::show(&state, Some(&view));
     history_panel::milestones(&state, Some(&fixture()), None, &TimeZone::UTC);
     let shown = Rc::new((fixture(), view.clone()));

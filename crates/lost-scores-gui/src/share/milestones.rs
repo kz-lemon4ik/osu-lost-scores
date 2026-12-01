@@ -97,6 +97,7 @@ pub struct Chart {
     pub since: String,
     pub now: String,
     pub peak: String,
+    pub earned: String,
     pub reworks: String,
     pub reworks_tone: Tone,
     pub start: i64,
@@ -330,6 +331,7 @@ pub struct Stats {
     pub since: String,
     pub now: String,
     pub peak: String,
+    pub earned: String,
     pub reworks: String,
     pub reworks_tone: Tone,
 }
@@ -349,13 +351,12 @@ pub fn stats(timeline: &SavedTimeline) -> Option<Stats> {
                 .and_then(|before| timeline.systems.get(before))
                 .is_some_and(|system| system.approximate)
     });
-    let (reworks, reworks_tone) = signed(
-        timeline
-            .reworks
-            .iter()
-            .map(|rework| rework.after - rework.before)
-            .sum(),
-    );
+    let change: f64 = timeline
+        .reworks
+        .iter()
+        .map(|rework| rework.after - rework.before)
+        .sum();
+    let (reworks, reworks_tone) = signed(change);
     let started = timeline.playcounts.first().map(|month| month.time);
     let since = started
         .filter(|_| timeline.partial)
@@ -368,6 +369,11 @@ pub fn stats(timeline: &SavedTimeline) -> Option<Stats> {
             "{}{}",
             about(timeline.partial || approximate_at(&timeline.systems, peak.time)),
             thousands(peak.kept)
+        ),
+        earned: format!(
+            "{}{}",
+            about(estimated || timeline.partial),
+            thousands(last.kept.round() - change.round())
         ),
         reworks: format!(
             "{}{reworks}",
@@ -776,6 +782,7 @@ pub fn chart_in(
         since: shown.since,
         now: shown.now,
         peak: shown.peak,
+        earned: shown.earned,
         reworks: shown.reworks,
         reworks_tone: shown.reworks_tone,
         start,
@@ -1427,18 +1434,61 @@ mod tests {
     }
 
     #[test]
-    fn the_numbers_under_the_cards_tell_the_start_the_pp_now_the_peak_and_the_reworks() {
+    fn the_numbers_under_the_cards_tell_the_start_the_peak_the_earned_pp_the_reworks_and_the_pp_now()
+     {
         let card = milestones_card(&timeline(), &TimeZone::UTC).unwrap();
         assert_eq!(
             (
                 card.chart.since.as_str(),
                 card.chart.now.as_str(),
                 card.chart.peak.as_str(),
+                card.chart.earned.as_str(),
                 card.chart.reworks.as_str()
             ),
-            ("2016", "4,000", "4,000", "\u{2212}400")
+            ("2016", "4,000", "4,000", "4,400", "\u{2212}400")
         );
         assert_eq!(card.chart.reworks_tone, Tone::Down);
+    }
+
+    #[test]
+    fn what_was_earned_and_the_reworks_always_add_up_to_the_pp_now() {
+        let number = |text: &str| -> i64 {
+            let plain = text
+                .replace([',', '+', '\u{2248}'], "")
+                .replace('\u{2212}', "-");
+            plain.parse().unwrap()
+        };
+        for kept in [4_000.0, 4_000.4, 4_000.5, 4_000.6, 3_999.49] {
+            for change in [-400.0, -400.4, -400.5, -400.6, 0.4, -0.4, 0.5, 250.5] {
+                let mut shown = timeline();
+                shown.points.last_mut().unwrap().kept = kept;
+                shown.reworks[0].after = shown.reworks[0].before + change;
+                let card = milestones_card(&shown, &TimeZone::UTC).unwrap().chart;
+                assert_eq!(
+                    number(&card.earned) + number(&card.reworks),
+                    number(&card.now),
+                    "{kept} {change}"
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn what_was_earned_is_about_when_replays_are_missing_or_a_rework_is_an_estimate() {
+        let about = |partial: bool, estimate: bool, change: f64| {
+            let mut shown = timeline();
+            shown.partial = partial;
+            shown.systems[0].approximate = estimate;
+            shown.reworks[0].after = shown.reworks[0].before + change;
+            let card = milestones_card(&shown, &TimeZone::UTC).unwrap().chart;
+            let marked = |text: &str| text.starts_with('\u{2248}');
+            (marked(&card.earned), marked(&card.reworks))
+        };
+        assert_eq!(about(false, false, -400.0), (false, false));
+        assert_eq!(about(true, false, -400.0), (true, true));
+        assert_eq!(about(true, false, 0.0), (true, false));
+        assert_eq!(about(false, true, -400.0), (true, true));
+        assert_eq!(about(false, true, 0.0), (false, false));
     }
 
     #[test]

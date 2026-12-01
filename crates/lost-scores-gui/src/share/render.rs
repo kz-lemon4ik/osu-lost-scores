@@ -344,7 +344,7 @@ pub fn render_images(
         badge.set_lost(summary.lost.as_str().into());
         badge.set_reworks(summary.reworks.as_str().into());
         badge.set_reworks_tone(summary.reworks_tone as i32);
-        badge.set_peak(summary.peak.as_str().into());
+        badge.set_earned(summary.earned.as_str().into());
         images.push(draw(&badge, 520.0, badge.get_image_height(), BADGE_FILE)?);
     }
 
@@ -380,6 +380,7 @@ pub fn render_images(
         picture.set_since(card.chart.since.as_str().into());
         picture.set_now_pp(card.chart.now.as_str().into());
         picture.set_peak(card.chart.peak.as_str().into());
+        picture.set_earned(card.chart.earned.as_str().into());
         picture.set_reworks(card.chart.reworks.as_str().into());
         picture.set_reworks_tone(card.chart.reworks_tone as i32);
         picture.set_backdrop(wide_backdrop(picture.get_image_height()));
@@ -423,6 +424,7 @@ pub fn render_images(
         picture.set_since(card.stats.since.as_str().into());
         picture.set_now_pp(card.stats.now.as_str().into());
         picture.set_peak(card.stats.peak.as_str().into());
+        picture.set_earned(card.stats.earned.as_str().into());
         picture.set_reworks(card.stats.reworks.as_str().into());
         picture.set_reworks_tone(card.stats.reworks_tone as i32);
         picture.set_backdrop(wide_backdrop(picture.get_image_height()));

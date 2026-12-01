@@ -2838,7 +2838,7 @@ impl Session {
             state.set_perf_now(summary.pp.as_str().into());
         }
         state.set_summary_lost(summary.lost.as_str().into());
-        state.set_summary_peak(summary.peak.as_str().into());
+        state.set_summary_earned(summary.earned.as_str().into());
         state.set_summary_reworks(summary.reworks.as_str().into());
         state.set_summary_reworks_tone(match summary.reworks_tone {
             crate::share::milestones::Tone::Plain => 0,
@@ -2851,7 +2851,7 @@ impl Session {
     fn clear_card(&self) {
         let state = self.window.global::<State>();
         state.set_summary_lost("".into());
-        state.set_summary_peak("".into());
+        state.set_summary_earned("".into());
         state.set_summary_reworks("".into());
         self.card_player.set(None);
     }
@@ -4800,13 +4800,13 @@ mod tests {
             scan
         };
         session.show_scan(0, None, &scan_of(1, 1_010.0));
-        assert_eq!(state.get_summary_lost(), "+10.0");
+        assert_eq!(state.get_summary_lost(), "10.0");
         session.show_profile(&profile("Two", 2));
         assert_eq!(state.get_summary_lost(), "");
         session.show_scan(0, None, &scan_of(1, 1_010.0));
         assert_eq!(state.get_summary_lost(), "");
         session.show_scan(0, None, &scan_of(2, 1_022.5));
-        assert_eq!(state.get_summary_lost(), "+22.5");
+        assert_eq!(state.get_summary_lost(), "22.5");
     }
 
     #[test]
@@ -4853,19 +4853,19 @@ mod tests {
                 state.get_summary_lost().to_string(),
                 state.get_summary_reworks().to_string(),
                 state.get_summary_reworks_tone(),
-                state.get_summary_peak().to_string(),
+                state.get_summary_earned().to_string(),
             ),
             (
-                "+58.4".to_owned(),
+                "58.4".to_owned(),
                 "\u{2212}80".to_owned(),
                 3,
-                "1,200".to_owned()
+                "1,280".to_owned()
             )
         );
         let shown = |label: &str| {
             i_slint_backend_testing::ElementHandle::find_by_accessible_label(&window, label).count()
         };
-        for label in ["lost", "reworks", "peak", "1,200", "Pictures", "My page"] {
+        for label in ["lost", "reworks", "earned", "1,280", "Pictures", "My page"] {
             assert_eq!(shown(label), 1, "{label}");
         }
         for label in [
@@ -4892,7 +4892,7 @@ mod tests {
         .next()
         .unwrap();
         let end = card.absolute_position().x + card.size().width;
-        let order = ["peak", "lost", "reworks"].map(place);
+        let order = ["earned", "reworks", "lost"].map(place);
         for two in order.windows(2) {
             assert!(two[0].0.x + two[0].1.width < two[1].0.x);
             assert!((two[0].0.y - two[1].0.y).abs() < 1.0);
@@ -5123,7 +5123,7 @@ mod tests {
         assert_eq!(shown("Too few replays of Synthetic in this folder"), 1);
         assert_eq!(shown("too few replays"), 1);
         session.show_scan(0, None, &scan);
-        assert_eq!(state.get_summary_peak(), "");
+        assert_eq!(state.get_summary_earned(), "");
         assert_eq!(state.get_summary_reworks(), "");
         begin(&session);
         session.handle(Message::Finished(Box::new(Finished {
@@ -5309,8 +5309,9 @@ mod tests {
             .map(|kpi| (kpi.label.to_string(), kpi.value.to_string()))
             .collect();
         assert_eq!(kpis[0], ("playing since".into(), "2015".into()));
-        assert_eq!(kpis[2], ("peak pp".into(), "\u{2248}1,200".into()));
-        assert_eq!(state.get_summary_peak(), "\u{2248}1,200");
+        assert_eq!(kpis[1], ("peak pp".into(), "\u{2248}1,200".into()));
+        assert_eq!(kpis[2], ("pp earned".into(), "\u{2248}1,200".into()));
+        assert_eq!(state.get_summary_earned(), "\u{2248}1,200");
         session.show_scan(0, None, &covered(CoverageKind::Partial, false));
         slint::platform::update_timers_and_animations();
         assert_eq!(shown("Replays of some months are missing"), 1);
@@ -5331,7 +5332,7 @@ mod tests {
         assert!(shown("first") > 0);
         assert_eq!(shown("earliest here"), 0);
         assert_eq!(state.get_history_note(), "");
-        assert_eq!(state.get_summary_peak(), "1,200");
+        assert_eq!(state.get_summary_earned(), "1,200");
     }
 
     #[test]

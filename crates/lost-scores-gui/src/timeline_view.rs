@@ -19,6 +19,9 @@ pub struct HoverPoint {
     pub pp: String,
 }
 
+pub const EARNED: &str =
+    "What your plays brought, by the formulas of their day. Earned plus reworks is your pp now.";
+
 #[derive(Clone, Debug, PartialEq)]
 pub struct Kpi {
     pub label: String,
@@ -313,15 +316,15 @@ pub fn view(timeline: &SavedTimeline, zone: &TimeZone) -> Option<TimelineView> {
             tone: 0,
         },
         Kpi {
-            label: "pp now".to_owned(),
-            value: shown.now,
+            label: "peak pp".to_owned(),
+            value: shown.peak,
             note: String::new(),
             tone: 0,
         },
         Kpi {
-            label: "peak pp".to_owned(),
-            value: shown.peak,
-            note: String::new(),
+            label: "pp earned".to_owned(),
+            value: shown.earned,
+            note: EARNED.to_owned(),
             tone: 1,
         },
         Kpi {
@@ -333,6 +336,12 @@ pub fn view(timeline: &SavedTimeline, zone: &TimeZone) -> Option<TimelineView> {
                 crate::share::milestones::Tone::Up => 1,
                 crate::share::milestones::Tone::Down => 3,
             },
+        },
+        Kpi {
+            label: "pp now".to_owned(),
+            value: shown.now,
+            note: String::new(),
+            tone: 0,
         },
     ];
     let formulas = (timeline.formulas.len() == timeline.systems.len()
@@ -748,9 +757,17 @@ mod tests {
         let labels: Vec<&str> = shown.kpis.iter().map(|kpi| kpi.label.as_str()).collect();
         assert_eq!(
             labels,
-            ["playing since", "pp now", "peak pp", "pp from reworks"]
+            [
+                "playing since",
+                "peak pp",
+                "pp earned",
+                "pp from reworks",
+                "pp now"
+            ]
         );
         assert_eq!(shown.kpis[3].value, "\u{2212}200");
+        let tips: Vec<bool> = shown.kpis.iter().map(|kpi| !kpi.note.is_empty()).collect();
+        assert_eq!(tips, [false, false, true, false, false]);
         assert_eq!(shown.rework_title, "Reworks took 200 pp from you");
         assert_eq!(
             shown.rework_bars.len(),
@@ -855,7 +872,7 @@ mod tests {
     }
 
     #[test]
-    fn the_window_and_the_pictures_show_the_same_four_numbers() {
+    fn the_window_and_the_pictures_show_the_same_five_numbers() {
         let mut shown_timeline = timeline();
         shown_timeline.reworks[0].after = 4_100.0;
         shown_timeline.points[0].kept = 9_000.0;
@@ -869,9 +886,10 @@ mod tests {
             kpis,
             [
                 ("playing since", "2017", 0),
-                ("pp now", "8,400", 0),
-                ("peak pp", "\u{2248}9,000", 1),
+                ("peak pp", "\u{2248}9,000", 0),
+                ("pp earned", "\u{2248}8,500", 1),
                 ("pp from reworks", "\u{2248}\u{2212}100", 3),
+                ("pp now", "8,400", 0),
             ]
         );
         let drawn = crate::share::milestones::chart(
@@ -882,8 +900,20 @@ mod tests {
         )
         .unwrap();
         assert_eq!(
-            [drawn.since, drawn.now, drawn.peak, drawn.reworks],
-            ["2017", "8,400", "\u{2248}9,000", "\u{2248}\u{2212}100"]
+            [
+                drawn.since,
+                drawn.peak,
+                drawn.earned,
+                drawn.reworks,
+                drawn.now
+            ],
+            [
+                "2017",
+                "\u{2248}9,000",
+                "\u{2248}8,500",
+                "\u{2248}\u{2212}100",
+                "8,400"
+            ]
         );
     }
 

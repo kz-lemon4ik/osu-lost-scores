@@ -1618,17 +1618,109 @@ mod tests {
     fn the_badge_names_its_numbers_like_the_card() {
         i_slint_backend_testing::init_no_event_loop();
         let badge = crate::ShareBadge::new().unwrap();
-        badge.set_peak("9,000".into());
-        badge.set_lost("+54.2".into());
-        badge.set_reworks("+1,181".into());
+        badge.set_earned("9,083".into());
+        badge.set_lost("54.2".into());
+        badge.set_reworks("\u{2212}604".into());
         badge.show().unwrap();
         settle();
-        let shown = |label: &str| ElementHandle::find_by_accessible_label(&badge, label).count();
-        for label in ["peak", "lost", "reworks"] {
-            assert_eq!(shown(label), 1, "{label}");
+        let found = |label: &'static str| ElementHandle::find_by_accessible_label(&badge, label);
+        for label in ["peak", "peak pp", "lost pp", "pp from reworks"] {
+            assert_eq!(found(label).count(), 0, "{label}");
         }
-        for label in ["peak pp", "lost pp", "pp from reworks"] {
-            assert_eq!(shown(label), 0, "{label}");
+        let place = |label: &'static str| {
+            let one = found(label).next().unwrap_or_else(|| panic!("no {label}"));
+            (
+                one.absolute_position().x,
+                one.absolute_position().x + one.size().width,
+            )
+        };
+        let line = || ElementHandle::find_by_element_type_name(&badge, "NumbersLine");
+        let x = line().next().unwrap().absolute_position().x;
+        let [earned, reworks, lost] = ["earned", "reworks", "lost"].map(place);
+        assert!(earned.1 < reworks.0 && reworks.1 < x && x < lost.0);
+        badge.set_earned("".into());
+        badge.set_reworks("".into());
+        settle();
+        assert_eq!(line().count(), 0);
+    }
+
+    #[test]
+    fn the_card_sets_apart_what_osu_does_not_count_and_explains_the_earned_pp() {
+        let (window, _calls) = keyboard_window();
+        let state = window.global::<State>();
+        state.set_connected(true);
+        state.set_has_results(true);
+        state.set_summary_earned("9,083".into());
+        state.set_summary_reworks("\u{2212}604".into());
+        state.set_summary_lost("54.2".into());
+        settle();
+        let find = |label: &str| {
+            ElementHandle::find_by_accessible_label(&window, label)
+                .next()
+                .unwrap_or_else(|| panic!("no {label}"))
+        };
+        let left = |label: &str| find(label).absolute_position().x;
+        let line = || ElementHandle::find_by_element_type_name(&window, "NumbersLine");
+        let x = line().next().unwrap().absolute_position().x;
+        assert!(left("earned") < left("reworks") && left("reworks") < x && x < left("lost"));
+        let value = find("9,083");
+        window
+            .window()
+            .dispatch_event(slint::platform::WindowEvent::PointerMoved {
+                position: slint::LogicalPosition::new(
+                    value.absolute_position().x + 6.0,
+                    value.absolute_position().y + 6.0,
+                ),
+            });
+        i_slint_backend_testing::mock_elapsed_time(std::time::Duration::from_millis(600));
+        assert_eq!(
+            window.global::<crate::Tip>().get_text(),
+            crate::timeline_view::EARNED
+        );
+        state.set_summary_earned("".into());
+        state.set_summary_reworks("".into());
+        settle();
+        assert_eq!(line().count(), 0);
+    }
+
+    #[test]
+    fn the_five_numbers_of_milestones_fit_the_narrowest_window() {
+        i_slint_backend_testing::init_no_event_loop();
+        for width in [650.0, 900.0, 1440.0] {
+            let window = milestones_window(width, 900.0);
+            let state = window.global::<State>();
+            let kpi = |label: &str, value: &str| crate::KpiItem {
+                label: label.into(),
+                value: value.into(),
+                ..Default::default()
+            };
+            state.set_history_kpis(ModelRc::new(VecModel::from(vec![
+                kpi("playing since", "2016"),
+                kpi("peak pp", "\u{2248}12,345"),
+                kpi("pp earned", "\u{2248}12,345"),
+                kpi("pp from reworks", "\u{2248}\u{2212}1,234"),
+                kpi("pp now", "12,345"),
+            ])));
+            settle();
+            let mut last = 0.0;
+            for label in [
+                "playing since",
+                "peak pp",
+                "pp earned",
+                "pp from reworks",
+                "pp now",
+            ] {
+                let found = ElementHandle::find_by_accessible_label(&window, label)
+                    .next()
+                    .unwrap();
+                let (from, to) = (
+                    found.absolute_position().x,
+                    found.absolute_position().x + found.size().width,
+                );
+                assert!(from >= last + 8.0, "{label} at {width}");
+                assert!(to <= width - 16.0, "{label} ends at {to} of {width}");
+                last = to;
+            }
         }
     }
 

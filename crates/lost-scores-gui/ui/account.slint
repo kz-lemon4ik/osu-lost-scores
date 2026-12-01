@@ -1,6 +1,7 @@
 import { T } from "theme.slint";
 import { State } from "state.slint";
 import { IconButton, KeyFocus, Link, PrimaryButton, SecondaryButton, TickBox, HintArea } from "widgets.slint";
+import { NumbersLine } from "marks.slint";
 
 component NameField inherits Rectangle {
     height: 44px;
@@ -195,21 +196,29 @@ component Connect inherits HorizontalLayout {
     }
 }
 
-component SummaryStat inherits VerticalLayout {
+component SummaryStat inherits Rectangle {
     in property <string> value;
     in property <string> label;
+    in property <string> tip;
     in property <color> tone: #ffffff;
-    spacing: 0px;
-    Text {
-        text: root.value;
-        color: root.tone;
-        font-size: T.text-panel;
-        font-weight: 600;
+    VerticalLayout {
+        spacing: 0px;
+        Text {
+            text: root.value;
+            color: root.tone;
+            font-size: T.text-panel;
+            font-weight: 600;
+        }
+        Text {
+            text: root.label;
+            color: T.k;
+            font-size: T.text-small;
+        }
     }
-    Text {
-        text: root.label;
-        color: T.k;
-        font-size: T.text-small;
+    if root.tip != "": HintArea {
+        tip: root.tip;
+        anchor: root.absolute-position;
+        anchor-height: root.height;
     }
 }
 
@@ -331,7 +340,7 @@ component Profile inherits HorizontalLayout {
             font-size: T.text-body;
             font-italic: true;
         }
-        if (State.stats-ready || State.has-results) && State.summary-lost == "" && State.summary-peak == "": HorizontalLayout {
+        if (State.stats-ready || State.has-results) && State.summary-lost == "" && State.summary-earned == "": HorizontalLayout {
             spacing: 8px;
             alignment: start;
             if State.rank != "": Text {
@@ -352,23 +361,25 @@ component Profile inherits HorizontalLayout {
                 font-weight: 600;
             }
         }
-        if State.has-results && (State.summary-lost != "" || State.summary-peak != ""): HorizontalLayout {
+        if State.has-results && (State.summary-lost != "" || State.summary-earned != ""): HorizontalLayout {
             spacing: 26px;
             alignment: start;
-            if State.summary-peak != "": SummaryStat {
-                value: State.summary-peak;
-                label: "peak";
+            if State.summary-earned != "": SummaryStat {
+                value: State.summary-earned;
+                label: "earned";
                 tone: T.up;
-            }
-            if State.summary-lost != "": SummaryStat {
-                value: State.summary-lost;
-                label: "lost";
-                tone: T.lost;
+                tip: State.earned-tip;
             }
             if State.summary-reworks != "": SummaryStat {
                 value: State.summary-reworks;
                 label: "reworks";
                 tone: State.summary-reworks-tone == 1 ? T.up : State.summary-reworks-tone == 3 ? T.down : #ffffff;
+            }
+            if State.summary-earned != "" && State.summary-lost != "": NumbersLine { }
+            if State.summary-lost != "": SummaryStat {
+                value: State.summary-lost;
+                label: "lost";
+                tone: T.acc;
             }
         }
         HorizontalLayout {

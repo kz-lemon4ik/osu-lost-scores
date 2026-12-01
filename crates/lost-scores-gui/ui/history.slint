@@ -275,21 +275,29 @@ export component Headline inherits VerticalLayout {
     }
 }
 
-component WindowStat inherits VerticalLayout {
+component WindowStat inherits Rectangle {
     in property <string> value;
     in property <string> label;
+    in property <string> tip;
     in property <int> tone;
-    spacing: 0px;
-    Text {
-        text: root.value;
-        color: root.tone == 1 ? T.up : root.tone == 3 ? T.down : #ffffff;
-        font-size: T.text-stat;
-        font-weight: 600;
+    VerticalLayout {
+        spacing: 0px;
+        Text {
+            text: root.value;
+            color: root.tone == 1 ? T.up : root.tone == 3 ? T.down : #ffffff;
+            font-size: T.text-stat;
+            font-weight: 600;
+        }
+        Text {
+            text: root.label;
+            color: T.k;
+            font-size: T.text-meta;
+        }
     }
-    Text {
-        text: root.label;
-        color: T.k;
-        font-size: T.text-meta;
+    if root.tip != "": HintArea {
+        tip: root.tip;
+        anchor: root.absolute-position;
+        anchor-height: root.height;
     }
 }
 
@@ -299,6 +307,7 @@ export component KpiRow inherits HorizontalLayout {
     for k in State.history-kpis: WindowStat {
         value: k.value;
         label: k.label;
+        tip: k.note;
         tone: k.tone;
     }
 }
