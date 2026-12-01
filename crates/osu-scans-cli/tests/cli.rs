@@ -273,3 +273,27 @@ fn check_offline_without_keys_says_to_drop_offline() {
         "{log}"
     );
 }
+
+#[test]
+fn the_first_start_moves_the_earlier_folders_with_everything_in_them() {
+    let home = tempfile::tempdir().unwrap();
+    for (kind, file) in [
+        ("config", "config.json"),
+        ("data", "maps.json"),
+        ("cache", "history-pp.json"),
+    ] {
+        let earlier = home.path().join(kind).join("lost-scores");
+        fs::create_dir_all(&earlier).unwrap();
+        fs::write(earlier.join(file), "{}").unwrap();
+    }
+    osu_scans(home.path(), &["logout"]);
+    for (kind, file) in [
+        ("config", "config.json"),
+        ("data", "maps.json"),
+        ("cache", "history-pp.json"),
+    ] {
+        let folder = home.path().join(kind);
+        assert!(folder.join("osu-scans").join(file).is_file(), "{kind}");
+        assert!(!folder.join("lost-scores").exists(), "{kind}");
+    }
+}

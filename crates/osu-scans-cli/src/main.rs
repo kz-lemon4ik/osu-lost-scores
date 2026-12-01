@@ -220,7 +220,9 @@ struct LostReport<'a> {
 }
 
 fn main() -> ExitCode {
-    match run(Cli::parse()) {
+    let cli = Cli::parse();
+    setup::move_earlier_folders();
+    match run(cli) {
         Ok(()) => ExitCode::SUCCESS,
         Err(err) => {
             eprintln!("error: {}", rows::printable(&format!("{err:#}")));

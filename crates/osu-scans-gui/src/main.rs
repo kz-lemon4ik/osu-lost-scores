@@ -35,6 +35,7 @@ fn main() -> ExitCode {
     if args.next().is_some_and(|first| first == "render-images") {
         return render_images(args);
     }
+    osu_scans_app::setup::move_earlier_folders();
     match osu_scans_gui::app::run() {
         Ok(()) => ExitCode::SUCCESS,
         Err(error) => {
