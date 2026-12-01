@@ -4582,6 +4582,38 @@ mod tests {
     }
 
     #[test]
+    fn the_first_without_overweighted_is_marked_on_its_card_and_told_in_its_sheet() {
+        let _files = files();
+        let (_window, session, _root) = session(1400.0);
+        let state = session.window.global::<State>();
+        session.bind_extras(&state);
+        let mut timeline = small_timeline();
+        let mut first = crate::history_panel::tests::detailed(&timeline.firsts_then[0]);
+        let mut fair = first.clone();
+        fair.title = "Fair".into();
+        fair.time += 86_400;
+        first.overweighted = true;
+        first.details.as_mut().unwrap().without = Some(fair);
+        timeline.firsts_then = vec![first];
+        timeline.firsts_now = Vec::new();
+        timeline.regains = Vec::new();
+        let mut scan = saved_scan();
+        scan.timeline = Some(timeline);
+        session.show_scan(0, None, &scan);
+        let plays = state.get_history_lanes().row_data(0).unwrap().plays;
+        let marks = |index: usize| {
+            let play = plays.row_data(index).unwrap();
+            (play.title.to_string(), play.overweighted, play.fair)
+        };
+        assert_eq!(marks(0), ("Song".to_owned(), true, false));
+        assert_eq!(marks(1), ("Fair".to_owned(), false, true));
+        state.invoke_open_milestone(plays.row_data(0).unwrap().sheet);
+        assert_eq!(state.get_score().kept, "Overweighted map");
+        state.invoke_open_milestone(plays.row_data(1).unwrap().sheet);
+        assert_eq!(state.get_score().kept, "First without overweighted");
+    }
+
+    #[test]
     fn a_milestone_opens_the_sheet_of_its_score_and_copies_it() {
         let _files = files();
         let (_window, session, _root) = session(1400.0);

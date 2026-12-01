@@ -1576,6 +1576,45 @@ mod tests {
     }
 
     #[test]
+    fn the_marks_of_a_play_stand_on_its_picture_too() {
+        const MARKS: [&str; 3] = [
+            "Overweighted map",
+            "First without overweighted",
+            "Loved map",
+        ];
+        i_slint_backend_testing::init_no_event_loop();
+        let shown = |on: bool| {
+            let lanes = lanes_of_cards(vec![ShareMilestonePlay {
+                title: "Song".into(),
+                loved: on,
+                overweighted: on,
+                fair: on,
+                ..Default::default()
+            }]);
+            let plays = crate::ShareMilestones::new().unwrap();
+            plays.set_lanes(lanes.clone());
+            plays.show().unwrap();
+            let stars = crate::ShareStars::new().unwrap();
+            stars.set_sections(ModelRc::new(VecModel::from(vec![
+                crate::ShareStarSection {
+                    title: "Pass".into(),
+                    lanes,
+                },
+            ])));
+            stars.show().unwrap();
+            settle();
+            MARKS.map(|label| {
+                (
+                    ElementHandle::find_by_accessible_label(&plays, label).count(),
+                    ElementHandle::find_by_accessible_label(&stars, label).count(),
+                )
+            })
+        };
+        assert_eq!(shown(false), [(0, 0); 3]);
+        assert_eq!(shown(true), [(1, 1); 3]);
+    }
+
+    #[test]
     fn the_badge_names_its_numbers_like_the_card() {
         i_slint_backend_testing::init_no_event_loop();
         let badge = crate::ShareBadge::new().unwrap();
