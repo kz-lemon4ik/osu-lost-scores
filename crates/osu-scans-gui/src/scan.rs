@@ -46,6 +46,7 @@ pub struct ScanState {
     logged_out: bool,
     check_missing: bool,
     maps: Option<(Step, usize, usize)>,
+    ready: Option<(Step, usize)>,
 }
 
 impl ScanState {
@@ -58,6 +59,7 @@ impl ScanState {
         self.logged_out = false;
         self.check_missing = check_missing;
         self.maps = None;
+        self.ready = None;
         self.status = "Starting the scan\u{2026}".to_owned();
     }
 
@@ -67,18 +69,30 @@ impl ScanState {
             Event::CoversReady => {}
             Event::Progress { .. } if self.stopping => {}
             Event::Progress { step, done, total } => {
+                let mut shown = *done;
                 if matches!(step, Step::Catalog | Step::Refresh) {
                     self.maps = Some((*step, *done, *total));
+                    if *done == 0 {
+                        self.ready = None;
+                    }
+                    shown = self.counted(*step, *done).min(*total);
                 }
                 self.waiting = false;
                 let (number, steps) = self.step_number(*step);
                 self.status = format!(
                     "Step {number} of {steps}: {}",
-                    step_text(*step, *done, *total)
+                    step_text(*step, shown, *total)
                 );
-                self.progress = self.progress.max(self.position(*step, *done, *total));
+                self.progress = self.progress.max(self.position(*step, shown, *total));
             }
         }
+    }
+
+    fn counted(&mut self, step: Step, count: usize) -> usize {
+        let known = self.ready.filter(|(of, _)| *of == step);
+        let most = known.map_or(count, |(_, known)| known.max(count));
+        self.ready = Some((step, most));
+        most
     }
 
     pub fn cancelling(&mut self) {
@@ -114,7 +128,8 @@ impl ScanState {
         self.status = match (left, self.maps) {
             (None, _) => format!("Server is busy: your turn in about {seconds} s"),
             (Some(left), Some((step, done, total))) => {
-                let ready = (done + left.asked.saturating_sub(left.pending)).min(total);
+                let answered = done + left.asked.saturating_sub(left.pending);
+                let ready = self.counted(step, answered.min(total));
                 self.progress = self.progress.max(self.position(step, ready, total));
                 format!(
                     "Getting map info from osu!: {} of {} maps ready",
@@ -259,6 +274,13 @@ mod tests {
 
     fn progress(step: Step, done: usize, total: usize) -> Event {
         Event::Progress { step, done, total }
+    }
+
+    impl ScanState {
+        fn apply_and_show(&mut self, event: &Event) -> String {
+            self.apply(event, CLOCK);
+            self.status.clone()
+        }
     }
 
     #[test]
@@ -472,6 +494,40 @@ mod tests {
         let moved = state.progress;
         state.queued(1, Some(left));
         assert_eq!(state.progress, moved);
+        state.apply(&progress(Step::Catalog, 800, 2522), CLOCK);
+        state.queued(
+            1,
+            Some(Left {
+                pending: 40,
+                asked: 60,
+            }),
+        );
+        assert_eq!(
+            state.status, "Getting map info from osu!: 880 of 2,522 maps ready",
+            "a count already shown never goes back"
+        );
+        assert_eq!(
+            state.apply_and_show(&progress(Step::Catalog, 850, 2522)),
+            "Step 4 of 9: fetching map statuses, 880 of 2,522"
+        );
+        assert_eq!(
+            state.apply_and_show(&progress(Step::Catalog, 0, 40)),
+            "Step 4 of 9: fetching map statuses, 0 of 40",
+            "a step that starts over counts anew"
+        );
+        state.apply(&progress(Step::Catalog, 800, 2522), CLOCK);
+        state.apply(&progress(Step::Refresh, 10, 30), CLOCK);
+        state.queued(
+            1,
+            Some(Left {
+                pending: 5,
+                asked: 10,
+            }),
+        );
+        assert_eq!(
+            state.status, "Getting map info from osu!: 15 of 30 maps ready",
+            "another step counts anew"
+        );
         state.apply(&progress(Step::Catalog, 1000, 2522), CLOCK);
         assert_eq!(
             state.status,

@@ -301,21 +301,22 @@ pub fn fill<S: MapSource + ?Sized>(
     let size = source.batch_size();
     let group = source.lookup_size().max(1);
     let total = wanted.len();
-    let mut per_id: HashMap<u32, usize> = HashMap::new();
-    for id in wanted.iter().filter_map(|item| item.beatmap_id) {
-        *per_id.entry(id).or_default() += 1;
-    }
-    let mut done = 0;
-    progress(done, total);
+    let asked: HashSet<&str> = wanted.iter().map(|item| item.md5.as_str()).collect();
+    let mut matched: HashSet<String> = HashSet::new();
+    progress(0, total);
     let mut fetched = Vec::new();
     for chunk in ids.chunks(size) {
-        fetched.extend(source.batch(chunk)?);
-        done += chunk
-            .iter()
-            .map(|id| per_id.get(id).copied().unwrap_or(0))
-            .sum::<usize>();
-        progress(done, total);
+        let answer = source.batch(chunk)?;
+        matched.extend(
+            answer
+                .iter()
+                .filter_map(|map| map.checksum.clone())
+                .filter(|md5| asked.contains(md5.as_str())),
+        );
+        fetched.extend(answer);
+        progress(matched.len(), total);
     }
+    let mut done = matched.len();
     let by_checksum: HashMap<&str, &MapInfo> = fetched
         .iter()
         .filter_map(|map| Some((map.checksum.as_deref()?, &map.info)))
@@ -343,10 +344,7 @@ pub fn fill<S: MapSource + ?Sized>(
     for chunk in unmatched.chunks(group) {
         let md5s: Vec<String> = chunk.iter().map(|item| item.md5.clone()).collect();
         let answers = source.lookups(&md5s)?;
-        done += chunk
-            .iter()
-            .filter(|item| item.beatmap_id.is_none())
-            .count();
+        done += chunk.len();
         progress(done, total);
         for (item, found) in chunk.iter().zip(answers) {
             let known = item.beatmap_id.and_then(|id| known_ids.get(&id));
@@ -1147,7 +1145,7 @@ mod tests {
             |done, total| steps.push((done, total)),
         )
         .unwrap();
-        assert_eq!(steps, [(0, 3), (2, 3), (2, 3), (3, 3)]);
+        assert_eq!(steps, [(0, 3), (1, 3), (2, 3), (3, 3)]);
     }
 
     #[test]
