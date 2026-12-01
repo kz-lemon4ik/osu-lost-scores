@@ -1,7 +1,8 @@
 #!/bin/sh
 set -eu
 
-APP_ID="kz.lemon4ik.LostScores"
+APP_ID="moe.scans.OsuScans"
+EARLIER_ID="kz.lemon4ik.LostScores"
 HERE="$(cd "$(dirname "$0")" && pwd)"
 DATA="${XDG_DATA_HOME:-$HOME/.local/share}"
 BIN="${XDG_BIN_HOME:-$HOME/.local/bin}"
@@ -11,19 +12,25 @@ else
     ICONS="$HERE/../../crates/lost-scores-gui/assets/icon"
 fi
 
-if [ -f "$HERE/lost-scores-gui" ]; then
+if [ -f "$HERE/osu-scans-gui" ]; then
     mkdir -p "$BIN"
-    for program in lost-scores-gui lost-scores; do
+    for program in osu-scans-gui osu-scans; do
         cp "$HERE/$program" "$BIN/$program.new"
         mv -f "$BIN/$program.new" "$BIN/$program"
     done
-    binary="$BIN/lost-scores-gui"
-    echo "installed lost-scores-gui and lost-scores into $BIN"
-elif binary="$(command -v lost-scores-gui)"; then
+    binary="$BIN/osu-scans-gui"
+    echo "installed osu-scans-gui and osu-scans into $BIN"
+    for program in lost-scores-gui lost-scores; do
+        if [ -f "$BIN/$program" ]; then
+            rm -f "$BIN/$program"
+            echo "removed $BIN/$program, the program under its earlier name"
+        fi
+    done
+elif binary="$(command -v osu-scans-gui)"; then
     :
 else
     binary=""
-    echo "warning: lost-scores-gui is not on PATH; the launcher will not start it until it is" >&2
+    echo "warning: osu-scans-gui is not on PATH; the launcher will not start it until it is" >&2
 fi
 
 mkdir -p "$DATA/applications"
@@ -31,11 +38,12 @@ for size in 16 24 32 48 64 128 256 512; do
     target="$DATA/icons/hicolor/${size}x${size}/apps"
     mkdir -p "$target"
     cp "$ICONS/lemon-$size.png" "$target/$APP_ID.png"
+    rm -f "$target/$EARLIER_ID.png"
 done
 
 case "$binary" in
     *[\"\`\$\\%]*)
-        echo "warning: the launcher cannot hold the path $binary; it will start lost-scores-gui from PATH" >&2
+        echo "warning: the launcher cannot hold the path $binary; it will start osu-scans-gui from PATH" >&2
         binary=""
         ;;
 esac
@@ -49,6 +57,7 @@ else
     cp "$HERE/$APP_ID.desktop" "$desktop"
 fi
 
+rm -f "$DATA/applications/$EARLIER_ID.desktop"
 if command -v update-desktop-database >/dev/null 2>&1; then
     update-desktop-database "$DATA/applications" || true
 fi

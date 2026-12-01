@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=osu! Scans
+Comment=Milestones, pp history and lost plays from your osu! replays
+Exec=osu-scans-gui
+Icon=moe.scans.OsuScans
+Terminal=false
+Categories=Utility;
+StartupWMClass=moe.scans.OsuScans

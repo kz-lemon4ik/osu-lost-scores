@@ -4,6 +4,7 @@ pub mod detect;
 pub mod formulas;
 pub mod history;
 pub mod keys;
+pub mod launcher;
 pub mod login;
 pub mod map_table;
 pub mod online;

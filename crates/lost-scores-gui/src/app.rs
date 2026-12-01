@@ -278,6 +278,10 @@ impl Session {
 pub fn run_with(prepare: impl FnOnce(&MainWindow)) -> Result<()> {
     let window = MainWindow::new()?;
     slint::set_xdg_app_id(APP_ID)?;
+    #[cfg(target_os = "linux")]
+    if let Some(data) = setup::data_home() {
+        let _ = lost_scores_app::launcher::migrate(&data);
+    }
     prepare(&window);
     let session = Session::create(&window);
     session.redraws.set(true);

@@ -26,7 +26,7 @@ use lost_scores_app::setup;
 
 slint::include_modules!();
 
-pub const APP_ID: &str = "kz.lemon4ik.LostScores";
+pub use lost_scores_app::launcher::APP_ID;
 
 pub fn show_path(path: &Path) -> String {
     path.display().to_string()
