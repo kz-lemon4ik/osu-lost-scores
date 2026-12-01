@@ -67,6 +67,11 @@ const PREVIEW_DEBOUNCE: Duration = Duration::from_millis(150);
 
 type CoverFetcher = Arc<dyn Fn(&[CoverKey], &Path) + Send + Sync>;
 
+struct Uploading {
+    folder: PathBuf,
+    quiet: bool,
+}
+
 struct Session {
     window: MainWindow,
     weak: Weak<MainWindow>,
@@ -114,7 +119,7 @@ struct Session {
     copied: slint::Timer,
     pictures_reset: slint::Timer,
     choices: RefCell<Choices>,
-    uploading: Cell<bool>,
+    uploading: RefCell<Option<Uploading>>,
     pending_delete: RefCell<Option<Removal>>,
     opens_milestones: Cell<bool>,
     pictures_page: RefCell<Option<(PathBuf, String)>>,
@@ -201,7 +206,7 @@ impl Session {
             copied: slint::Timer::default(),
             pictures_reset: slint::Timer::default(),
             choices: RefCell::new(Choices::default()),
-            uploading: Cell::new(false),
+            uploading: RefCell::new(None),
             pending_delete: RefCell::new(None),
             opens_milestones: Cell::new(false),
             pictures_page: RefCell::new(None),
@@ -1328,7 +1333,7 @@ impl Session {
 
     fn send_pictures(&self, folder: &Path) {
         let images = images_in(folder);
-        if !self.uploading.get() && !images.is_empty() {
+        if self.uploading.borrow().is_none() && !images.is_empty() {
             self.upload_all(images, true, folder);
         }
     }
@@ -1716,7 +1721,7 @@ impl Session {
     }
 
     fn copy_pictures_link(self: &Rc<Self>) {
-        if self.uploading.get() {
+        if self.uploading.borrow().is_some() {
             self.toast("The pictures are still uploading");
             return;
         }
@@ -1764,8 +1769,10 @@ impl Session {
         let Some(login) = self.sending_login() else {
             return;
         };
-        let folder = folder.to_path_buf();
-        self.uploading.set(true);
+        *self.uploading.borrow_mut() = Some(Uploading {
+            folder: folder.to_path_buf(),
+            quiet,
+        });
         let total = images.len();
         let count = match total {
             1 => "1 picture".to_owned(),
@@ -1783,19 +1790,14 @@ impl Session {
                 on_ui(&weak, move |app| app.pictures_progress(&label));
                 results.push((image.label, share_picture(&courier, &login, image)));
             }
-            on_ui(&weak, move |app| {
-                app.uploading.set(false);
-                app.uploaded_all(&results, quiet, &folder);
-            });
+            on_ui(&weak, move |app| app.uploaded_all(&results));
         });
     }
 
-    fn uploaded_all(
-        &self,
-        results: &[(&'static str, Result<Picture, String>)],
-        quiet: bool,
-        folder: &Path,
-    ) {
+    fn uploaded_all(&self, results: &[(&'static str, Result<Picture, String>)]) {
+        let Some(Uploading { folder, quiet }) = self.uploading.take() else {
+            return;
+        };
         for (label, result) in results {
             match result {
                 Ok(picture) => self.log(&format!("{label}: {}", picture.url)),
@@ -1818,7 +1820,7 @@ impl Session {
         }
         self.log(&format!("Your pictures: {link}"));
         if tone > 0 {
-            *self.pictures_page.borrow_mut() = Some((folder.to_path_buf(), link.clone()));
+            *self.pictures_page.borrow_mut() = Some((folder, link.clone()));
         }
         if quiet {
             self.finish_pictures("Pictures uploaded", tone, &first_error);
@@ -3100,7 +3102,7 @@ mod tests {
     use osu_scans_app::pipeline::PotentialResult;
     use osu_scans_app::session::{self as stored, Session as Login};
 
-    use super::{Access, Lookup, Session, login_fallback};
+    use super::{Access, Lookup, Session, Uploading, login_fallback};
     use crate::account::Profile;
     use crate::scan::{LOGIN_EXPIRED, NEEDS_ACCOUNT};
     use crate::send::{Call, Reply};
@@ -4051,17 +4053,18 @@ mod tests {
             ["tok picture lost true", "tok picture lost true"]
         );
         let page = "https://lost.test/pictures/9";
-        session.uploading.set(false);
-        session.uploaded_all(
-            &[(
-                "Lost Scores",
-                Ok(osu_api::Picture {
-                    url: "https://lost.test/p/1.webp".into(),
-                    page: page.into(),
-                }),
-            )],
-            false,
-            &folder,
+        session.uploaded_all(&[(
+            "Lost Scores",
+            Ok(osu_api::Picture {
+                url: "https://lost.test/p/1.webp".into(),
+                page: page.into(),
+            }),
+        )]);
+        assert!(session.uploading.borrow().is_none());
+        assert_eq!(
+            session.pictures_page.borrow().as_ref().unwrap().0,
+            folder,
+            "the page belongs to the scan whose pictures went up"
         );
         let timeout = std::time::Duration::from_secs(5);
         assert_eq!(board.recv_timeout(timeout).unwrap(), page);
@@ -4095,14 +4098,11 @@ mod tests {
         let (window, session, _root) = session(650.0);
         let state = window.global::<State>();
         state.set_pictures_busy(true);
-        session.uploaded_all(
-            &[(
-                "Badge",
-                Err("cannot reach the osu! Scans server".to_owned()),
-            )],
-            false,
-            Path::new("/scans/1"),
-        );
+        *session.uploading.borrow_mut() = Some(upload_of("/scans/1"));
+        session.uploaded_all(&[(
+            "Badge",
+            Err("cannot reach the osu! Scans server".to_owned()),
+        )]);
         assert_eq!(state.get_pictures_label(), "Sharing failed");
         assert_eq!(state.get_pictures_tone(), -1);
         assert!(!state.get_pictures_busy());
@@ -6538,6 +6538,13 @@ mod tests {
         );
     }
 
+    fn upload_of(folder: &str) -> Uploading {
+        Uploading {
+            folder: PathBuf::from(folder),
+            quiet: false,
+        }
+    }
+
     fn no_pictures_after(before: impl Fn(&Session, &Path)) {
         let (_window, session, root) = keyless(650.0);
         let received = record_calls(&session);
@@ -6555,7 +6562,9 @@ mod tests {
 
     #[test]
     fn no_pictures_go_up_while_others_do() {
-        no_pictures_after(|session, _| session.uploading.set(true));
+        no_pictures_after(|session, _| {
+            *session.uploading.borrow_mut() = Some(upload_of("/scans/1"));
+        });
     }
 
     #[test]
@@ -6608,10 +6617,52 @@ mod tests {
         assert_eq!(calls(&received, 1), ["tok list"]);
         session.publish_after_scan();
         assert_eq!(calls(&received, 1), ["tok picture badge true"]);
-        session.uploading.set(false);
+        session.uploading.take();
         session.shown_player.set(Some(login().osu_id + 1));
         session.publish_after_scan();
         assert!(calls(&received, 0).is_empty(), "another player's pictures");
+    }
+
+    #[test]
+    fn the_link_is_not_copied_and_nothing_goes_up_twice_while_pictures_go_up() {
+        let (window, session, root) = keyless(650.0);
+        let received = record_calls(&session);
+        let folder = scan_with_a_badge(&session, root.path());
+        for path in shared(&session, root.path()) {
+            std::fs::write(path, png()).unwrap();
+        }
+        session.send_pictures(&folder);
+        assert!(calls(&received, 2).contains(&"tok picture badge true".to_owned()));
+        session.copy_pictures_link();
+        let state = window.global::<State>();
+        assert_eq!(state.get_copied_text(), "The pictures are still uploading");
+        assert!(calls(&received, 0).is_empty());
+        assert_eq!(
+            session.uploading.borrow().as_ref().unwrap().folder,
+            folder,
+            "the first upload goes on"
+        );
+    }
+
+    #[test]
+    fn pictures_that_go_up_with_the_scan_say_nothing_and_copy_nothing() {
+        let (window, session, root) = keyless(650.0);
+        let received = record_calls(&session);
+        let folder = scan_with_a_badge(&session, root.path());
+        session.send_pictures(&folder);
+        assert!(calls(&received, 2).contains(&"tok picture badge true".to_owned()));
+        let state = window.global::<State>();
+        state.set_copied(false);
+        session.uploaded_all(&[(
+            "Badge",
+            Ok(osu_api::Picture {
+                url: "http://server/i/7/badge.webp".to_owned(),
+                page: "http://server/pictures/7".to_owned(),
+            }),
+        )]);
+        assert_eq!(state.get_pictures_label(), "Pictures uploaded");
+        assert!(!state.get_copied(), "{}", state.get_copied_text());
+        assert!(session.uploading.borrow().is_none());
     }
 
     #[test]
@@ -6629,17 +6680,13 @@ mod tests {
         session.answered(&folder, Ok(Reply::Sent(answer("public", "unverified"))));
         let seen = calls(&received, 2);
         assert_eq!(seen[0], "tok picture badge true");
-        session.uploaded_all(
-            &[(
-                "Badge",
-                Ok(osu_api::Picture {
-                    url: "http://server/i/7/badge.webp".to_owned(),
-                    page: "http://server/pictures/7".to_owned(),
-                }),
-            )],
-            true,
-            &folder,
-        );
+        session.uploaded_all(&[(
+            "Badge",
+            Ok(osu_api::Picture {
+                url: "http://server/i/7/badge.webp".to_owned(),
+                page: "http://server/pictures/7".to_owned(),
+            }),
+        )]);
         assert_eq!(
             session
                 .pictures_page
