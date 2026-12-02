@@ -72,6 +72,8 @@ export struct FootItem {
 export struct Preview {
     label: string,
     section: string,
+    group: string,
+    hidden: bool,
     image: image,
     width: length,
     height: length,
@@ -351,6 +353,7 @@ export global State {
     callback step-picture(int);
     callback preview-room-changed(length);
     callback open-image(int);
+    callback toggle-group(string);
     callback copy-image(int);
     callback upload-all();
     callback open-beatmap(int);

@@ -379,6 +379,8 @@ mod tests {
             .map(|label| Preview {
                 label: (*label).into(),
                 section: "".into(),
+                group: "".into(),
+                hidden: false,
                 image: slint::Image::default(),
                 width: 0.0,
                 height: 0.0,
@@ -747,8 +749,8 @@ mod tests {
     }
 
     #[test]
-    fn the_pictures_panel_has_no_title_and_its_plays_box_sits_level_with_the_button() {
-        let window = images_window(1800.0, &["Badge"]);
+    fn the_pictures_panel_has_no_title_and_its_plays_box_waits_in_the_bar_before_pictures() {
+        let window = images_window(1800.0, &[]);
         let state = window.global::<State>();
         show_pictures(&state, true);
         i_slint_backend_testing::mock_elapsed_time(std::time::Duration::from_millis(250));
@@ -763,10 +765,88 @@ mod tests {
         let plays = ElementHandle::find_by_element_type_name(&window, "ScoresBox")
             .next()
             .unwrap();
-        let share = ElementHandle::find_by_element_type_name(&window, "PicturesButton")
+        let back = ElementHandle::find_by_element_type_name(&window, "ScanSelector")
             .next()
             .unwrap();
-        assert!((middle(plays) - middle(share)).abs() < 1.0);
+        assert!((middle(plays) - middle(back)).abs() < 1.0);
+    }
+
+    #[test]
+    fn a_group_carries_its_settings_above_its_pictures_and_folds_from_its_heading() {
+        let window = images_window(1400.0, &[]);
+        let state = window.global::<State>();
+        let make = |label: &str, section: &str, group: &str, hidden: bool| Preview {
+            label: label.into(),
+            section: section.into(),
+            group: group.into(),
+            hidden,
+            image: slint::Image::from_rgba8(slint::SharedPixelBuffer::<slint::Rgba8Pixel>::new(
+                400, 60,
+            )),
+            width: 400.0,
+            height: 60.0,
+            ready: true,
+        };
+        let shown = |hidden: bool| {
+            ModelRc::new(VecModel::from(vec![
+                make("Badge", "Summary", "Summary", false),
+                make("Plays", "Milestones", "Milestones", false),
+                make("Lost Scores", "Lost scores", "Lost scores", hidden),
+                make("Potential Top", "", "Lost scores", hidden),
+            ]))
+        };
+        state.set_has_images(true);
+        state.set_has_loved_stars(true);
+        state.set_previews(shown(false));
+        let folded: Rc<std::cell::RefCell<Vec<String>>> = Rc::default();
+        let seen = folded.clone();
+        state.on_toggle_group(move |group| seen.borrow_mut().push(group.to_string()));
+        show_pictures(&state, true);
+        settle();
+        let top = |label: &str| {
+            ElementHandle::find_by_accessible_label(&window, label)
+                .next()
+                .unwrap_or_else(|| panic!("no {label}"))
+                .absolute_position()
+                .y
+        };
+        let loved = top("With Loved");
+        assert!(top("Pictures: Milestones") <= loved && loved < top("Plays picture"));
+        let plays = ElementHandle::find_by_element_type_name(&window, "ScoresBox")
+            .next()
+            .unwrap()
+            .absolute_position()
+            .y;
+        assert!(top("Pictures: Lost scores") <= plays && plays < top("Lost Scores picture"));
+        assert!(
+            plays > top("Plays picture"),
+            "the plays box is no longer in the bar"
+        );
+        ElementHandle::find_by_accessible_label(&window, "Fold Lost scores")
+            .next()
+            .unwrap()
+            .invoke_accessible_default_action();
+        assert_eq!(*folded.borrow(), ["Lost scores"]);
+        state.set_previews(shown(true));
+        settle();
+        assert_eq!(
+            ElementHandle::find_by_accessible_label(&window, "Lost Scores picture").count(),
+            0
+        );
+        assert_eq!(
+            ElementHandle::find_by_accessible_label(&window, "Potential Top picture").count(),
+            0
+        );
+        assert!(
+            ElementHandle::find_by_accessible_label(&window, "Unfold Lost scores")
+                .next()
+                .is_some()
+        );
+        assert_eq!(
+            ElementHandle::find_by_element_type_name(&window, "ScoresBox").count(),
+            1,
+            "the settings of a folded group stay in reach"
+        );
     }
 
     #[test]
@@ -776,6 +856,8 @@ mod tests {
         let make = |label: &str, section: &str| Preview {
             label: label.into(),
             section: section.into(),
+            group: section.into(),
+            hidden: false,
             image: slint::Image::from_rgba8(slint::SharedPixelBuffer::<slint::Rgba8Pixel>::new(
                 400, 60,
             )),
@@ -798,8 +880,8 @@ mod tests {
                 .absolute_position()
                 .y
         };
-        let first = top("First section");
-        let second = top("Second section");
+        let first = top("Pictures: First section");
+        let second = top("Pictures: Second section");
         assert!(first < top("Badge picture"));
         assert!(top("Lost Scores picture") < second);
         assert!(second < top("Milestones picture"));
@@ -816,6 +898,8 @@ mod tests {
         let make = |label: &str, width: f32| Preview {
             label: label.into(),
             section: "".into(),
+            group: "".into(),
+            hidden: false,
             image: slint::Image::from_rgba8(slint::SharedPixelBuffer::<slint::Rgba8Pixel>::new(
                 width as u32,
                 60,

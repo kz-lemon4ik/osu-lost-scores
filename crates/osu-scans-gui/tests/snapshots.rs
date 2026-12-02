@@ -978,6 +978,8 @@ fn preview_from(state: &State<'_>, folder: &std::path::Path, room: f32) {
             Preview {
                 label: (*label).into(),
                 section: if index == 0 { "Lost scores" } else { "" }.into(),
+                group: "Lost scores".into(),
+                hidden: false,
                 width: buffer.width() as f32 / SCALE,
                 height: buffer.height() as f32 / SCALE,
                 image: slint::Image::from_rgba8(buffer),

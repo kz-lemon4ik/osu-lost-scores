@@ -60,13 +60,20 @@ pub const CARD_HEAD: f32 = 12.0;
 pub const CARD_FOOT: f32 = 18.0;
 pub const SECTION_HEAD: f32 = 34.0;
 
-pub fn picture_tops(cards: &[(f32, bool)]) -> Vec<f32> {
+pub fn picture_tops(cards: &[(f32, bool, bool)]) -> Vec<f32> {
     let mut top = 0.0;
     cards
         .iter()
-        .map(|(height, headed)| {
+        .map(|(height, headed, hidden)| {
             let here = top;
-            top += CARD_HEAD + if *headed { SECTION_HEAD } else { 0.0 } + height + CARD_FOOT;
+            if *headed {
+                top += CARD_HEAD + SECTION_HEAD;
+            } else if !*hidden {
+                top += CARD_HEAD;
+            }
+            if !*hidden {
+                top += height + CARD_FOOT;
+            }
             here
         })
         .collect()
@@ -195,10 +202,26 @@ mod tests {
     #[test]
     fn each_picture_starts_after_the_card_of_the_one_before() {
         assert_eq!(
-            picture_tops(&[(100.0, true), (200.0, false), (50.0, true)]),
+            picture_tops(&[
+                (100.0, true, false),
+                (200.0, false, false),
+                (50.0, true, false)
+            ]),
             [0.0, 164.0, 394.0]
         );
         assert!(picture_tops(&[]).is_empty());
+    }
+
+    #[test]
+    fn a_folded_group_keeps_its_heading_and_its_pictures_take_no_room() {
+        assert_eq!(
+            picture_tops(&[
+                (100.0, true, true),
+                (200.0, false, true),
+                (50.0, true, false)
+            ]),
+            [0.0, 46.0, 46.0]
+        );
     }
 
     #[test]

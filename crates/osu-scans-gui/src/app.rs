@@ -138,6 +138,7 @@ struct Session {
     top_rows: RefCell<Vec<usize>>,
     marks: RefCell<Vec<(usize, i32)>>,
     picture_tops: RefCell<Vec<f32>>,
+    folded: RefCell<std::collections::BTreeSet<String>>,
     images_scroll: Cell<(f32, f32, f32)>,
     preview_room: Cell<f32>,
     preview_shown: RefCell<Vec<Wanted>>,
@@ -235,6 +236,7 @@ impl Session {
             top_rows: RefCell::new(Vec::new()),
             marks: RefCell::new(Vec::new()),
             picture_tops: RefCell::new(Vec::new()),
+            folded: RefCell::new(std::collections::BTreeSet::new()),
             images_scroll: Cell::new((0.0, 0.0, 0.0)),
             preview_room: Cell::new(0.0),
             preview_shown: RefCell::new(Vec::new()),
@@ -768,6 +770,8 @@ impl Session {
         state.on_preview_room_changed(move |room| session.preview_room_changed(room));
         let session = self.clone();
         state.on_open_image(move |index| session.open_image(index as usize));
+        let session = self.clone();
+        state.on_toggle_group(move |group| session.toggle_group(&group));
         let session = self.clone();
         state.on_copy_image(move |index| session.copy_image(index as usize));
         let session = self.clone();
@@ -2772,6 +2776,33 @@ impl Session {
         self.previews_ready(made);
     }
 
+    fn toggle_group(&self, group: &str) {
+        {
+            let mut folded = self.folded.borrow_mut();
+            if !folded.remove(group) {
+                folded.insert(group.to_owned());
+            }
+        }
+        let previews = self.window.global::<State>().get_previews();
+        let folded = self.folded.borrow();
+        for index in 0..previews.row_count() {
+            if let Some(mut item) = previews.row_data(index) {
+                let hidden = folded.contains(item.group.as_str());
+                if item.hidden != hidden {
+                    item.hidden = hidden;
+                    previews.set_row_data(index, item);
+                }
+            }
+        }
+        let cards: Vec<(f32, bool, bool)> = previews
+            .iter()
+            .map(|item| (item.height, !item.section.is_empty(), item.hidden))
+            .collect();
+        *self.picture_tops.borrow_mut() = picture_tops(&cards);
+        drop(folded);
+        self.update_arrows();
+    }
+
     fn previews_ready(
         &self,
         made: Vec<(Wanted, Result<slint::SharedPixelBuffer<slint::Rgba8Pixel>>)>,
@@ -2791,6 +2822,8 @@ impl Session {
                 Ok(buffer) => Preview {
                     label: item.label.into(),
                     section: section.into(),
+                    group: item.section.into(),
+                    hidden: self.folded.borrow().contains(item.section),
                     width: buffer.width() as f32 / scale,
                     height: buffer.height() as f32 / scale,
                     image: slint::Image::from_rgba8(buffer),
@@ -2799,6 +2832,8 @@ impl Session {
                 Err(_) => Preview {
                     label: item.label.into(),
                     section: section.into(),
+                    group: item.section.into(),
+                    hidden: self.folded.borrow().contains(item.section),
                     image: slint::Image::default(),
                     width: 0.0,
                     height: 0.0,
@@ -2808,9 +2843,9 @@ impl Session {
             items.push(preview);
             shown.push(item);
         }
-        let cards: Vec<(f32, bool)> = items
+        let cards: Vec<(f32, bool, bool)> = items
             .iter()
-            .map(|item| (item.height, !item.section.is_empty()))
+            .map(|item| (item.height, !item.section.is_empty(), item.hidden))
             .collect();
         *self.picture_tops.borrow_mut() = picture_tops(&cards);
         *self.preview_shown.borrow_mut() = shown;
@@ -5741,6 +5776,60 @@ mod tests {
             })
             .collect();
         assert_eq!(labels, ["Badge", "Lost scores", "Potential Top"]);
+    }
+
+    #[test]
+    fn a_group_of_pictures_folds_and_stays_folded_for_the_next_drawing() {
+        let (window, session, root) = session(650.0);
+        let state = window.global::<State>();
+        open_scan(&session, &scan_folder(root.path(), true));
+        session.preview_room_changed(584.0);
+        make_previews(&session);
+        let groups = |state: &State| {
+            (0..state.get_previews().row_count())
+                .map(|index| {
+                    let item = state.get_previews().row_data(index).unwrap();
+                    (item.group.to_string(), item.hidden)
+                })
+                .collect::<Vec<_>>()
+        };
+        let named = |list: &[(&str, bool)]| {
+            list.iter()
+                .map(|(group, hidden)| ((*group).to_owned(), *hidden))
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(
+            groups(&state),
+            named(&[
+                ("Summary", false),
+                ("Lost scores", false),
+                ("Lost scores", false)
+            ])
+        );
+        let open = session.picture_tops.borrow().clone();
+        state.invoke_toggle_group("Lost scores".into());
+        assert_eq!(
+            groups(&state),
+            named(&[
+                ("Summary", false),
+                ("Lost scores", true),
+                ("Lost scores", true)
+            ])
+        );
+        let folded = session.picture_tops.borrow().clone();
+        assert_eq!(folded[1], open[1]);
+        assert_eq!(folded[2], folded[1] + 46.0);
+        make_previews(&session);
+        assert!(groups(&state)[2].1, "a new drawing keeps the group folded");
+        state.invoke_toggle_group("Lost scores".into());
+        assert_eq!(
+            groups(&state),
+            named(&[
+                ("Summary", false),
+                ("Lost scores", false),
+                ("Lost scores", false)
+            ])
+        );
     }
 
     #[test]

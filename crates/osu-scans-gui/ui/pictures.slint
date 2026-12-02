@@ -1,7 +1,7 @@
 import { ScrollView } from "std-widgets.slint";
 import { T } from "theme.slint";
 import { State, Preview } from "state.slint";
-import { EmptyState, IconButton, KeyFocus, TipArea, ScoresBox } from "widgets.slint";
+import { EmptyState, IconButton, KeyFocus, LabeledTick, TipArea, ScoresBox } from "widgets.slint";
 import { BackButton, ScanSelector, ScansMenu } from "results.slint";
 
 component PlaysPicker inherits HorizontalLayout {
@@ -25,6 +25,25 @@ component PlaysPicker inherits HorizontalLayout {
             commit(text) => {
                 State.commit-scores(text);
             }
+        }
+    }
+}
+
+component StarPicks inherits HorizontalLayout {
+    spacing: 22px;
+    alignment: start;
+    if State.has-strict-stars: LabeledTick {
+        label: "Without EZ, HT and SO";
+        checked: State.stars-strict;
+        toggled(on) => {
+            State.stars-strict-picked(on);
+        }
+    }
+    if State.has-loved-stars: LabeledTick {
+        label: "With Loved";
+        checked: State.stars-loved;
+        toggled(on) => {
+            State.stars-loved-picked(on);
         }
     }
 }
@@ -80,19 +99,62 @@ component PreviewCard inherits Rectangle {
     in property <Preview> item;
     in property <int> index;
     in property <length> top-edge;
+    property <bool> hovered;
     property <length> head: root.item.section != "" ? 46px : 12px;
     property <length> span: max(root.item.width, 160px);
     property <length> shift: max(0px, (root.width - root.span) / 2);
-    height: root.head + root.item.height + 18px;
-    if root.item.section != "": Text {
+    height: root.item.hidden ? (root.item.section != "" ? root.head : 0px) : root.head + root.item.height + 18px;
+    if root.item.section != "": HorizontalLayout {
         x: 0px;
-        y: 10px;
-        text: root.item.section;
-        color: #ffffff;
-        font-size: T.text-heading;
-        font-weight: 600;
+        y: 4px;
+        width: root.width;
+        height: 36px;
+        spacing: 18px;
+        Rectangle {
+            width: fold-row.preferred-width;
+            fold-row := HorizontalLayout {
+                spacing: 8px;
+                VerticalLayout {
+                    alignment: center;
+                    Image {
+                        source: root.item.hidden ? @image-url("../assets/i-chev-right.svg") : @image-url("../assets/i-chev-down.svg");
+                        width: 16px;
+                        height: 16px;
+                        colorize: fold-area.has-hover ? #ffffff : T.k;
+                    }
+                }
+                Text {
+                    accessible-label: "Pictures: " + root.item.section;
+                    text: root.item.section;
+                    color: #ffffff;
+                    font-size: T.text-heading;
+                    font-weight: 600;
+                    vertical-alignment: center;
+                }
+            }
+            fold-area := TouchArea {
+                accessible-role: button;
+                accessible-label: (root.item.hidden ? "Unfold " : "Fold ") + root.item.section;
+                accessible-action-default => {
+                    State.toggle-group(root.item.group);
+                }
+                mouse-cursor: pointer;
+                clicked => {
+                    State.toggle-group(root.item.group);
+                }
+            }
+        }
+        if root.item.group == "Milestones": VerticalLayout {
+            alignment: center;
+            StarPicks { }
+        }
+        if root.item.group == "Lost scores": VerticalLayout {
+            alignment: center;
+            PlaysPicker { }
+        }
+        Rectangle { horizontal-stretch: 1; }
     }
-    if root.item.ready: Image {
+    if root.item.ready && !root.item.hidden: Image {
         x: root.shift;
         y: root.head;
         source: root.item.image;
@@ -100,10 +162,10 @@ component PreviewCard inherits Rectangle {
         height: root.item.height;
         image-fit: fill;
         image-rendering: pixelated;
-        opacity: pic.has-hover ? 0.86 : 1;
+        opacity: root.hovered ? 0.86 : 1;
         animate opacity { duration: 120ms; }
     }
-    if !root.item.ready: Text {
+    if !root.item.ready && !root.item.hidden: Text {
         x: 0px;
         y: root.head;
         text: "The " + root.item.label + " preview could not be made. Open the image to see it.";
@@ -111,7 +173,7 @@ component PreviewCard inherits Rectangle {
         font-size: T.text-body;
         font-italic: true;
     }
-    pic := TipArea {
+    if !root.item.hidden: TipArea {
         x: root.item.ready ? root.shift : 0px;
         y: root.head;
         width: root.item.ready ? root.item.width : root.width;
@@ -124,6 +186,9 @@ component PreviewCard inherits Rectangle {
         accessible-label: root.item.label + " picture";
         clicked => {
             State.open-image(root.index);
+        }
+        changed has-hover => {
+            root.hovered = self.has-hover;
         }
         pointer-event(event) => {
             if (event.button == PointerEventButton.right && event.kind == PointerEventKind.up) {
@@ -263,11 +328,11 @@ export component PicturesPanel inherits Rectangle {
             }
             if State.has-results: ScanSelector { }
             Rectangle { horizontal-stretch: 1; }
-            if State.has-results && !root.narrow: PlaysPicker { }
+            if State.has-results && !root.narrow && !root.drawn: PlaysPicker { }
             if root.drawn: PictureArrows { }
             if State.has-results && State.has-images: PicturesButton { }
         }
-        if State.has-results && root.narrow: HorizontalLayout {
+        if State.has-results && root.narrow && !root.drawn: HorizontalLayout {
             alignment: start;
             PlaysPicker { }
         }
