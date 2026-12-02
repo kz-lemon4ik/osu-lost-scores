@@ -11,7 +11,7 @@ use crate::profile_view::{Count, ProfileView};
 use crate::share::account::{self, account_card};
 use crate::share::art::{MODS, buffer};
 use crate::share::milestones::{
-    Chart, Mark, MilestonePlay, Scale, chart_in, lanes_of, moments, size_for,
+    Chart, Lane, Mark, MilestonePlay, Scale, chart_in, lanes_of, moments, size_for,
 };
 use crate::share::rasters::{self, CoverKey};
 use crate::share::render::{lane_items, share_marks};
@@ -98,6 +98,24 @@ pub fn profile(state: &State, view: Option<&ProfileView>) {
     state.set_profile_by_pp(counts(&shown.by_pp));
     state.set_profile_by_year(counts(&shown.by_year));
     state.set_profile_top_note(shown.top_note.as_str().into());
+}
+
+pub fn year_plays(state: &State, lane: Option<&Lane>, covers: Option<&Path>) {
+    let Some(lane) = lane else {
+        state.set_profile_year(SharedString::new());
+        state.set_profile_year_lanes(ModelRc::default());
+        return;
+    };
+    let made = RefCell::new(HashMap::new());
+    let cover = |key: &CoverKey| tile(covers, key, &made);
+    state.set_profile_year(lane.milestone.to_string().into());
+    state.set_profile_year_lanes(lane_items(
+        std::slice::from_ref(lane),
+        &cover,
+        &icon,
+        &|year| year.to_string(),
+        &|_| 0,
+    ));
 }
 
 #[derive(Clone, Debug, PartialEq)]

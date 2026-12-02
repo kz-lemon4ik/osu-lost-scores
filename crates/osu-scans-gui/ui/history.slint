@@ -1,7 +1,7 @@
 import { T } from "theme.slint";
 import { CountItem, State } from "state.slint";
 import { BackButton, ScanSelector, ScansMenu } from "results.slint";
-import { EmptyState, HintArea, KeyFocus, LabeledTick, Segments } from "widgets.slint";
+import { EmptyState, HintArea, IconButton, KeyFocus, LabeledTick, Segments } from "widgets.slint";
 import { CornerMarks } from "marks.slint";
 import { MilestoneFrame, MilestonesChart, MilestonesLegend, ShareMilestoneLane, ShareMilestonePlay } from "share.slint";
 
@@ -499,13 +499,13 @@ component MilestoneCard inherits Rectangle {
                 font-size: T.text-number;
                 font-weight: 600;
             }
-            Text {
+            if root.play.now != "": Text {
                 text: "\u{2192}";
                 color: T.arrow;
                 font-size: T.text-meta;
                 vertical-alignment: center;
             }
-            Text {
+            if root.play.now != "": Text {
                 text: root.play.now;
                 color: root.play.below ? T.down : #ffffff;
                 font-size: T.text-number;
@@ -788,6 +788,9 @@ component CountBars inherits VerticalLayout {
     in property <string> title;
     in property <[CountItem]> items;
     in property <length> label-width: 64px;
+    in property <bool> pickable;
+    in property <string> picked;
+    callback pick(string);
     spacing: 4px;
     Text {
         height: 26px;
@@ -797,9 +800,32 @@ component CountBars inherits VerticalLayout {
         font-weight: 600;
     }
     for item in root.items: Rectangle {
+        property <bool> active: root.pickable && item.count != "0";
+        property <bool> hovered;
         height: 34px;
         border-radius: 8px;
-        background: T.row;
+        background: item.label == root.picked ? #3a3445 : self.active && self.hovered ? #322f3a : T.row;
+        animate background { duration: 150ms; }
+        if self.active: KeyFocus {
+            radius: 8px;
+            press => {
+                root.pick(item.label);
+            }
+        }
+        if self.active: TouchArea {
+            accessible-role: button;
+            accessible-label: item.label + ": " + item.count + " plays";
+            accessible-action-default => {
+                root.pick(item.label);
+            }
+            mouse-cursor: pointer;
+            clicked => {
+                root.pick(item.label);
+            }
+            changed has-hover => {
+                parent.hovered = self.has-hover;
+            }
+        }
         Text {
             x: 14px;
             width: root.label-width;
@@ -929,6 +955,11 @@ component ProfileFacts inherits VerticalLayout {
             if State.profile-by-year.length > 0: CountBars {
                 title: "Top plays by year";
                 items: State.profile-by-year;
+                pickable: true;
+                picked: State.profile-year;
+                pick(year) => {
+                    State.open-profile-year(year);
+                }
             }
         }
     }
@@ -942,6 +973,42 @@ component ProfileFacts inherits VerticalLayout {
         if State.profile-by-year.length > 0: CountBars {
             title: "Top plays by year";
             items: State.profile-by-year;
+            pickable: true;
+            picked: State.profile-year;
+            pick(year) => {
+                State.open-profile-year(year);
+            }
+        }
+    }
+    if State.profile-year-lanes.length > 0: VerticalLayout {
+        spacing: 10px;
+        padding-top: 22px;
+        HorizontalLayout {
+            spacing: 10px;
+            Text {
+                horizontal-stretch: 1;
+                text: "Top plays of " + State.profile-year;
+                color: T.lbl;
+                font-size: T.text-title;
+                font-weight: 600;
+                vertical-alignment: center;
+            }
+            Text {
+                text: State.profile-year-lanes[0].plays.length + " plays";
+                color: T.k;
+                font-size: T.text-meta;
+                vertical-alignment: center;
+            }
+            IconButton {
+                icon: @image-url("../assets/i-xmark.svg");
+                tip: "Close the plays of " + State.profile-year;
+                clicked => {
+                    State.open-profile-year(State.profile-year);
+                }
+            }
+        }
+        WindowLanes {
+            lanes: State.profile-year-lanes;
         }
     }
 }

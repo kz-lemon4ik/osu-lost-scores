@@ -144,6 +144,9 @@ export global State {
     in-out property <[ChartTick]> profile-years;
     in-out property <[CountItem]> profile-by-pp;
     in-out property <[CountItem]> profile-by-year;
+    in-out property <string> profile-year;
+    in-out property <[ShareMilestoneLane]> profile-year-lanes;
+    callback open-profile-year(string);
     in-out property <string> profile-top-note;
     in-out property <string> tile-gone;
     in-out property <string> history-first: "first";

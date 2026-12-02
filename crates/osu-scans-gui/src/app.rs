@@ -107,6 +107,7 @@ struct Session {
     shown_name: RefCell<String>,
     sheets: RefCell<Vec<crate::milestones_panel::Sheet>>,
     timeline: RefCell<Option<osu_scans_app::timeline::SavedTimeline>>,
+    profile_rows: RefCell<Vec<osu_scans_app::rows::OnlineRow>>,
     epoch: Cell<u64>,
     dialog: Arc<AtomicBool>,
     table: Rc<RefCell<Table>>,
@@ -276,6 +277,7 @@ impl Session {
             shown_name: RefCell::new(String::new()),
             sheets: RefCell::new(Vec::new()),
             timeline: RefCell::new(None),
+            profile_rows: RefCell::new(Vec::new()),
             epoch: Cell::new(0),
             dialog: Arc::new(AtomicBool::new(false)),
         })
@@ -736,6 +738,8 @@ impl Session {
         });
         let session = self.clone();
         state.on_open_milestone(move |sheet| session.open_milestone(sheet));
+        let session = self.clone();
+        state.on_open_profile_year(move |year| session.open_profile_year(&year));
         let session = self.clone();
         state.on_copy_milestone(move |sheet| session.copy_milestone(sheet));
         let session = self.clone();
@@ -2849,6 +2853,23 @@ impl Session {
         state.set_tile_gone(gone.unwrap_or_default().to_lowercase().into());
         let facts = gone.and_then(|_| crate::profile_view::profile_view(scan, &TimeZone::system()));
         crate::milestones_panel::profile(&state, facts.as_ref());
+        *self.profile_rows.borrow_mut() = if facts.is_some() {
+            scan.online().to_vec()
+        } else {
+            Vec::new()
+        };
+        crate::milestones_panel::year_plays(&state, None, None);
+    }
+
+    fn open_profile_year(&self, year: &str) {
+        let state = self.window.global::<State>();
+        if state.get_profile_year() == year {
+            crate::milestones_panel::year_plays(&state, None, None);
+            return;
+        }
+        let lane =
+            crate::profile_view::year_lane(&self.profile_rows.borrow(), year, &TimeZone::system());
+        crate::milestones_panel::year_plays(&state, lane.as_ref(), cache::covers_dir().as_deref());
     }
 
     fn show_card(&self, scan: &history::SavedScan) {
@@ -5087,6 +5108,52 @@ mod tests {
         }];
         scan.timeline = Some(timeline);
         scan
+    }
+
+    #[test]
+    fn a_year_of_the_profile_opens_its_top_plays_and_closes_again() {
+        let (window, session, _root) = session(1440.0);
+        let state = window.global::<State>();
+        let mut scan = crate::profile_view::sample_profile_scan();
+        scan.coverage = Some(osu_scans_app::timeline::Coverage::NONE);
+        session.show_scan(0, None, &scan);
+        state.set_feature(2);
+        slint::platform::update_timers_and_animations();
+        let shown = |label: &str| {
+            i_slint_backend_testing::ElementHandle::find_by_accessible_label(&window, label).count()
+        };
+        assert_eq!(state.get_profile_year(), "");
+        state.invoke_open_profile_year("2024".into());
+        slint::platform::update_timers_and_animations();
+        assert_eq!(state.get_profile_year(), "2024");
+        let lanes = state.get_profile_year_lanes();
+        assert_eq!(lanes.row_count(), 1);
+        let lane = lanes.row_data(0).unwrap();
+        assert_eq!(lane.pp, "2024");
+        let pps: Vec<String> = lane
+            .plays
+            .iter()
+            .map(|play| play.then.to_string())
+            .collect();
+        assert_eq!(pps, ["1,632 pp", "1,310 pp"]);
+        assert_eq!(shown("Top plays of 2024"), 1);
+        assert_eq!(shown("2024: 2 plays"), 1);
+        assert_eq!(shown("2022: 0 plays"), 0, "an empty year opens nothing");
+        assert_eq!(
+            shown("Open T [V] on osu!"),
+            2,
+            "both plays of the year are cards"
+        );
+        assert_eq!(shown("\u{2192}"), 0, "a top play has one number");
+        state.invoke_open_profile_year("2021".into());
+        assert_eq!(state.get_profile_year(), "2021");
+        state.invoke_open_profile_year("2021".into());
+        assert_eq!(state.get_profile_year(), "");
+        assert_eq!(state.get_profile_year_lanes().row_count(), 0);
+        state.invoke_open_profile_year("2024".into());
+        session.show_scan(0, None, &scan);
+        assert_eq!(state.get_profile_year(), "", "another scan starts closed");
+        assert_eq!(state.get_profile_year_lanes().row_count(), 0);
     }
 
     #[test]

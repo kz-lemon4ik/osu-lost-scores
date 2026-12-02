@@ -1,8 +1,11 @@
 use jiff::tz::TimeZone;
 use jiff::{Timestamp, Zoned};
 use osu_scans_app::history::SavedScan;
-use osu_scans_app::rows::{OnlineRow, thousands};
+use osu_scans_app::rows::{OnlineRow, mod_acronyms, thousands};
 use osu_scans_app::timeline::MonthPlays;
+
+use crate::share::milestones::{Lane, MilestonePlay, Ring};
+use crate::share::rasters::CoverKey;
 
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Count {
@@ -208,6 +211,44 @@ fn by_year(rows: &[OnlineRow], zone: &TimeZone) -> Vec<Count> {
         .collect()
 }
 
+pub fn year_lane(rows: &[OnlineRow], year: &str, zone: &TimeZone) -> Option<Lane> {
+    let wanted: i16 = year.parse().ok()?;
+    let mut found: Vec<(&OnlineRow, Zoned)> = rows
+        .iter()
+        .filter(|row| row.unix_time > 0)
+        .filter_map(|row| at(row.unix_time, zone).map(|day| (row, day)))
+        .filter(|(_, day)| day.year() == wanted)
+        .collect();
+    if found.is_empty() {
+        return None;
+    }
+    found.sort_by(|a, b| b.0.pp.total_cmp(&a.0.pp));
+    Some(Lane {
+        milestone: u32::try_from(wanted).ok()?,
+        plays: found
+            .into_iter()
+            .map(|(row, day)| MilestonePlay {
+                ring: Ring::Again,
+                cover: row.beatmapset_id.filter(|id| *id > 0).map(CoverKey::Set),
+                title: row.title.clone(),
+                version: row.version.clone(),
+                day: day.strftime("%-d %b %Y").to_string(),
+                time: day.strftime("%H:%M").to_string(),
+                then: format!("{} pp", thousands(row.pp)),
+                now: String::new(),
+                below: false,
+                mods: mod_acronyms(&row.mods),
+                beatmap_id: row.beatmap_id,
+                note: String::new(),
+                loved: false,
+                overweighted: false,
+                fair: false,
+                first: None,
+            })
+            .collect(),
+    })
+}
+
 fn top_note(rows: &[OnlineRow], zone: &TimeZone) -> String {
     let times = || {
         rows.iter()
@@ -228,6 +269,11 @@ fn top_note(rows: &[OnlineRow], zone: &TimeZone) -> String {
 }
 
 #[cfg(test)]
+pub(crate) fn sample_profile_scan() -> SavedScan {
+    tests::known()
+}
+
+#[cfg(test)]
 mod tests {
     use jiff::tz::TimeZone;
     use osu_scans_app::history::{RankAt, SavedProfile, SavedScan, VERSION};
@@ -236,7 +282,8 @@ mod tests {
     use osu_scans_app::timeline::MonthPlays;
     use osu_scans_core::grade::Grade;
 
-    use super::{Count, profile_view};
+    use super::{Count, profile_view, year_lane};
+    use crate::share::milestones::Ring;
 
     const JAN_2016: i64 = 1_451_606_400;
     const DAY: i64 = 86_400;
@@ -307,7 +354,7 @@ mod tests {
         }
     }
 
-    fn known() -> SavedScan {
+    pub(crate) fn known() -> SavedScan {
         scan(
             vec![
                 row(1, 1_632.4, JAN_2016 + 3_000 * DAY),
@@ -389,6 +436,40 @@ mod tests {
             40
         );
         assert_eq!(view.by_pp[1].share, 1.0);
+    }
+
+    #[test]
+    fn a_year_opens_its_top_plays_best_first_as_cards() {
+        let mut scan = known();
+        scan.potential.as_mut().unwrap().online[2].mods = "HDDT".into();
+        scan.potential.as_mut().unwrap().online[2].beatmapset_id = Some(42);
+        scan.potential.as_mut().unwrap().online[0].beatmapset_id = Some(0);
+        let lane = year_lane(scan.online(), "2024", &TimeZone::UTC).unwrap();
+        assert_eq!(lane.milestone, 2024);
+        let shown: Vec<(&str, &str, &[String])> = lane
+            .plays
+            .iter()
+            .map(|play| (play.then.as_str(), play.now.as_str(), play.mods.as_slice()))
+            .collect();
+        assert_eq!(
+            shown,
+            [
+                ("1,632 pp", "", &[][..]),
+                ("1,310 pp", "", &["HD".to_owned(), "DT".to_owned()][..])
+            ]
+        );
+        let first = &lane.plays[0];
+        assert_eq!((first.title.as_str(), first.version.as_str()), ("T", "V"));
+        assert_eq!(first.day, "19 Mar 2024");
+        assert_eq!(first.beatmap_id, 7);
+        assert_eq!(first.ring, Ring::Again);
+        assert_eq!(
+            lane.plays[1].cover,
+            Some(crate::share::rasters::CoverKey::Set(42))
+        );
+        assert_eq!(first.cover, None);
+        assert_eq!(year_lane(scan.online(), "2022", &TimeZone::UTC), None);
+        assert_eq!(year_lane(scan.online(), "x", &TimeZone::UTC), None);
     }
 
     #[test]
