@@ -442,6 +442,7 @@ mod tests {
     fn a_year_opens_its_top_plays_best_first_as_cards() {
         let mut scan = known();
         scan.potential.as_mut().unwrap().online[2].mods = "HDDT".into();
+        scan.potential.as_mut().unwrap().online[2].pp = 1_700.0;
         scan.potential.as_mut().unwrap().online[2].beatmapset_id = Some(42);
         scan.potential.as_mut().unwrap().online[0].beatmapset_id = Some(0);
         let lane = year_lane(scan.online(), "2024", &TimeZone::UTC).unwrap();
@@ -454,20 +455,17 @@ mod tests {
         assert_eq!(
             shown,
             [
-                ("1,632 pp", "", &[][..]),
-                ("1,310 pp", "", &["HD".to_owned(), "DT".to_owned()][..])
+                ("1,700 pp", "", &["HD".to_owned(), "DT".to_owned()][..]),
+                ("1,632 pp", "", &[][..])
             ]
         );
         let first = &lane.plays[0];
         assert_eq!((first.title.as_str(), first.version.as_str()), ("T", "V"));
-        assert_eq!(first.day, "19 Mar 2024");
+        assert_eq!(first.day, "27 Jun 2024");
         assert_eq!(first.beatmap_id, 7);
         assert_eq!(first.ring, Ring::Again);
-        assert_eq!(
-            lane.plays[1].cover,
-            Some(crate::share::rasters::CoverKey::Set(42))
-        );
-        assert_eq!(first.cover, None);
+        assert_eq!(first.cover, Some(crate::share::rasters::CoverKey::Set(42)));
+        assert_eq!(lane.plays[1].cover, None);
         assert_eq!(year_lane(scan.online(), "2022", &TimeZone::UTC), None);
         assert_eq!(year_lane(scan.online(), "x", &TimeZone::UTC), None);
     }

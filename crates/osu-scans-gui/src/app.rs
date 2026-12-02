@@ -5136,6 +5136,12 @@ mod tests {
             .map(|play| play.then.to_string())
             .collect();
         assert_eq!(pps, ["1,632 pp", "1,310 pp"]);
+        let arrows_elsewhere = i_slint_backend_testing::ElementHandle::find_by_element_id(
+            &window,
+            "MilestoneCard::arrow",
+        )
+        .count();
+        assert_eq!(arrows_elsewhere, 0);
         assert_eq!(shown("Top plays of 2024"), 1);
         assert_eq!(shown("2024: 2 plays"), 1);
         assert_eq!(shown("2022: 0 plays"), 0, "an empty year opens nothing");
@@ -5144,7 +5150,15 @@ mod tests {
             2,
             "both plays of the year are cards"
         );
-        assert_eq!(shown("\u{2192}"), 0, "a top play has one number");
+        assert_eq!(
+            i_slint_backend_testing::ElementHandle::find_by_element_id(
+                &window,
+                "MilestoneCard::arrow"
+            )
+            .count(),
+            0,
+            "a top play has one number"
+        );
         state.invoke_open_profile_year("2021".into());
         assert_eq!(state.get_profile_year(), "2021");
         state.invoke_open_profile_year("2021".into());
