@@ -36,7 +36,9 @@ use crate::scan::{LOGIN_EXPIRED, NEEDS_ACCOUNT, NEEDS_FOLDER, Phase, ScanState, 
 use crate::scans::{delete_folders, older_done, older_prompt, reread, size_text};
 use crate::send::{self, Call, Courier, Reply};
 use crate::share::rasters::{self, CoverKey, HttpFetch};
-use crate::share::render::{PICTURES_VERSION, ShareImage, drawn_version, images_in};
+use crate::share::render::{
+    PICTURES_VERSION, SUMMARY_SECTION, ShareImage, drawn_version, images_in,
+};
 use crate::share::upload::{self, Choices};
 use crate::table::{Column, Tab, Table, when, when_short};
 use crate::timeline_view::{coverage_note, first_label};
@@ -138,7 +140,7 @@ struct Session {
     top_rows: RefCell<Vec<usize>>,
     marks: RefCell<Vec<(usize, i32)>>,
     picture_tops: RefCell<Vec<f32>>,
-    folded: RefCell<std::collections::BTreeSet<String>>,
+    open_groups: RefCell<std::collections::BTreeSet<String>>,
     images_scroll: Cell<(f32, f32, f32)>,
     preview_room: Cell<f32>,
     preview_shown: RefCell<Vec<Wanted>>,
@@ -236,7 +238,7 @@ impl Session {
             top_rows: RefCell::new(Vec::new()),
             marks: RefCell::new(Vec::new()),
             picture_tops: RefCell::new(Vec::new()),
-            folded: RefCell::new(std::collections::BTreeSet::new()),
+            open_groups: RefCell::new(std::collections::BTreeSet::new()),
             images_scroll: Cell::new((0.0, 0.0, 0.0)),
             preview_room: Cell::new(0.0),
             preview_shown: RefCell::new(Vec::new()),
@@ -2776,18 +2778,24 @@ impl Session {
         self.previews_ready(made);
     }
 
+    fn folds(&self, group: &str) -> bool {
+        group != SUMMARY_SECTION && !self.open_groups.borrow().contains(group)
+    }
+
     fn toggle_group(&self, group: &str) {
+        if group == SUMMARY_SECTION {
+            return;
+        }
         {
-            let mut folded = self.folded.borrow_mut();
-            if !folded.remove(group) {
-                folded.insert(group.to_owned());
+            let mut open = self.open_groups.borrow_mut();
+            if !open.remove(group) {
+                open.insert(group.to_owned());
             }
         }
         let previews = self.window.global::<State>().get_previews();
-        let folded = self.folded.borrow();
         for index in 0..previews.row_count() {
             if let Some(mut item) = previews.row_data(index) {
-                let hidden = folded.contains(item.group.as_str());
+                let hidden = self.folds(item.group.as_str());
                 if item.hidden != hidden {
                     item.hidden = hidden;
                     previews.set_row_data(index, item);
@@ -2799,7 +2807,6 @@ impl Session {
             .map(|item| (item.height, !item.section.is_empty(), item.hidden))
             .collect();
         *self.picture_tops.borrow_mut() = picture_tops(&cards);
-        drop(folded);
         self.update_arrows();
     }
 
@@ -2812,7 +2819,7 @@ impl Session {
         let mut items = Vec::new();
         let mut previous = None;
         for (item, result) in made {
-            let section = if previous == Some(item.section) {
+            let section = if previous == Some(item.section) || item.section == SUMMARY_SECTION {
                 ""
             } else {
                 item.section
@@ -2823,7 +2830,7 @@ impl Session {
                     label: item.label.into(),
                     section: section.into(),
                     group: item.section.into(),
-                    hidden: self.folded.borrow().contains(item.section),
+                    hidden: self.folds(item.section),
                     width: buffer.width() as f32 / scale,
                     height: buffer.height() as f32 / scale,
                     image: slint::Image::from_rgba8(buffer),
@@ -2833,7 +2840,7 @@ impl Session {
                     label: item.label.into(),
                     section: section.into(),
                     group: item.section.into(),
-                    hidden: self.folded.borrow().contains(item.section),
+                    hidden: self.folds(item.section),
                     image: slint::Image::default(),
                     width: 0.0,
                     height: 0.0,
@@ -5779,7 +5786,7 @@ mod tests {
     }
 
     #[test]
-    fn a_group_of_pictures_folds_and_stays_folded_for_the_next_drawing() {
+    fn groups_of_pictures_start_folded_under_the_badge_and_stay_open_once_opened() {
         let (window, session, root) = session(650.0);
         let state = window.global::<State>();
         open_scan(&session, &scan_folder(root.path(), true));
@@ -5789,47 +5796,50 @@ mod tests {
             (0..state.get_previews().row_count())
                 .map(|index| {
                     let item = state.get_previews().row_data(index).unwrap();
-                    (item.group.to_string(), item.hidden)
+                    (
+                        item.section.to_string(),
+                        item.group.to_string(),
+                        item.hidden,
+                    )
                 })
                 .collect::<Vec<_>>()
         };
-        let named = |list: &[(&str, bool)]| {
+        let named = |list: &[(&str, &str, bool)]| {
             list.iter()
-                .map(|(group, hidden)| ((*group).to_owned(), *hidden))
+                .map(|(section, group, hidden)| {
+                    ((*section).to_owned(), (*group).to_owned(), *hidden)
+                })
                 .collect::<Vec<_>>()
         };
         assert_eq!(
             groups(&state),
             named(&[
-                ("Summary", false),
-                ("Lost scores", false),
-                ("Lost scores", false)
+                ("", "Summary", false),
+                ("Lost scores", "Lost scores", true),
+                ("", "Lost scores", true)
+            ]),
+            "the badge stands without a heading and the groups start folded"
+        );
+        let folded = session.picture_tops.borrow().clone();
+        assert_eq!(folded[2], folded[1] + 46.0);
+        state.invoke_toggle_group("Summary".into());
+        assert!(!groups(&state)[0].2, "the badge never folds");
+        state.invoke_toggle_group("Lost scores".into());
+        assert_eq!(
+            groups(&state),
+            named(&[
+                ("", "Summary", false),
+                ("Lost scores", "Lost scores", false),
+                ("", "Lost scores", false)
             ])
         );
         let open = session.picture_tops.borrow().clone();
-        state.invoke_toggle_group("Lost scores".into());
-        assert_eq!(
-            groups(&state),
-            named(&[
-                ("Summary", false),
-                ("Lost scores", true),
-                ("Lost scores", true)
-            ])
-        );
-        let folded = session.picture_tops.borrow().clone();
-        assert_eq!(folded[1], open[1]);
-        assert_eq!(folded[2], folded[1] + 46.0);
+        assert_eq!(open[1], folded[1]);
+        assert!(open[2] > folded[2]);
         make_previews(&session);
-        assert!(groups(&state)[2].1, "a new drawing keeps the group folded");
+        assert!(!groups(&state)[2].2, "a new drawing keeps the group open");
         state.invoke_toggle_group("Lost scores".into());
-        assert_eq!(
-            groups(&state),
-            named(&[
-                ("Summary", false),
-                ("Lost scores", false),
-                ("Lost scores", false)
-            ])
-        );
+        assert!(groups(&state)[2].2);
     }
 
     #[test]
@@ -5847,6 +5857,7 @@ mod tests {
         let_the_panel_open();
         open_scan(&session, &scan_folder(root.path(), true));
         make_previews(&session);
+        session.toggle_group("Lost scores");
         let_the_panel_open();
         let tops = session.picture_tops.borrow().clone();
         assert_eq!(tops.len(), 3);
@@ -5972,6 +5983,7 @@ mod tests {
         let_the_panel_open();
         open_scan(&session, &scan_folder(root.path(), true));
         make_previews(&session);
+        session.toggle_group("Lost scores");
         let_the_panel_open();
         let expected = drawn_previews(&window, 1.25);
         let handles = i_slint_backend_testing::ElementHandle::find_by_element_type_name;

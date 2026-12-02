@@ -52,7 +52,7 @@ pub const MILESTONES_FILE: &str = "milestones.png";
 pub const ACCOUNT_FILE: &str = "milestones_account.png";
 pub const STARS_FILE: &str = "milestones_stars.png";
 
-const SUMMARY_SECTION: &str = "Summary";
+pub const SUMMARY_SECTION: &str = "Summary";
 const LOST_SECTION: &str = "Lost scores";
 const MILESTONES_SECTION: &str = "Milestones";
 
