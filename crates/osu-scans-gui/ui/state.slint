@@ -112,6 +112,12 @@ export struct CountItem {
     share: float,
 }
 
+export struct BestItem {
+    label: string,
+    value: string,
+    sheet: int,
+}
+
 export struct KpiItem {
     label: string,
     value: string,
@@ -187,7 +193,7 @@ export global State {
     callback stars-loved-picked(bool);
     callback stars-strict-picked(bool);
     in-out property <[ShareMilestoneLane]> history-star-lanes;
-    in-out property <[KpiItem]> history-star-best;
+    in-out property <[BestItem]> history-star-best;
     in-out property <string> tile-lost;
     in-out property <string> tile-spark;
     in-out property <string> tile-spark-caption;

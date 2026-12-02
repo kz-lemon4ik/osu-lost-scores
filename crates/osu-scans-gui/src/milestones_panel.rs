@@ -17,7 +17,7 @@ use crate::share::rasters::{self, CoverKey};
 use crate::share::render::{lane_items, share_marks};
 use crate::share::stars::{StarChoice, has_loved, has_strict, stars_card};
 use crate::timeline_view::{Bar, TimelineView};
-use crate::{AccountItem, BarItem, ChartMedal, ChartTick, CountItem, KpiItem, State};
+use crate::{AccountItem, BarItem, BestItem, ChartMedal, ChartTick, CountItem, KpiItem, State};
 
 const PLOT_RATIO: f64 = 160.0 / 888.0;
 
@@ -219,22 +219,35 @@ pub fn milestones(
             &|play| sheet(play, Scale::Stars),
         )
     }));
+    let best_sheet = |title: &str| {
+        sections
+            .iter()
+            .filter(|section| section.title == title)
+            .flat_map(|section| &section.lanes)
+            .flat_map(|lane| &lane.plays)
+            .filter_map(|play| play.first.as_deref().map(|first| (play, first.then)))
+            .max_by(|a, b| a.1.total_cmp(&b.1))
+            .map_or(0, |(play, _)| sheet(play, Scale::Stars))
+    };
     state.set_history_star_best(ModelRc::new(VecModel::from(
         stars
             .iter()
             .flat_map(|card| {
                 [
-                    ("best pass", card.best_pass.clone()),
-                    ("best full combo", card.best_full_combo.clone()),
-                    ("best perfect", card.best_perfect.clone()),
+                    ("best pass", "Pass", card.best_pass.clone()),
+                    (
+                        "best full combo",
+                        "Full combo",
+                        card.best_full_combo.clone(),
+                    ),
+                    ("best perfect", "Perfect", card.best_perfect.clone()),
                 ]
             })
-            .filter(|(_, value)| !value.is_empty())
-            .map(|(label, value)| KpiItem {
+            .filter(|(_, _, value)| !value.is_empty())
+            .map(|(label, kind, value)| BestItem {
                 label: label.into(),
                 value: value.into(),
-                note: SharedString::new(),
-                tone: 0,
+                sheet: best_sheet(kind),
             })
             .collect::<Vec<_>>(),
     )));

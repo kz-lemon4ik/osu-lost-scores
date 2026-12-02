@@ -284,7 +284,7 @@ component WindowStat inherits Rectangle {
         spacing: 0px;
         Text {
             text: root.value;
-            color: root.tone == 1 ? T.up : root.tone == 3 ? T.down : #ffffff;
+            color: root.tone == 1 ? T.up : root.tone == 3 ? T.down : root.tone == 4 ? T.acc : #ffffff;
             font-size: T.text-stat;
             font-weight: 600;
         }
@@ -1218,9 +1218,35 @@ export component HistoryPanel inherits Rectangle {
                             HorizontalLayout {
                                 spacing: 48px;
                                 alignment: start;
-                                for best in State.history-star-best: WindowStat {
-                                    value: best.value;
-                                    label: best.label;
+                                for best in State.history-star-best: Rectangle {
+                                    property <bool> hovered;
+                                    width: stat.preferred-width;
+                                    height: stat.preferred-height;
+                                    stat := WindowStat {
+                                        value: best.value;
+                                        label: best.label;
+                                        tone: parent.hovered ? 4 : 0;
+                                    }
+                                    if best.sheet > 0: KeyFocus {
+                                        radius: 8px;
+                                        press => {
+                                            State.open-milestone(best.sheet);
+                                        }
+                                    }
+                                    if best.sheet > 0: TouchArea {
+                                        accessible-role: button;
+                                        accessible-label: "Open the " + best.label + ", " + best.value;
+                                        accessible-action-default => {
+                                            State.open-milestone(best.sheet);
+                                        }
+                                        mouse-cursor: pointer;
+                                        clicked => {
+                                            State.open-milestone(best.sheet);
+                                        }
+                                        changed has-hover => {
+                                            parent.hovered = self.has-hover;
+                                        }
+                                    }
                                 }
                             }
                             if State.history-star-kinds.length > 1 || State.has-strict-stars || State.has-loved-stars: Rectangle { height: 16px; }

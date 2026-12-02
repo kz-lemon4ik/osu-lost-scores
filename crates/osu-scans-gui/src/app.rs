@@ -4499,6 +4499,77 @@ mod tests {
     }
 
     #[test]
+    fn a_best_star_opens_the_score_behind_it() {
+        use osu_scans_app::timeline::{FirstDetails, SavedFirst};
+
+        let (window, session, _root) = session(1440.0);
+        let state = window.global::<State>();
+        let mut scan = saved_scan();
+        let mut timeline = small_timeline();
+        let base = SavedFirst {
+            details: Some(Box::new(FirstDetails {
+                artist: "Artist".into(),
+                creator: "Mapper".into(),
+                accuracy: 99.0,
+                hits: osu_scans_app::rows::Hits {
+                    n300: 100,
+                    n100: 0,
+                    n50: 0,
+                    misses: 0,
+                },
+                max_combo: 100,
+                score: 1_000_000,
+                grade: osu_scans_core::grade::Grade::S,
+                score_page: None,
+                loved: false,
+                without: None,
+            })),
+            ..timeline.firsts_then[0].clone()
+        };
+        let star = |milestone: u32, value: f64, title: &str| SavedFirst {
+            milestone,
+            time: 1_600_000_000 + i64::from(milestone),
+            then: value,
+            now: value,
+            title: title.into(),
+            ..base.clone()
+        };
+        timeline.stars.then.pass = vec![star(5, 5.5, "Five"), star(7, 7.24, "Seven")];
+        timeline.stars.now.pass = timeline.stars.then.pass.clone();
+        timeline.stars.then.perfect = vec![star(6, 6.1, "Perfect")];
+        timeline.stars.now.perfect = timeline.stars.then.perfect.clone();
+        scan.timeline = Some(timeline);
+        session.show_scan(0, None, &scan);
+        let best: Vec<(String, String, i32)> = state
+            .get_history_star_best()
+            .iter()
+            .map(|item| (item.label.to_string(), item.value.to_string(), item.sheet))
+            .collect();
+        assert_eq!(
+            best.iter()
+                .map(|(label, value, _)| (label.as_str(), value.as_str()))
+                .collect::<Vec<_>>(),
+            [
+                ("best pass", "7.24\u{2605}"),
+                ("best perfect", "6.10\u{2605}")
+            ]
+        );
+        assert!(best.iter().all(|(_, _, sheet)| *sheet > 0), "{best:?}");
+        for (picked, title) in [(1, "Seven"), (0, "Perfect")] {
+            state.invoke_history_star_kind_picked(picked);
+            let sheets: Vec<i32> = state
+                .get_history_star_best()
+                .iter()
+                .map(|item| item.sheet)
+                .collect();
+            state.invoke_open_milestone(sheets[if title == "Seven" { 0 } else { 1 }]);
+            assert!(state.get_score_open());
+            assert_eq!(state.get_score().title, title);
+            state.set_score_open(false);
+        }
+    }
+
+    #[test]
     fn milestone_cards_fill_the_row_show_their_notes_and_the_legend_shows_covers() {
         let (window, session, _root) = session(1400.0);
         let state = window.global::<State>();
