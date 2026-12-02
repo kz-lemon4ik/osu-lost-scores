@@ -1158,7 +1158,7 @@ mod tests {
 
     #[test]
     fn rating_tells_how_far_it_got_map_by_map() {
-        let names: Vec<String> = (0..120).map(|index| format!("map{index}")).collect();
+        let names: Vec<String> = (0..60).map(|index| format!("map{index}")).collect();
         let maps: Vec<(&str, MapStatus, i64)> = names
             .iter()
             .map(|name| (name.as_str(), MapStatus::Ranked, 0))
@@ -1166,7 +1166,12 @@ mod tests {
         let catalog = catalog(&maps);
         let replays: Vec<ScannedReplay> = names
             .iter()
-            .map(|name| replay(name, 0, 100_000, Some(1.0), 2_000))
+            .flat_map(|name| {
+                [
+                    replay(name, 0, 100_000, Some(1.0), 2_000),
+                    replay(name, 0, 200_000, Some(1.0), 3_000),
+                ]
+            })
             .collect();
         let rater = Thousandths {
             loads: AtomicUsize::new(0),
