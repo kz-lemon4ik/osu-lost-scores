@@ -149,7 +149,7 @@ impl ScanState {
 
     pub fn saving(&mut self) {
         self.status = "Saving results\u{2026}".to_owned();
-        self.progress = self.progress.max(self.span(Step::Covers).0);
+        self.progress = self.progress.max(self.span(Step::Milestones).0);
     }
 
     pub fn finish(
@@ -203,12 +203,13 @@ pub fn step_text(step: Step, done: usize, total: usize) -> String {
         Step::Refresh => format!("checking map statuses again, {count}"),
         Step::OnlineTop => "fetching your top plays".to_owned(),
         Step::Potential => "building the potential top".to_owned(),
+        Step::Milestones => format!("counting milestones, {count} replays"),
         Step::Covers => format!("preparing covers, {count}"),
         Step::Images => "drawing pictures".to_owned(),
     }
 }
 
-const BAR: [(Step, f32); 10] = [
+const BAR: [(Step, f32); 11] = [
     (Step::Songs, 10.0),
     (Step::Replays, 6.0),
     (Step::MissingMaps, 14.0),
@@ -216,6 +217,7 @@ const BAR: [(Step, f32); 10] = [
     (Step::Catalog, 14.0),
     (Step::OnlineTop, 6.0),
     (Step::Potential, 4.0),
+    (Step::Milestones, 10.0),
     (Step::Covers, 14.0),
     (Step::Images, 8.0),
     (Step::Refresh, 4.0),
@@ -393,19 +395,22 @@ mod tests {
         let mut state = ScanState::default();
         state.start(false);
         state.apply(&progress(Step::Songs, 1_200, 14_000), CLOCK);
-        assert_eq!(state.status, "Step 1 of 9: reading Songs, 1,200 of 14,000");
+        assert_eq!(state.status, "Step 1 of 10: reading Songs, 1,200 of 14,000");
         state.apply(&progress(Step::Pp, 1_798, 14_982), CLOCK);
-        assert_eq!(state.status, "Step 3 of 9: calculating pp, 1,798 of 14,982");
+        assert_eq!(
+            state.status,
+            "Step 3 of 10: calculating pp, 1,798 of 14,982"
+        );
         state.apply(&progress(Step::Refresh, 1, 2), CLOCK);
         assert_eq!(
             state.status,
-            "Step 9 of 9: checking map statuses again, 1 of 2"
+            "Step 10 of 10: checking map statuses again, 1 of 2"
         );
         state.start(true);
         state.apply(&progress(Step::Pp, 0, 10), CLOCK);
-        assert_eq!(state.status, "Step 4 of 10: calculating pp, 0 of 10");
+        assert_eq!(state.status, "Step 4 of 11: calculating pp, 0 of 10");
         state.apply(&progress(Step::OnlineTop, 0, 1), CLOCK);
-        assert_eq!(state.status, "Step 6 of 10: fetching your top plays");
+        assert_eq!(state.status, "Step 6 of 11: fetching your top plays");
     }
 
     #[test]
@@ -511,11 +516,11 @@ mod tests {
         );
         assert_eq!(
             state.apply_and_show(&progress(Step::Catalog, 850, 2522)),
-            "Step 4 of 9: fetching map statuses, 880 of 2,522"
+            "Step 4 of 10: fetching map statuses, 880 of 2,522"
         );
         assert_eq!(
             state.apply_and_show(&progress(Step::Catalog, 0, 40)),
-            "Step 4 of 9: fetching map statuses, 0 of 40",
+            "Step 4 of 10: fetching map statuses, 0 of 40",
             "a step that starts over counts anew"
         );
         state.apply(&progress(Step::Catalog, 30, 40), CLOCK);
@@ -533,7 +538,7 @@ mod tests {
         state.start(false);
         assert_eq!(
             state.apply_and_show(&progress(Step::Catalog, 5, 2522)),
-            "Step 4 of 9: fetching map statuses, 5 of 2,522",
+            "Step 4 of 10: fetching map statuses, 5 of 2,522",
             "a new scan counts anew"
         );
         state.apply(&progress(Step::Catalog, 800, 2522), CLOCK);
@@ -552,7 +557,7 @@ mod tests {
         state.apply(&progress(Step::Catalog, 1000, 2522), CLOCK);
         assert_eq!(
             state.status,
-            "Step 4 of 9: fetching map statuses, 1,000 of 2,522"
+            "Step 4 of 10: fetching map statuses, 1,000 of 2,522"
         );
     }
 
@@ -582,6 +587,7 @@ mod tests {
                 Step::Catalog,
                 Step::OnlineTop,
                 Step::Potential,
+                Step::Milestones,
                 Step::Covers,
                 Step::Images,
                 Step::Refresh,
@@ -624,10 +630,22 @@ mod tests {
         assert!(scanned < 0.8, "{scanned}");
         state.saving();
         assert!((state.progress - scanned).abs() < 1e-6);
+        state.apply(&progress(Step::Milestones, 0, 14_981), CLOCK);
+        assert_eq!(
+            state.status,
+            "Step 7 of 10: counting milestones, 0 of 14,981 replays"
+        );
+        state.apply(&progress(Step::Milestones, 6_000, 14_981), CLOCK);
+        let counting = state.progress;
+        assert!(counting > scanned, "{counting}");
+        assert_eq!(
+            state.status,
+            "Step 7 of 10: counting milestones, 6,000 of 14,981 replays"
+        );
         state.apply(&progress(Step::Covers, 160, 319), CLOCK);
         let covers = state.progress;
-        assert!(covers > scanned && covers < 1.0, "{covers}");
-        assert_eq!(state.status, "Step 7 of 9: preparing covers, 160 of 319");
+        assert!(covers > counting && covers < 1.0, "{covers}");
+        assert_eq!(state.status, "Step 8 of 10: preparing covers, 160 of 319");
         state.apply(&progress(Step::Images, 0, 1), CLOCK);
         assert!(state.progress > covers && state.progress < 1.0);
         state.apply(&progress(Step::Refresh, 1, 2), CLOCK);

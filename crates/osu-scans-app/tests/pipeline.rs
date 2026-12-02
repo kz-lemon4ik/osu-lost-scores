@@ -716,15 +716,27 @@ fn a_scan_builds_its_pp_history_and_keeps_the_rated_pp_for_the_next_one() {
             checked_at: None,
         },
     );
+    let mut counting = Vec::new();
     let first = osu_scans_app::pipeline::history(
         &read.osu_dir,
         &read.scan.replays,
         Profile::default(),
         &catalog,
         &mut timings,
-        &mut |_| {},
+        &mut |event| {
+            if let Event::Progress {
+                step: Step::Milestones,
+                done,
+                total,
+            } = event
+            {
+                counting.push((done, total));
+            }
+        },
     )
     .unwrap();
+    assert_eq!(counting.first(), Some(&(0, 2)));
+    assert_eq!(counting.last(), Some(&(2, 2)));
     assert_eq!(first.systems.len(), 15);
     assert!(!first.points.is_empty());
     assert_eq!(timings.count("history"), 1);

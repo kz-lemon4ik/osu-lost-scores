@@ -35,6 +35,7 @@ pub enum Step {
     Refresh,
     OnlineTop,
     Potential,
+    Milestones,
     Covers,
     Images,
 }
@@ -612,6 +613,13 @@ pub fn history(
             &crate::formulas::Losu,
             unix_now(),
             &mut rated,
+            &mut |done, total| {
+                events(Event::Progress {
+                    step: Step::Milestones,
+                    done,
+                    total,
+                })
+            },
         )
     });
     if let Some(path) = path

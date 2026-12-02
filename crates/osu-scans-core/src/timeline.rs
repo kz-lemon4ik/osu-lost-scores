@@ -232,12 +232,15 @@ fn finite(values: Vec<Option<f64>>) -> Vec<Option<f64>> {
         .collect()
 }
 
+const PROGRESS_STEPS: usize = 40;
+
 pub fn plays<R: Rater>(
     osu_dir: &Path,
     replays: &[ScannedReplay],
     catalog: &MapCatalog,
     rater: &R,
     rated: &mut RatedPlays,
+    progress: &mut dyn FnMut(usize, usize),
 ) -> Vec<TimelinePlay> {
     let formulas = rater.formulas();
     if rated.formulas != formulas {
@@ -256,38 +259,48 @@ pub fn plays<R: Rater>(
         }
     }
     let known = &rated.plays;
-    let mut found: Vec<(usize, Rating)> = by_map
-        .into_par_iter()
-        .flat_map_iter(|(path, indices)| {
-            let needed = indices
-                .iter()
-                .any(|index| !known.contains_key(&replays[*index].file_name));
-            let map = if needed {
-                rater.load(&osu_dir.join(path))
-            } else {
-                None
-            };
-            indices
-                .into_iter()
-                .filter_map(|index| {
-                    let replay = &replays[index];
-                    let rating = match known.get(&replay.file_name) {
-                        Some(rating) => rating.clone(),
-                        None => {
-                            let rating = rater.rate(map.as_ref()?, &replay.header);
-                            Rating {
-                                pp: finite(rating.pp),
-                                stars: finite(rating.stars),
-                                max_combo: rating.max_combo,
-                                odd: rating.odd,
-                            }
+    let rate = |(path, indices): (&Path, Vec<usize>)| {
+        let needed = indices
+            .iter()
+            .any(|index| !known.contains_key(&replays[*index].file_name));
+        let map = if needed {
+            rater.load(&osu_dir.join(path))
+        } else {
+            None
+        };
+        indices
+            .into_iter()
+            .filter_map(|index| {
+                let replay = &replays[index];
+                let rating = match known.get(&replay.file_name) {
+                    Some(rating) => rating.clone(),
+                    None => {
+                        let rating = rater.rate(map.as_ref()?, &replay.header);
+                        Rating {
+                            pp: finite(rating.pp),
+                            stars: finite(rating.stars),
+                            max_combo: rating.max_combo,
+                            odd: rating.odd,
                         }
-                    };
-                    Some((index, rating))
-                })
-                .collect::<Vec<_>>()
-        })
-        .collect();
+                    }
+                };
+                Some((index, rating))
+            })
+            .collect::<Vec<_>>()
+    };
+    let groups: Vec<(&Path, Vec<usize>)> = by_map.into_iter().collect();
+    let total: usize = groups.iter().map(|(_, indices)| indices.len()).sum();
+    let per_step = groups.len().div_ceil(PROGRESS_STEPS).max(1);
+    let mut found: Vec<(usize, Rating)> = Vec::with_capacity(total);
+    let mut done = 0;
+    progress(done, total);
+    let mut groups = groups.into_iter().peekable();
+    while groups.peek().is_some() {
+        let step: Vec<(&Path, Vec<usize>)> = groups.by_ref().take(per_step).collect();
+        done += step.iter().map(|(_, indices)| indices.len()).sum::<usize>();
+        found.extend(step.into_par_iter().flat_map_iter(rate).collect::<Vec<_>>());
+        progress(done, total);
+    }
     found.sort_unstable_by_key(|(index, _)| *index);
     rated.plays = found
         .iter()
@@ -1034,6 +1047,7 @@ mod tests {
             &catalog,
             &rater,
             &mut RatedPlays::default(),
+            &mut |_, _| {},
         );
         assert_eq!(
             rated.iter().map(|play| play.id).collect::<Vec<_>>(),
@@ -1093,6 +1107,7 @@ mod tests {
                 loads: AtomicUsize::new(0),
             },
             &mut RatedPlays::default(),
+            &mut |_, _| {},
         );
         let found: Vec<_> = rated
             .iter()
@@ -1135,9 +1150,51 @@ mod tests {
             &catalog,
             &rater,
             &mut RatedPlays::default(),
+            &mut |_, _| {},
         );
         assert_eq!(rated.len(), 1);
         assert_eq!(rated[0].group, 8);
+    }
+
+    #[test]
+    fn rating_tells_how_far_it_got_map_by_map() {
+        let names: Vec<String> = (0..120).map(|index| format!("map{index}")).collect();
+        let maps: Vec<(&str, MapStatus, i64)> = names
+            .iter()
+            .map(|name| (name.as_str(), MapStatus::Ranked, 0))
+            .collect();
+        let catalog = catalog(&maps);
+        let replays: Vec<ScannedReplay> = names
+            .iter()
+            .map(|name| replay(name, 0, 100_000, Some(1.0), 2_000))
+            .collect();
+        let rater = Thousandths {
+            loads: AtomicUsize::new(0),
+        };
+        let mut seen = Vec::new();
+        let rated = plays(
+            Path::new("/osu"),
+            &replays,
+            &catalog,
+            &rater,
+            &mut RatedPlays::default(),
+            &mut |done, total| seen.push((done, total)),
+        );
+        assert_eq!(rated.len(), 120);
+        assert!(seen.len() >= 3, "{seen:?}");
+        assert_eq!(seen.first(), Some(&(0, 120)));
+        assert_eq!(seen.last(), Some(&(120, 120)));
+        assert!(seen.windows(2).all(|two| two[0].0 < two[1].0), "{seen:?}");
+        let mut none = Vec::new();
+        plays(
+            Path::new("/osu"),
+            &[],
+            &catalog,
+            &rater,
+            &mut RatedPlays::default(),
+            &mut |done, total| none.push((done, total)),
+        );
+        assert_eq!(none, [(0, 0)]);
     }
 
     #[test]
@@ -1151,10 +1208,24 @@ mod tests {
             loads: AtomicUsize::new(0),
         };
         let mut cache = RatedPlays::default();
-        let before = plays(Path::new("/osu"), &first, &catalog, &rater, &mut cache);
+        let before = plays(
+            Path::new("/osu"),
+            &first,
+            &catalog,
+            &rater,
+            &mut cache,
+            &mut |_, _| {},
+        );
         assert_eq!(rater.loads.load(Ordering::Relaxed), 1);
         assert_eq!(cache.plays.len(), 2);
-        let again = plays(Path::new("/osu"), &first, &catalog, &rater, &mut cache);
+        let again = plays(
+            Path::new("/osu"),
+            &first,
+            &catalog,
+            &rater,
+            &mut cache,
+            &mut |_, _| {},
+        );
         assert_eq!(again, before);
         assert_eq!(rater.loads.load(Ordering::Relaxed), 1);
         let more = [
@@ -1162,7 +1233,14 @@ mod tests {
             replay("one", 0, 200_000, Some(1.0), 3_000),
             replay("two", 0, 300_000, Some(1.0), 4_000),
         ];
-        let grown = plays(Path::new("/osu"), &more, &catalog, &rater, &mut cache);
+        let grown = plays(
+            Path::new("/osu"),
+            &more,
+            &catalog,
+            &rater,
+            &mut cache,
+            &mut |_, _| {},
+        );
         assert_eq!(rater.loads.load(Ordering::Relaxed), 2);
         assert_eq!(grown[2].pp, [Some(300.0)]);
         assert_eq!(cache.plays.len(), 3);
@@ -1207,7 +1285,14 @@ mod tests {
         let rater = TwoB(AtomicUsize::new(0));
         let mut cache = RatedPlays::default();
         for _ in 0..2 {
-            let rated = plays(Path::new("/osu"), &replays, &catalog, &rater, &mut cache);
+            let rated = plays(
+                Path::new("/osu"),
+                &replays,
+                &catalog,
+                &rater,
+                &mut cache,
+                &mut |_, _| {},
+            );
             assert_eq!(rated.iter().map(|play| play.id).collect::<Vec<_>>(), [1, 2]);
         }
         assert_eq!(cache.plays.len(), 3);
@@ -1232,11 +1317,25 @@ mod tests {
             )]
             .into(),
         };
-        let rated = plays(Path::new("/osu"), &replays, &catalog, &rater, &mut cache);
+        let rated = plays(
+            Path::new("/osu"),
+            &replays,
+            &catalog,
+            &rater,
+            &mut cache,
+            &mut |_, _| {},
+        );
         assert_eq!(rated[0].pp, [Some(100.0)]);
         assert_eq!(cache.formulas, "thousandths");
         cache.plays.insert("gone.osr".to_owned(), Rating::default());
-        plays(Path::new("/osu"), &replays, &catalog, &rater, &mut cache);
+        plays(
+            Path::new("/osu"),
+            &replays,
+            &catalog,
+            &rater,
+            &mut cache,
+            &mut |_, _| {},
+        );
         assert!(!cache.plays.contains_key("gone.osr"));
         assert_eq!(cache.plays.len(), 1);
     }
@@ -2092,7 +2191,14 @@ mod tests {
         let catalog = catalog(&[("ranked", MapStatus::Ranked, 0)]);
         let replays = [replay("ranked", 0, 100_000, Some(1.0), 2_000)];
         let mut cache = RatedPlays::default();
-        let rated = plays(Path::new("/osu"), &replays, &catalog, &Odd, &mut cache);
+        let rated = plays(
+            Path::new("/osu"),
+            &replays,
+            &catalog,
+            &Odd,
+            &mut cache,
+            &mut |_, _| {},
+        );
         assert_eq!(rated[0].pp, [None, None, Some(80.0)]);
         assert_eq!(rated[0].stars, [None, Some(4.0), None]);
         assert_eq!(

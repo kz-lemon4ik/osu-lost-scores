@@ -378,6 +378,7 @@ pub trait Formulas: Rater {
     fn earliest(&self) -> i64;
 }
 
+#[allow(clippy::too_many_arguments)]
 pub fn history<F: Formulas>(
     osu_dir: &Path,
     local: &[ScannedReplay],
@@ -386,6 +387,7 @@ pub fn history<F: Formulas>(
     formulas: &F,
     now: i64,
     rated: &mut RatedPlays,
+    progress: &mut dyn FnMut(usize, usize),
 ) -> Option<SavedTimeline> {
     let possible = formulas.earliest()..=now + DAY;
     let covered = coverage(local, profile.playcounts, &possible);
@@ -399,7 +401,7 @@ pub fn history<F: Formulas>(
         Cow::Owned(local.iter().cloned().chain(extra).collect())
     };
     let catalog = with_profile_maps(catalog, profile);
-    let mut plays = timeline::plays(osu_dir, &replays, &catalog, formulas, rated);
+    let mut plays = timeline::plays(osu_dir, &replays, &catalog, formulas, rated, progress);
     for play in &mut plays {
         play.online = play.id >= local.len();
     }
@@ -796,6 +798,7 @@ pub(crate) mod tests {
             &TwoEras,
             20_000,
             &mut RatedPlays::default(),
+            &mut |_, _| {},
         )
         .unwrap();
         let regains: Vec<_> = saved
@@ -847,6 +850,7 @@ pub(crate) mod tests {
             &TwoEras,
             20_000,
             &mut RatedPlays::default(),
+            &mut |_, _| {},
         )
         .unwrap();
         let named = |firsts: &[SavedFirst]| -> Vec<(u32, String, i64)> {
@@ -897,6 +901,7 @@ pub(crate) mod tests {
             &TwoEras,
             20_000,
             &mut RatedPlays::default(),
+            &mut |_, _| {},
         )
         .unwrap();
         let titles = |firsts: &[SavedFirst]| -> Vec<(u32, String)> {
@@ -929,6 +934,7 @@ pub(crate) mod tests {
             &TwoEras,
             20_000,
             &mut RatedPlays::default(),
+            &mut |_, _| {},
         )
         .unwrap();
         assert_eq!(saved.firsts_then[0].mods, "HDDT");
@@ -955,6 +961,7 @@ pub(crate) mod tests {
             &TwoEras,
             20_000,
             &mut RatedPlays::default(),
+            &mut |_, _| {},
         )
         .unwrap()
     }
@@ -1052,6 +1059,7 @@ pub(crate) mod tests {
             &TwoEras,
             20_000,
             &mut RatedPlays::default(),
+            &mut |_, _| {},
         );
         assert_eq!(built, None);
     }
@@ -1129,6 +1137,7 @@ pub(crate) mod tests {
             &TwoEras,
             20_000,
             &mut RatedPlays::default(),
+            &mut |_, _| {},
         )
         .unwrap();
         assert_eq!(saved.first_play, Some(5_000));
@@ -1174,6 +1183,7 @@ pub(crate) mod tests {
             &TwoEras,
             20_000,
             &mut RatedPlays::default(),
+            &mut |_, _| {},
         )
         .unwrap();
         assert_eq!(saved.made_at, 20_000);
@@ -1218,6 +1228,7 @@ pub(crate) mod tests {
             &TwoEras,
             20_000,
             &mut RatedPlays::default(),
+            &mut |_, _| {},
         )
         .unwrap();
         assert_eq!(saved.first_play, Some(5_000));
@@ -1244,6 +1255,7 @@ pub(crate) mod tests {
                 &TwoEras,
                 20_000,
                 &mut RatedPlays::default(),
+                &mut |_, _| {},
             )
             .is_none()
         );
@@ -1368,6 +1380,7 @@ pub(crate) mod tests {
             &TwoEras,
             NOW,
             &mut RatedPlays::default(),
+            &mut |_, _| {},
         );
         assert_eq!(saved, None);
     }
@@ -1469,6 +1482,7 @@ pub(crate) mod tests {
             &TwoEras,
             NOW,
             &mut RatedPlays::default(),
+            &mut |_, _| {},
         )
         .unwrap();
         let start = counts[3].time + 86_400;
@@ -1500,6 +1514,7 @@ pub(crate) mod tests {
             &TwoEras,
             20_000,
             &mut RatedPlays::default(),
+            &mut |_, _| {},
         );
         assert_eq!(saved, None);
     }
@@ -1532,6 +1547,7 @@ pub(crate) mod tests {
             &TwoEras,
             20_000,
             &mut RatedPlays::default(),
+            &mut |_, _| {},
         )
         .unwrap();
         let marks: Vec<(u32, bool, &str)> = saved
@@ -1574,6 +1590,7 @@ pub(crate) mod tests {
             &TwoEras,
             20_000,
             &mut RatedPlays::default(),
+            &mut |_, _| {},
         )
         .unwrap();
         assert_eq!(saved.playcounts, months);
@@ -1590,6 +1607,7 @@ pub(crate) mod tests {
             &TwoEras,
             20_000,
             &mut RatedPlays::default(),
+            &mut |_, _| {},
         )
         .unwrap();
         let moved: Vec<(&str, &str, &str, f64, f64)> = saved.reworks[0]
@@ -1643,6 +1661,7 @@ pub(crate) mod tests {
             &TwoEras,
             20_000,
             &mut RatedPlays::default(),
+            &mut |_, _| {},
         )
         .unwrap();
         let marked: Vec<(u32, bool)> = saved
@@ -1674,6 +1693,7 @@ pub(crate) mod tests {
             &TwoEras,
             1_795_000_000,
             &mut RatedPlays::default(),
+            &mut |_, _| {},
         )
         .unwrap();
         assert!(saved.firsts_then[0].overweighted);
@@ -1703,6 +1723,7 @@ pub(crate) mod tests {
             &TwoEras,
             20_000,
             &mut RatedPlays::default(),
+            &mut |_, _| {},
         );
         assert_eq!(saved, None);
     }
