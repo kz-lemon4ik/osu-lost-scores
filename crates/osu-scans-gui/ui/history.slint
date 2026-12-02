@@ -787,6 +787,7 @@ component FadeIn inherits Rectangle {
 component CountBars inherits VerticalLayout {
     in property <string> title;
     in property <[CountItem]> items;
+    in property <length> label-width: 64px;
     spacing: 4px;
     Text {
         height: 26px;
@@ -801,7 +802,7 @@ component CountBars inherits VerticalLayout {
         background: T.row;
         Text {
             x: 14px;
-            width: 64px;
+            width: root.label-width;
             height: parent.height;
             text: item.label;
             color: T.lbl;
@@ -809,9 +810,9 @@ component CountBars inherits VerticalLayout {
             vertical-alignment: center;
         }
         bar := Rectangle {
-            x: 84px;
+            x: root.label-width + 20px;
             y: (parent.height - self.height) / 2;
-            width: item.share * (parent.width - 84px - 62px);
+            width: item.share * (parent.width - root.label-width - 20px - 62px);
             height: 12px;
             border-radius: 4px;
             background: #a28aea;
@@ -919,6 +920,7 @@ component ProfileFacts inherits VerticalLayout {
             if State.profile-by-pp.length > 0: CountBars {
                 title: "Top plays by pp";
                 items: State.profile-by-pp;
+                label-width: 104px;
             }
         }
         VerticalLayout {
@@ -935,6 +937,7 @@ component ProfileFacts inherits VerticalLayout {
         if State.profile-by-pp.length > 0: CountBars {
             title: "Top plays by pp";
             items: State.profile-by-pp;
+            label-width: 104px;
         }
         if State.profile-by-year.length > 0: CountBars {
             title: "Top plays by year";

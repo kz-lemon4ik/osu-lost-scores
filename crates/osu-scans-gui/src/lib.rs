@@ -2813,8 +2813,8 @@ mod tests {
                 ..Default::default()
             }])));
             state.set_profile_by_pp(ModelRc::new(VecModel::from(vec![
-                count("1,600+", 1, 0.25),
-                count("1,500+", 4, 1.0),
+                count("1,600\u{2013}1,699", 1, 0.25),
+                count("1,500\u{2013}1,599", 4, 1.0),
             ])));
             state.set_profile_by_year(ModelRc::new(VecModel::from(vec![
                 count("2021", 2, 1.0),
@@ -2830,7 +2830,7 @@ mod tests {
             };
             let (pp, year) = (at("Top plays by pp"), at("Top plays by year"));
             assert_eq!(pp.y == year.y, beside, "{width}: {pp:?} {year:?}");
-            assert!(at("1,600+").y < at("1,500+").y);
+            assert!(at("1,600\u{2013}1,699").y < at("1,500\u{2013}1,599").y);
             assert!(at("No replays of mrekk in this folder").y < at("From the osu! profile").y);
             let bars: Vec<f32> = ElementHandle::find_by_element_id(&window, "CountBars::bar")
                 .map(|bar| bar.size().width)
@@ -2843,6 +2843,20 @@ mod tests {
             assert!((lists[0] - lists[1]).abs() < 0.5, "{width}: {lists:?}");
             assert!((bars[0] / bars[1] - 0.25).abs() < 0.02, "{bars:?}");
             assert_eq!(bars[3], 0.0);
+            let starts: Vec<f32> = ElementHandle::find_by_element_id(&window, "CountBars::bar")
+                .map(|bar| bar.absolute_position().x)
+                .collect();
+            let lists: Vec<f32> = ElementHandle::find_by_element_type_name(&window, "CountBars")
+                .map(|list| list.absolute_position().x)
+                .collect();
+            assert!(
+                starts[0] - lists[0] >= 120.0,
+                "the ranges of pp have room: {starts:?} {lists:?}"
+            );
+            assert!(
+                starts[2] - lists[1] < 100.0,
+                "the years keep their place: {starts:?} {lists:?}"
+            );
         }
     }
 

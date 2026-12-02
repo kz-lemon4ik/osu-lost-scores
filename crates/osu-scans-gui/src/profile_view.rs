@@ -142,37 +142,47 @@ fn busiest(months: &[MonthPlays]) -> String {
         .unwrap_or_default()
 }
 
-fn steps_down(rows: &[OnlineRow], step: u32) -> Vec<(u32, usize)> {
-    let best = rows.iter().map(|row| row.pp).fold(0.0, f64::max);
-    let mut found: Vec<(u32, usize)> = Vec::new();
-    let mut floor = (best as u32 / step) * step;
-    loop {
-        let count = rows.iter().filter(|row| row.pp >= f64::from(floor)).count();
-        if found.last().is_none_or(|(_, before)| count > *before) {
-            found.push((floor, count));
-        }
-        if count == rows.len() || floor == 0 {
-            return found;
-        }
-        floor = floor.saturating_sub(step);
-    }
+fn bins(rows: &[OnlineRow], step: u32) -> Vec<(u32, usize)> {
+    let floor = |pp: f64| (pp.max(0.0) as u32 / step) * step;
+    let top = rows.iter().map(|row| floor(row.pp)).max().unwrap_or(0);
+    let low = rows.iter().map(|row| floor(row.pp)).min().unwrap_or(0);
+    (low..=top)
+        .rev()
+        .step_by(step as usize)
+        .map(|from| {
+            (
+                from,
+                rows.iter().filter(|row| floor(row.pp) == from).count(),
+            )
+        })
+        .collect()
 }
 
 fn by_pp(rows: &[OnlineRow]) -> Vec<Count> {
     if rows.is_empty() {
         return Vec::new();
     }
-    let all = STEPS.map(|step| steps_down(rows, step));
-    let picked = all
+    let step = STEPS
+        .into_iter()
+        .find(|step| bins(rows, *step).len() <= ROWS)
+        .unwrap_or(STEPS[STEPS.len() - 1]);
+    let found = bins(rows, step);
+    let most = found
         .iter()
-        .find(|found| found.len() <= ROWS)
-        .unwrap_or(&all[STEPS.len() - 1]);
-    picked
+        .map(|(_, count)| *count)
+        .max()
+        .unwrap_or(1)
+        .max(1);
+    found
         .iter()
-        .map(|(floor, count)| Count {
-            label: format!("{}+", thousands(f64::from(*floor))),
+        .map(|(from, count)| Count {
+            label: format!(
+                "{}\u{2013}{}",
+                thousands(f64::from(*from)),
+                thousands(f64::from(from + step - 1))
+            ),
             count: *count,
-            share: *count as f32 / rows.len() as f32,
+            share: *count as f32 / most as f32,
         })
         .collect()
 }
@@ -343,14 +353,20 @@ mod tests {
     }
 
     #[test]
-    fn the_top_is_counted_by_hundreds_of_pp_down_to_the_last_play() {
+    fn the_top_is_counted_in_each_hundred_of_pp_with_the_empty_ones_between() {
         let view = profile_view(&known(), &TimeZone::UTC).unwrap();
         assert_eq!(
             counts(&view.by_pp),
-            [("1,600+", 1), ("1,500+", 2), ("1,300+", 3), ("1,200+", 4)]
+            [
+                ("1,600\u{2013}1,699", 1),
+                ("1,500\u{2013}1,599", 1),
+                ("1,400\u{2013}1,499", 0),
+                ("1,300\u{2013}1,399", 1),
+                ("1,200\u{2013}1,299", 1)
+            ]
         );
-        assert_eq!(view.by_pp[3].share, 1.0);
-        assert_eq!(view.by_pp[0].share, 0.25);
+        assert_eq!(view.by_pp[0].share, 1.0);
+        assert_eq!(view.by_pp[2].share, 0.0);
         let wide = scan(
             (0..40)
                 .map(|i| row(1, 2_000.0 - f64::from(i) * 50.0, JAN_2016))
@@ -358,10 +374,21 @@ mod tests {
             None,
         );
         let view = profile_view(&wide, &TimeZone::UTC).unwrap();
-        assert!((4..=8).contains(&view.by_pp.len()), "{:?}", view.by_pp);
-        assert_eq!(view.by_pp[0].label, "2,000+");
-        assert!(view.by_pp.windows(2).all(|two| two[0].count < two[1].count));
-        assert_eq!(view.by_pp.last().unwrap().count, 40);
+        assert_eq!(
+            counts(&view.by_pp),
+            [
+                ("2,000\u{2013}2,499", 1),
+                ("1,500\u{2013}1,999", 10),
+                ("1,000\u{2013}1,499", 10),
+                ("500\u{2013}999", 10),
+                ("0\u{2013}499", 9)
+            ]
+        );
+        assert_eq!(
+            view.by_pp.iter().map(|count| count.count).sum::<usize>(),
+            40
+        );
+        assert_eq!(view.by_pp[1].share, 1.0);
     }
 
     #[test]
@@ -397,12 +424,12 @@ mod tests {
         let view = profile_view(&top, &TimeZone::UTC).unwrap();
         assert_eq!(view.stats.len(), 1);
         assert!(view.plays.is_empty() && view.years.is_empty());
-        assert_eq!(counts(&view.by_pp), [("200+", 1)]);
+        assert_eq!(counts(&view.by_pp), [("200\u{2013}299", 1)]);
         assert_eq!(counts(&view.by_year), [("2016", 1)]);
         let low = scan(vec![row(1, 42.0, JAN_2016)], None);
         assert_eq!(
             counts(&profile_view(&low, &TimeZone::UTC).unwrap().by_pp),
-            [("0+", 1)]
+            [("0\u{2013}99", 1)]
         );
         let months = scan(
             Vec::new(),
