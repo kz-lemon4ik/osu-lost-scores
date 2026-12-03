@@ -1,9 +1,11 @@
+use std::path::Path;
+
 use anyhow::{Context, Result};
 use image::codecs::webp::WebPEncoder;
 use image::{ExtendedColorType, ImageFormat};
-use osu_api::Picture;
+use osu_api::{Picture, Server, Transport};
 
-use crate::share::render::ShareImage;
+use crate::share::render::{ShareImage, images_in};
 
 const WEBP_SIDE: u32 = 16_383;
 
@@ -27,6 +29,26 @@ pub fn webp_of(png: &[u8]) -> Result<Vec<u8>> {
         )
         .context("cannot turn the picture into WebP")?;
     Ok(webp)
+}
+
+pub fn share_folder<T: Transport>(
+    folder: &Path,
+    server: &mut Server<T>,
+) -> Vec<(&'static str, Result<Picture, String>)> {
+    images_in(folder)
+        .into_iter()
+        .map(|image| {
+            let sent = std::fs::read(&image.path)
+                .map_err(|error| format!("cannot read {}: {error}", image.path.display()))
+                .and_then(|png| webp_of(&png).map_err(|error| format!("{error:#}")))
+                .and_then(|webp| {
+                    server
+                        .upload_picture(image.kind, &webp)
+                        .map_err(|error| error.to_string())
+                });
+            (image.kind, sent)
+        })
+        .collect()
 }
 
 #[derive(Default)]
@@ -173,6 +195,70 @@ mod tests {
         assert_eq!(none.link, "");
         assert_eq!(none.message, "Could not share: see the log");
         assert_eq!((none.label.as_str(), none.tone), ("Sharing failed", -1));
+    }
+
+    struct Pictures;
+
+    impl osu_api::Transport for Pictures {
+        fn post_form(
+            &mut self,
+            _: &str,
+            _: &[(&str, &str)],
+        ) -> Result<osu_api::Response, osu_api::ApiError> {
+            unreachable!()
+        }
+        fn get(&mut self, _: &str, _: &str) -> Result<osu_api::Response, osu_api::ApiError> {
+            unreachable!()
+        }
+        fn post_json(
+            &mut self,
+            _: &str,
+            _: &[u8],
+            _: &str,
+        ) -> Result<osu_api::Response, osu_api::ApiError> {
+            unreachable!()
+        }
+        fn delete(&mut self, _: &str, _: &str) -> Result<osu_api::Response, osu_api::ApiError> {
+            unreachable!()
+        }
+        fn put(
+            &mut self,
+            url: &str,
+            body: &[u8],
+            token: &str,
+        ) -> Result<osu_api::Response, osu_api::ApiError> {
+            assert!(body.starts_with(b"RIFF"), "{url}");
+            assert_eq!(token, "t1");
+            let kind = url.rsplit('/').next().unwrap_or_default();
+            Ok(osu_api::Response {
+                status: if kind == "lost" { 503 } else { 200 },
+                retry_after: None,
+                body: format!(r#"{{"url":"https://img/{kind}.webp","page":"https://site/7"}}"#)
+                    .into_bytes(),
+            })
+        }
+    }
+
+    #[test]
+    fn sharing_a_folder_sends_every_picture_as_webp_and_names_the_failures() {
+        let folder = tempfile::tempdir().unwrap();
+        let mut png = Vec::new();
+        RgbaImage::from_pixel(3, 2, Rgba([9, 8, 7, 255]))
+            .write_to(&mut Cursor::new(&mut png), ImageFormat::Png)
+            .unwrap();
+        for file in [
+            crate::share::render::BADGE_FILE,
+            crate::share::render::LOST_FILE,
+        ] {
+            std::fs::write(folder.path().join(file), &png).unwrap();
+        }
+        let mut server = osu_api::Server::new(Pictures, "http://api.scans").with_session("t1");
+        let shared = super::share_folder(folder.path(), &mut server);
+        assert_eq!(shared.len(), 2);
+        assert_eq!(shared[0].0, "badge");
+        assert_eq!(shared[0].1.as_ref().unwrap().url, "https://img/badge.webp");
+        assert_eq!(shared[1].0, "lost");
+        assert!(shared[1].1.is_err());
     }
 
     #[test]

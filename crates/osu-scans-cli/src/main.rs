@@ -115,6 +115,8 @@ enum Command {
         about = "Scan and publish the scan, with the replays of the lost plays in your Potential Top, on the osu!Scans site"
     )]
     Submit {
+        #[arg(long, hide = true)]
+        replays_to: Option<PathBuf>,
         #[command(flatten)]
         source: Source,
     },
@@ -257,8 +259,14 @@ fn run(cli: Cli) -> Result<()> {
             ),
             Some(source),
         ),
-        Some(Command::Submit { source }) => (
-            submit(source, &notes, &mut timings, &mut events),
+        Some(Command::Submit { replays_to, source }) => (
+            submit(
+                source,
+                replays_to.as_deref(),
+                &notes,
+                &mut timings,
+                &mut events,
+            ),
             Some(source),
         ),
         Some(Command::Login { keys, agree }) => (
@@ -557,6 +565,7 @@ fn remember_agreement() -> Result<()> {
 
 fn submit(
     source: &Source,
+    replays_to: Option<&Path>,
     notes: &Notes,
     timings: &mut Timings,
     events: &mut dyn FnMut(Event),
@@ -642,6 +651,10 @@ fn submit(
         eprintln!("{reason}");
     }
     record.queued.extend(replays::in_top(&scan));
+    if let Some(path) = replays_to {
+        history::remember(&folder, &record)?;
+        return write_waiting(path, &folder, &record, &scan);
+    }
     let replays_dir = read.osu_dir.join("Data").join("r");
     send_replays(&mut server, &folder, &mut record, &scan, &replays_dir)?;
     if !record.queued.is_empty() {
@@ -651,6 +664,41 @@ fn submit(
         );
     }
     Ok(())
+}
+
+#[derive(Debug, PartialEq, Serialize)]
+struct Waiting<'a> {
+    id: &'a str,
+    folder: String,
+    replays: Vec<WaitingReplay<'a>>,
+}
+
+#[derive(Debug, PartialEq, Serialize)]
+struct WaitingReplay<'a> {
+    row: usize,
+    file: &'a str,
+}
+
+fn waiting<'a>(folder: &Path, record: &'a Sent, scan: &'a SavedScan) -> Waiting<'a> {
+    Waiting {
+        id: &record.id,
+        folder: folder.display().to_string(),
+        replays: record
+            .queued
+            .iter()
+            .filter_map(|&row| {
+                scan.lost.get(row).map(|lost| WaitingReplay {
+                    row,
+                    file: &lost.file,
+                })
+            })
+            .collect(),
+    }
+}
+
+fn write_waiting(path: &Path, folder: &Path, record: &Sent, scan: &SavedScan) -> Result<()> {
+    let file = File::create(path).with_context(|| format!("cannot write {}", path.display()))?;
+    write_json(BufWriter::new(file), &waiting(folder, record, scan))
 }
 
 fn send_replays(
@@ -834,8 +882,11 @@ mod tests {
     use std::thread;
     use std::time::Duration;
 
+    use std::path::Path;
+
     use clap::{CommandFactory, Parser};
-    use osu_api::{ApiError, Credentials, Response, Server, Transport};
+    use osu_api::{ApiError, Credentials, Response, Server, Submission, Transport};
+    use osu_scans_app::history::{self, SavedScan, Sent};
     use osu_scans_app::session::Session;
 
     use super::{Cli, Command, LOGIN_HINT, OFFLINE_HINT, client, log_in_with, login_prompt};
@@ -852,6 +903,73 @@ mod tests {
         assert!(Cli::try_parse_from(["osu-scans", "submit", "--replays"]).is_err());
         let cli = Cli::try_parse_from(["osu-scans", "submit"]).unwrap();
         assert!(matches!(cli.command, Some(Command::Submit { .. })));
+    }
+
+    #[test]
+    fn replays_to_is_a_hidden_submit_option() {
+        let cli = Cli::try_parse_from(["osu-scans", "submit", "--replays-to", "w.json"]).unwrap();
+        assert!(matches!(
+            cli.command,
+            Some(Command::Submit { replays_to: Some(ref path), .. }) if path == Path::new("w.json")
+        ));
+        let help = Cli::command()
+            .find_subcommand_mut("submit")
+            .unwrap()
+            .render_help()
+            .to_string();
+        assert!(!help.contains("replays-to"), "{help}");
+    }
+
+    #[test]
+    fn waiting_replays_name_their_rows_and_files() {
+        let row = |file: &str| -> osu_scans_app::rows::LostRow {
+            serde_json::from_value(serde_json::json!({
+                "pp": 300.0, "kept_pp": 200.0, "counted_pp": null, "score": 2, "kept_score": 3,
+                "mods": "HD", "unix_time": 1_600_000_000, "played": "2020-09-13 12:26",
+                "status": "ranked", "beatmap_md5": "0b577cbe9bc774600d20cfa17c0aa94c",
+                "beatmap_id": 11, "beatmapset_id": 12, "artist": "A", "title": "B",
+                "version": "x", "file": file, "creator": "m",
+                "hits": {"n300": 1, "n100": 0, "n50": 0, "misses": 0},
+                "accuracy": 100.0, "grade": "X", "max_combo": 1
+            }))
+            .unwrap()
+        };
+        let scan: SavedScan = serde_json::from_value(serde_json::json!({
+            "version": history::VERSION,
+            "made_at": 1_790_000_000,
+            "player_id": 7,
+            "player_name": "Lemon",
+            "include_all": true,
+            "check_missing": false,
+            "lost": [row("a.osr"), row("b.osr"), row("c.osr")],
+            "lost_total": 3,
+            "lost_ranked": 3,
+            "potential": null
+        }))
+        .unwrap();
+        let answer = Submission {
+            id: "AAAAAAAAAAAAAAAAAAAAAA".into(),
+            visibility: "public".into(),
+            status: "unverified".into(),
+        };
+        let mut record = Sent::new(&answer, "http://api.scans");
+        record.queued.extend([2, 0, 9]);
+        let waiting = super::waiting(Path::new("/scans/1"), &record, &scan);
+        assert_eq!(waiting.id, "AAAAAAAAAAAAAAAAAAAAAA");
+        assert_eq!(waiting.folder, "/scans/1");
+        assert_eq!(
+            waiting.replays,
+            [
+                super::WaitingReplay {
+                    row: 0,
+                    file: "a.osr"
+                },
+                super::WaitingReplay {
+                    row: 2,
+                    file: "c.osr"
+                },
+            ]
+        );
     }
 
     #[test]
