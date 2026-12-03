@@ -21,8 +21,26 @@ use crate::{AccountItem, BarItem, BestItem, ChartMedal, ChartTick, CountItem, Kp
 
 const PLOT_RATIO: f64 = 160.0 / 888.0;
 
+const KEPT_COVERS: usize = 600;
+
 thread_local! {
     static ICONS: RefCell<Option<HashMap<&'static str, Image>>> = const { RefCell::new(None) };
+    static SHOWN: RefCell<HashMap<(bool, u32), Image>> = RefCell::new(HashMap::new());
+}
+
+fn kept(tile: bool, set_id: u32, load: impl FnOnce() -> Option<Image>) -> Option<Image> {
+    if let Some(image) = SHOWN.with(|shown| shown.borrow().get(&(tile, set_id)).cloned()) {
+        return Some(image);
+    }
+    let image = load()?;
+    SHOWN.with(|shown| {
+        let mut shown = shown.borrow_mut();
+        if shown.len() >= KEPT_COVERS {
+            shown.clear();
+        }
+        shown.insert((tile, set_id), image.clone());
+    });
+    Some(image)
 }
 
 fn icon(acronym: &str) -> Option<Image> {
@@ -49,8 +67,10 @@ fn tile(
             let CoverKey::Set(set_id) = key else {
                 return None;
             };
-            let bytes = std::fs::read(covers?.join(format!("{set_id}.jpg"))).ok()?;
-            rasters::cover_tile(&bytes).ok().map(Image::from_rgba8)
+            kept(true, *set_id, || {
+                let bytes = std::fs::read(covers?.join(format!("{set_id}.jpg"))).ok()?;
+                rasters::cover_tile(&bytes).ok().map(Image::from_rgba8)
+            })
         })
         .clone()
 }
@@ -273,11 +293,13 @@ fn sheet_of(sheets: &RefCell<Vec<Sheet>>, play: &MilestonePlay, scale: Scale) ->
 }
 
 fn cover(covers: Option<&Path>, set_id: u32) -> (Image, bool) {
-    covers
-        .map(|dir| dir.join(format!("{set_id}.jpg")))
-        .filter(|path| path.is_file())
-        .and_then(|path| Image::load_from_path(&path).ok())
-        .map_or_else(|| (Image::default(), false), |image| (image, true))
+    kept(false, set_id, || {
+        covers
+            .map(|dir| dir.join(format!("{set_id}.jpg")))
+            .filter(|path| path.is_file())
+            .and_then(|path| Image::load_from_path(&path).ok())
+    })
+    .map_or_else(|| (Image::default(), false), |image| (image, true))
 }
 
 fn bars(items: &[Bar]) -> ModelRc<BarItem> {
@@ -431,6 +453,28 @@ pub fn hover(state: &State, view: &TimelineView, chart: &Chart, x: f32) {
 
 #[cfg(test)]
 pub(crate) mod tests {
+    #[test]
+    fn a_cover_once_shown_stays_after_its_file_is_gone() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut jpeg = Vec::new();
+        image::RgbImage::from_pixel(64, 32, image::Rgb([200, 120, 40]))
+            .write_to(
+                &mut std::io::Cursor::new(&mut jpeg),
+                image::ImageFormat::Jpeg,
+            )
+            .unwrap();
+        let file = dir.path().join("770001.jpg");
+        std::fs::write(&file, &jpeg).unwrap();
+        let made = std::cell::RefCell::new(std::collections::HashMap::new());
+        assert!(super::cover(Some(dir.path()), 770_001).1);
+        assert!(super::tile(Some(dir.path()), &CoverKey::Set(770_001), &made).is_some());
+        std::fs::remove_file(&file).unwrap();
+        let made = std::cell::RefCell::new(std::collections::HashMap::new());
+        assert!(super::cover(Some(dir.path()), 770_001).1);
+        assert!(super::tile(Some(dir.path()), &CoverKey::Set(770_001), &made).is_some());
+        assert!(!super::cover(Some(dir.path()), 770_002).1);
+    }
+
     use osu_scans_app::rows::Hits;
     use osu_scans_app::timeline::{FirstDetails, SavedFirst, SavedTimeline};
     use osu_scans_core::grade::Grade;
