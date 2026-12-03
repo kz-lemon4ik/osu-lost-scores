@@ -292,7 +292,7 @@ fn sheet_of(sheets: &RefCell<Vec<Sheet>>, play: &MilestonePlay, scale: Scale) ->
     i32::try_from(sheets.len()).unwrap_or_default()
 }
 
-fn cover(covers: Option<&Path>, set_id: u32) -> (Image, bool) {
+pub(crate) fn cover(covers: Option<&Path>, set_id: u32) -> (Image, bool) {
     kept(false, set_id, || {
         covers
             .map(|dir| dir.join(format!("{set_id}.jpg")))

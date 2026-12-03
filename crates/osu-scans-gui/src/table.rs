@@ -108,6 +108,7 @@ pub struct Item {
     pub date_short: String,
     pub status: Option<MapStatus>,
     pub beatmap_id: Option<u32>,
+    pub beatmapset_id: Option<u32>,
     pub detail: Detail,
     pub fresh: bool,
     pub replay: i32,
@@ -194,6 +195,7 @@ impl Item {
             date_short,
             status,
             beatmap_id,
+            beatmapset_id: None,
             detail,
             fresh: false,
             replay: 0,
@@ -637,6 +639,7 @@ fn lost_items(scan: &SavedScan, zone: &TimeZone) -> Vec<Item> {
             );
             item.combo = Some(row.max_combo);
             item.kept_score = Some(row.kept_score);
+            item.beatmapset_id = row.beatmapset_id;
             item
         })
         .collect()
@@ -686,6 +689,7 @@ fn weighted_items(zone: &TimeZone, rows: &[PotentialRow]) -> Vec<Item> {
                 zone,
             );
             item.kept_pp = row.kept_pp;
+            item.beatmapset_id = row.beatmapset_id;
             item
         })
         .collect()

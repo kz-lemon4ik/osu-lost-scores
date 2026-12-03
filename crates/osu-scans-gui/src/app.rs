@@ -105,6 +105,7 @@ struct Session {
     cover_fetcher: RefCell<Option<CoverFetcher>>,
     redrawn: RefCell<HashSet<PathBuf>>,
     opened: Cell<Opened>,
+    banner: Cell<Option<u32>>,
     no_lost: RefCell<String>,
     shown_name: RefCell<String>,
     sheets: RefCell<Vec<crate::milestones_panel::Sheet>>,
@@ -277,6 +278,7 @@ impl Session {
             cover_fetcher: RefCell::new(None),
             redrawn: RefCell::new(HashSet::new()),
             opened: Cell::new(Opened::Row(0)),
+            banner: Cell::new(None),
             no_lost: RefCell::new(String::new()),
             shown_name: RefCell::new(String::new()),
             sheets: RefCell::new(Vec::new()),
@@ -2040,11 +2042,49 @@ impl Session {
             .get(source)
             .map(score_info);
         if let Some(score) = shown {
+            let set_id = self
+                .table
+                .borrow()
+                .rows(self.tab.get())
+                .get(source)
+                .and_then(|item| item.beatmapset_id);
             self.opened.set(Opened::Row(index));
             let state = self.window.global::<State>();
             state.set_score(score);
+            self.show_banner(set_id, true);
             state.set_score_open(true);
         }
+    }
+
+    fn show_banner(&self, set_id: Option<u32>, fetch: bool) {
+        let state = self.window.global::<State>();
+        let set_id = set_id.filter(|id| *id > 0);
+        self.banner.set(set_id);
+        let covers = cache::covers_dir();
+        let (image, shown) = set_id.map_or_else(
+            || (slint::Image::default(), false),
+            |id| crate::milestones_panel::cover(covers.as_deref(), id),
+        );
+        state.set_score_banner(image);
+        state.set_score_has_banner(shown);
+        let (Some(id), Some(fetcher), Some(dir), true, false) = (
+            set_id,
+            self.cover_fetcher.borrow().clone(),
+            covers,
+            fetch,
+            shown,
+        ) else {
+            return;
+        };
+        let weak = self.weak.clone();
+        thread::spawn(move || {
+            fetcher(&[CoverKey::Set(id)], &dir);
+            on_ui(&weak, move |app| {
+                if app.banner.get() == Some(id) {
+                    app.show_banner(Some(id), false);
+                }
+            });
+        });
     }
 
     fn order_lost(&self, by_loss: bool) {
@@ -2082,6 +2122,7 @@ impl Session {
         self.opened.set(Opened::Milestone(sheet));
         let state = self.window.global::<State>();
         state.set_score(milestone_info(&shown, &TimeZone::system()));
+        self.show_banner(Some(shown.first.beatmapset_id), true);
         state.set_score_open(true);
     }
 
@@ -5634,6 +5675,72 @@ mod tests {
             },
         ));
         asked
+    }
+
+    #[test]
+    fn the_score_card_shows_the_cover_of_its_map() {
+        let _files = files();
+        let (window, session, _root) = session(650.0);
+        forget_covers();
+        let state = window.global::<State>();
+        let dir = osu_scans_app::cache::covers_dir().unwrap();
+        std::fs::create_dir_all(&dir).unwrap();
+        image::RgbImage::from_pixel(64, 18, image::Rgb([120, 90, 200]))
+            .save(dir.join("4242.jpg"))
+            .unwrap();
+        let mut scan = saved_scan();
+        let mut timeline = small_timeline();
+        timeline.firsts_then = timeline
+            .firsts_then
+            .iter()
+            .map(crate::milestones_panel::tests::detailed)
+            .collect();
+        scan.timeline = Some(timeline);
+        session.show_scan(0, None, &scan);
+        let sheet = state
+            .get_history_lanes()
+            .row_data(0)
+            .unwrap()
+            .plays
+            .row_data(0)
+            .unwrap()
+            .sheet;
+        session.open_milestone(sheet);
+        assert!(state.get_score_open());
+        assert!(state.get_score_has_banner());
+        assert_eq!(state.get_score_banner().size().width, 64);
+    }
+
+    #[test]
+    fn a_score_card_without_its_cover_fetches_it() {
+        use crate::share::rasters::CoverKey;
+
+        let _files = files();
+        let (window, session, _root) = session(650.0);
+        forget_covers();
+        let state = window.global::<State>();
+        let mut scan = saved_scan();
+        let mut timeline = small_timeline();
+        timeline.firsts_then = timeline
+            .firsts_then
+            .iter()
+            .map(crate::milestones_panel::tests::detailed)
+            .collect();
+        scan.timeline = Some(timeline);
+        session.show_scan(0, None, &scan);
+        let asked = covers_from_a_stub(&session);
+        let sheet = state
+            .get_history_lanes()
+            .row_data(0)
+            .unwrap()
+            .plays
+            .row_data(0)
+            .unwrap()
+            .sheet;
+        session.open_milestone(sheet);
+        assert!(!state.get_score_has_banner());
+        let wait = std::time::Duration::from_secs(5);
+        assert_eq!(asked.recv_timeout(wait).unwrap(), [CoverKey::Set(4242)]);
     }
 
     #[test]

@@ -51,6 +51,19 @@ export component ScoreSheet inherits Rectangle {
         card := VerticalLayout {
             padding: 22px;
             spacing: 16px;
+            if State.score-has-banner: Rectangle {
+                height: 112px;
+                border-radius: 10px;
+                clip: true;
+                Image {
+                    width: parent.width;
+                    height: parent.height;
+                    source: State.score-banner;
+                    image-fit: cover;
+                    accessible-role: image;
+                    accessible-label: "Background of the map";
+                }
+            }
             HorizontalLayout {
                 spacing: 12px;
                 VerticalLayout {
