@@ -5709,6 +5709,14 @@ mod tests {
         assert!(state.get_score_open());
         assert!(state.get_score_has_banner());
         assert_eq!(state.get_score_banner().size().width, 64);
+        assert_eq!(
+            i_slint_backend_testing::ElementHandle::find_by_accessible_label(
+                &window,
+                "Background of the map"
+            )
+            .count(),
+            1
+        );
     }
 
     #[test]
