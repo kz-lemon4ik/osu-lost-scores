@@ -231,7 +231,7 @@ mod tests {
         );
         assert_eq!(
             rings(&card.sections[1].lanes[1]),
-            (2, vec![(Ring::Today, "2.40", "2.50")])
+            (2, vec![(Ring::First, "2.40", "2.50")])
         );
         assert_eq!(
             card.subtitle,

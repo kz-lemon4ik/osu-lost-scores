@@ -532,7 +532,8 @@ pub fn lanes_of(
             let today = reached(firsts_now, milestone).next();
             if let Some(today) = today {
                 match plays.iter().rposition(|(play, _)| same_play(play, today)) {
-                    Some(index) => plays[index].1 = Ring::Today,
+                    Some(index) if plays[index].1 != Ring::First => plays[index].1 = Ring::Today,
+                    Some(_) => {}
                     None => plays.push((today, Ring::Today)),
                 }
             }
@@ -1052,6 +1053,13 @@ mod tests {
     }
 
     #[test]
+    fn a_first_play_that_is_also_todays_first_keeps_the_first_ring() {
+        let first = detailed(play(1, 1_100, JAN_2017, 1_137.0, 1_130.0));
+        let lane = lane_of(first.clone(), &[], &[first]);
+        assert_eq!(marked(&lane), [(Ring::First, "Song 1", false)]);
+    }
+
+    #[test]
     fn the_first_play_without_overweighted_maps_gets_a_card_of_its_own() {
         let fair = detailed(play(2, 500, JAN_2017 + 615 * DAY, 503.4, 492.0));
         let lane = lane_of(overweighted_first(fair.clone()), &[], &[]);
@@ -1095,7 +1103,7 @@ mod tests {
             marked(&lane),
             [
                 (Ring::First, "Song 1", false),
-                (Ring::Today, "Song 2", true),
+                (Ring::First, "Song 2", true),
             ]
         );
     }
