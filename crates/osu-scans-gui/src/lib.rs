@@ -1555,7 +1555,7 @@ mod tests {
                 .unwrap();
             assert_eq!(line.size().width, button.size().width);
             assert!(line.absolute_position().y > agree.1 && line.absolute_position().y < keys.0);
-            for old in ["or", "Nothing is sent to osu! Scans"] {
+            for old in ["or", "Nothing is sent to osu!Scans"] {
                 assert_eq!(
                     ElementHandle::find_by_accessible_label(&window, old).count(),
                     0
@@ -1569,7 +1569,7 @@ mod tests {
         let (window, _calls) = keyboard_window();
         let state = window.global::<State>();
         let shown = |text: &str| ElementHandle::find_by_accessible_label(&window, text).count();
-        let warning = "Your scans, pictures and lost replays become public on the osu! Scans site.";
+        let warning = "Your scans, pictures and lost replays become public on the osu!Scans site.";
         settle();
         assert_eq!(shown(warning), 0);
         state.set_terms_open(true);
@@ -3251,9 +3251,9 @@ mod tests {
     fn the_window_builds() {
         i_slint_backend_testing::init_no_event_loop();
         let window = MainWindow::new().unwrap();
-        assert_eq!(window.get_product(), "osu! Scans");
+        assert_eq!(window.get_product(), "osu!Scans");
         assert_eq!(
-            ElementHandle::find_by_accessible_label(&window, "osu! Scans").count(),
+            ElementHandle::find_by_accessible_label(&window, "osu!Scans").count(),
             1
         );
         assert_eq!(

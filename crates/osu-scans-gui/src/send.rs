@@ -175,13 +175,13 @@ pub fn offer(top: &PotentialResult) -> Option<Offer> {
 }
 
 pub const SERVER_COPY_STAYS: &str =
-    " Its page on the osu! Scans site stays; delete it there if you want it gone.";
+    " Its page on the osu!Scans site stays; delete it there if you want it gone.";
 
 pub fn server_copies(count: usize) -> String {
     match count {
         0 => String::new(),
-        1 => " 1 of them stays on the osu! Scans site.".to_owned(),
-        many => format!(" {many} of them stay on the osu! Scans site."),
+        1 => " 1 of them stays on the osu!Scans site.".to_owned(),
+        many => format!(" {many} of them stay on the osu!Scans site."),
     }
 }
 

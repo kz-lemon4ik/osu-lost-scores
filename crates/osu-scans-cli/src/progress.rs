@@ -28,9 +28,7 @@ impl Notes {
                 bar.set_message(format!("{label}, shared queue: {left}{seconds} s"))
             }
             None if fresh => {
-                eprintln!(
-                    "waiting in the shared queue of the osu! Scans server: {left}{seconds} s"
-                );
+                eprintln!("waiting in the shared queue of the osu!Scans server: {left}{seconds} s");
             }
             None => {}
         }

@@ -1,7 +1,7 @@
 # losu-pp
 
 Every osu!standard pp system since ppv2, behind one call. Built for
-[osu! Scans](https://github.com/kz-lemon4ik/osu-scans) to show how
+[osu!Scans](https://github.com/kz-lemon4ik/osu-scans) to show how
 each rework rated a player's own replays.
 
 ```rust

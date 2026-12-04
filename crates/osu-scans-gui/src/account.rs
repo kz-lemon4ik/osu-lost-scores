@@ -85,7 +85,7 @@ pub fn lookup_failure(player: &str, error: &ApiError) -> String {
         ApiError::Format { .. } => unreachable_text(&error.to_string()),
         ApiError::Busy { .. } | ApiError::BusyToday => sentence(&error.to_string()),
         ApiError::Server(reason) => format!(
-            "Could not reach the osu! Scans server: {reason}. Try again in a few minutes, or add your own API keys."
+            "Could not reach the osu!Scans server: {reason}. Try again in a few minutes, or add your own API keys."
         ),
         other => keys_error(other).to_string(),
     }
@@ -312,11 +312,11 @@ mod tests {
     fn a_busy_shared_server_says_so_in_a_sentence() {
         assert_eq!(
             lookup_failure("Lemon", &ApiError::BusyToday),
-            "The osu! Scans server is busy today; add your own API keys to scan now"
+            "The osu!Scans server is busy today; add your own API keys to scan now"
         );
         assert_eq!(
             lookup_failure("Lemon", &ApiError::Busy { retry_after: 30 }),
-            "The osu! Scans server is busy; try again in 30 s"
+            "The osu!Scans server is busy; try again in 30 s"
         );
     }
 
@@ -325,7 +325,7 @@ mod tests {
         let text = lookup_failure("Lemon", &ApiError::Server("refused".into()));
         assert_eq!(
             text,
-            "Could not reach the osu! Scans server: refused. Try again in a few minutes, or add your own API keys."
+            "Could not reach the osu!Scans server: refused. Try again in a few minutes, or add your own API keys."
         );
     }
 

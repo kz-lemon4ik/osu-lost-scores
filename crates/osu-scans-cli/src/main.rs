@@ -112,7 +112,7 @@ enum Command {
         source: Source,
     },
     #[command(
-        about = "Scan and publish the scan, with the replays of the lost plays in your Potential Top, on the osu! Scans site"
+        about = "Scan and publish the scan, with the replays of the lost plays in your Potential Top, on the osu!Scans site"
     )]
     Submit {
         #[command(flatten)]
@@ -129,7 +129,7 @@ enum Command {
         keys: bool,
         #[arg(
             long,
-            help = "Agree to the terms: the scans you send, their pictures and lost replays are public on the osu! Scans site"
+            help = "Agree to the terms: the scans you send, their pictures and lost replays are public on the osu!Scans site"
         )]
         agree: bool,
     },
@@ -533,7 +533,7 @@ fn show_potential(
 fn agree_first(agree: bool) -> Result<()> {
     ensure!(
         agree,
-        "logging in with osu! needs your agreement to the terms ({}) and the privacy policy ({}): the scans you send, their pictures and lost replays are public on the osu! Scans site. Run `osu-scans login --agree` to agree",
+        "logging in with osu! needs your agreement to the terms ({}) and the privacy policy ({}): the scans you send, their pictures and lost replays are public on the osu!Scans site. Run `osu-scans login --agree` to agree",
         login::TERMS_URL,
         login::PRIVACY_URL
     );
@@ -563,7 +563,7 @@ fn submit(
 ) -> Result<()> {
     ensure!(
         !source.offline,
-        "sending a scan needs the osu! Scans server: {OFFLINE_HINT}"
+        "sending a scan needs the osu!Scans server: {OFFLINE_HINT}"
     );
     let base = source.server.clone().unwrap_or_else(shared::server_url);
     let session = saved_session()
@@ -675,7 +675,7 @@ fn send_replays(
 fn send_waiting_replays(source: &Source) -> Result<()> {
     ensure!(
         !source.offline,
-        "sending replays needs the osu! Scans server: {OFFLINE_HINT}"
+        "sending replays needs the osu!Scans server: {OFFLINE_HINT}"
     );
     let base = source.server.clone().unwrap_or_else(shared::server_url);
     let session = saved_session()
@@ -753,7 +753,7 @@ fn log_in_with<T: Transport>(
 
 fn login_prompt(url: &str) -> String {
     format!(
-        "You agreed to the terms ({}) and the privacy policy ({}): the scans you send, their pictures and lost replays are public on the osu! Scans site.\nLog in with osu! in the browser. If it does not open, go to:\n  {url}",
+        "You agreed to the terms ({}) and the privacy policy ({}): the scans you send, their pictures and lost replays are public on the osu!Scans site.\nLog in with osu! in the browser. If it does not open, go to:\n  {url}",
         login::TERMS_URL,
         login::PRIVACY_URL
     )

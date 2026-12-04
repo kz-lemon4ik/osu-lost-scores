@@ -1559,7 +1559,7 @@ impl Session {
             Ok(Reply::Deleted) => {
                 self.stop_share(folder);
                 self.forget_sent(folder);
-                self.log("Deleted the scan from the osu! Scans server");
+                self.log("Deleted the scan from the osu!Scans server");
                 self.toast("Deleted from the server");
             }
             Ok(Reply::Listed(_) | Reply::Replayed(_) | Reply::Pictured(_)) => {}
@@ -1621,7 +1621,7 @@ impl Session {
                 }
                 None => {
                     self.forget_sent(folder);
-                    self.log("The sent scan is no longer on the osu! Scans server");
+                    self.log("The sent scan is no longer on the osu!Scans server");
                 }
             },
             Ok(_) => {}
@@ -1739,7 +1739,7 @@ impl Session {
         }
         let Some(login) = self.sending_login() else {
             self.log(
-                "Sharing pictures needs your osu! login in osu! Scans: log in on the account card",
+                "Sharing pictures needs your osu! login in osu!Scans: log in on the account card",
             );
             self.toast("Log in with osu! to share pictures");
             return;
@@ -3128,7 +3128,7 @@ fn share_picture(courier: &Courier, login: &Login, image: &ShareImage) -> Result
         },
     ) {
         Ok(Reply::Pictured(picture)) => Ok(picture),
-        Ok(_) => Err("the osu! Scans server gave an unexpected answer".to_owned()),
+        Ok(_) => Err("the osu!Scans server gave an unexpected answer".to_owned()),
         Err(error) => Err(error.to_string()),
     }
 }
@@ -4203,16 +4203,13 @@ mod tests {
         let state = window.global::<State>();
         state.set_pictures_busy(true);
         *session.uploading.borrow_mut() = Some(upload_of("/scans/1"));
-        session.uploaded_all(&[(
-            "Badge",
-            Err("cannot reach the osu! Scans server".to_owned()),
-        )]);
+        session.uploaded_all(&[("Badge", Err("cannot reach the osu!Scans server".to_owned()))]);
         assert_eq!(state.get_pictures_label(), "Sharing failed");
         assert_eq!(state.get_pictures_tone(), -1);
         assert!(!state.get_pictures_busy());
         assert_eq!(
             state.get_pictures_error(),
-            "Badge: cannot reach the osu! Scans server"
+            "Badge: cannot reach the osu!Scans server"
         );
         i_slint_backend_testing::mock_elapsed_time(std::time::Duration::from_secs(5));
         assert_eq!(state.get_pictures_label(), "Sharing failed");
@@ -6781,7 +6778,7 @@ mod tests {
         assert_eq!(history::submission(&folder, &login().server), None);
         assert_eq!(
             state.get_copied_text(),
-            "This scan is no longer on the osu! Scans server"
+            "This scan is no longer on the osu!Scans server"
         );
     }
 
@@ -7193,7 +7190,7 @@ mod tests {
         assert!(
             state
                 .get_delete_detail()
-                .contains("Its page on the osu! Scans site stays"),
+                .contains("Its page on the osu!Scans site stays"),
             "{}",
             state.get_delete_detail()
         );
@@ -7202,7 +7199,7 @@ mod tests {
         assert!(
             state
                 .get_delete_detail()
-                .contains("1 of them stays on the osu! Scans site"),
+                .contains("1 of them stays on the osu!Scans site"),
             "{}",
             state.get_delete_detail()
         );

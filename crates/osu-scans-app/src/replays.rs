@@ -449,7 +449,7 @@ mod tests {
                 "sent the replay of A - B [x]",
                 "kept back the replay of A - B [x]: a.osr: replay ends too early",
                 "the server refused the replay of A - B [x]: this replay is not the lost play it was chosen for",
-                "the osu! Scans server takes no new replays right now; they will go out later",
+                "the osu!Scans server takes no new replays right now; they will go out later",
             ]
         );
     }

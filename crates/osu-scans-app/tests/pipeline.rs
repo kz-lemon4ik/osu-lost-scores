@@ -416,7 +416,7 @@ fn load_catalog_through_the_server_names_it() {
     assert!(
         log_lines(&events)
             .iter()
-            .any(|line| line.starts_with("asking the osu! Scans server about 1 maps"))
+            .any(|line| line.starts_with("asking the osu!Scans server about 1 maps"))
     );
 }
 

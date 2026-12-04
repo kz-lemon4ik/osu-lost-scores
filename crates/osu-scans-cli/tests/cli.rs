@@ -111,7 +111,7 @@ fn a_saved_session_picks_the_shared_server() {
     let output = potential(home.path(), &[]);
     let log = text(&output.stderr);
     assert!(!output.status.success());
-    assert!(log.contains("cannot reach the osu! Scans server"), "{log}");
+    assert!(log.contains("cannot reach the osu!Scans server"), "{log}");
 }
 
 #[test]

@@ -13,7 +13,7 @@ fn embed_icon() {
     println!("cargo:rerun-if-changed=assets/icon/lemon.ico");
     let mut resource = winresource::WindowsResource::new();
     resource.set_icon("assets/icon/lemon.ico");
-    resource.set("ProductName", "osu! Scans");
-    resource.set("FileDescription", "osu! Scans");
+    resource.set("ProductName", "osu!Scans");
+    resource.set("FileDescription", "osu!Scans");
     resource.compile().unwrap();
 }

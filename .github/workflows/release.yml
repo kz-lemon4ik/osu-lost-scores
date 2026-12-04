@@ -114,7 +114,7 @@ jobs:
       - name: Package (macOS)
         if: runner.os == 'macOS'
         run: |
-          app="dist/osu! Scans.app"
+          app="dist/osu!Scans.app"
           mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources"
           cp target/release/osu-scans-gui "$app/Contents/MacOS/"
           cp crates/osu-scans-gui/assets/icon/lemon.icns LICENSE THIRD-PARTY-LICENSES.txt "$app/Contents/Resources/"
@@ -123,7 +123,7 @@ jobs:
           lipo -archs "$app/Contents/MacOS/osu-scans-gui"
           codesign --force --deep --sign - "$app"
           codesign --verify --deep --strict "$app"
-          (cd dist && ditto -c -k --keepParent "osu! Scans.app" "osu-scans-$NAME-macos-arm64.zip")
+          (cd dist && ditto -c -k --keepParent "osu!Scans.app" "osu-scans-$NAME-macos-arm64.zip")
           mv "$app" "dist/Lost Scores.app"
           codesign --verify --deep --strict "dist/Lost Scores.app"
           (cd dist && ditto -c -k --keepParent "Lost Scores.app" "lost-scores-$NAME-macos-arm64.zip")
@@ -157,4 +157,4 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           VERSION: ${{ needs.meta.outputs.version }}
-        run: gh release create "$GITHUB_REF_NAME" dist/* --draft --title "osu! Scans $VERSION" --notes-file "docs/releases/$VERSION.md"
+        run: gh release create "$GITHUB_REF_NAME" dist/* --draft --title "osu!Scans $VERSION" --notes-file "docs/releases/$VERSION.md"

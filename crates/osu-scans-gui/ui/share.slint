@@ -318,19 +318,22 @@ component ShareFooter inherits Rectangle {
             width: 18px;
             height: 18px;
         }
-        Text {
-            text: "osu!";
-            color: T.osu;
-            font-size: 14px;
-            font-weight: 600;
-            vertical-alignment: center;
-        }
-        Text {
-            text: "Scans";
-            color: T.k2;
-            font-size: 14px;
-            font-weight: 500;
-            vertical-alignment: center;
+        HorizontalLayout {
+            spacing: 0px;
+            Text {
+                text: "osu!";
+                color: T.osu;
+                font-size: 14px;
+                font-weight: 600;
+                vertical-alignment: center;
+            }
+            Text {
+                text: "Scans";
+                color: T.k2;
+                font-size: 14px;
+                font-weight: 500;
+                vertical-alignment: center;
+            }
         }
     }
 }

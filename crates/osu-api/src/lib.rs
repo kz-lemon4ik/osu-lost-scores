@@ -64,11 +64,11 @@ pub enum ApiError {
         url: String,
         source: serde_json::Error,
     },
-    #[error("cannot reach the osu! Scans server: {0}")]
+    #[error("cannot reach the osu!Scans server: {0}")]
     Server(String),
-    #[error("the osu! Scans server is busy; try again in {retry_after} s")]
+    #[error("the osu!Scans server is busy; try again in {retry_after} s")]
     Busy { retry_after: u64 },
-    #[error("the osu! Scans server is busy today; add your own API keys to scan now")]
+    #[error("the osu!Scans server is busy today; add your own API keys to scan now")]
     BusyToday,
     #[error("your osu! login has expired; log in again")]
     LoginRequired,
@@ -83,18 +83,18 @@ pub enum ApiError {
     NotYourScan,
     #[error("this scan has no Potential Top to publish")]
     NoPotentialTop,
-    #[error("this scan is no longer on the osu! Scans server")]
+    #[error("this scan is no longer on the osu!Scans server")]
     NotOnServer,
-    #[error("the osu! Scans server has no such play in this scan")]
+    #[error("the osu!Scans server has no such play in this scan")]
     NoSuchPlay,
     #[error(
         "this scan is too big to send ({:.1} MB; the server takes 4 MB)",
         megabytes(.bytes)
     )]
     TooBig { bytes: usize },
-    #[error("the osu! Scans server refused this scan")]
+    #[error("the osu!Scans server refused this scan")]
     BadScan,
-    #[error("the osu! Scans server says this file is not a whole osu!standard replay")]
+    #[error("the osu!Scans server says this file is not a whole osu!standard replay")]
     NotAReplay,
     #[error("this replay is not the lost play it was chosen for")]
     ReplayMismatch,
@@ -103,21 +103,21 @@ pub enum ApiError {
     #[error("this replay is already attached to another play of the scan")]
     ReplayUsed,
     #[error(
-        "your replays on the osu! Scans server have reached their limit (100 MB, 1000 new a month); they will go out later"
+        "your replays on the osu!Scans server have reached their limit (100 MB, 1000 new a month); they will go out later"
     )]
     ReplayQuota,
-    #[error("the osu! Scans server takes no new replays right now; they will go out later")]
+    #[error("the osu!Scans server takes no new replays right now; they will go out later")]
     ReplaysPaused { retry_after: u64 },
     #[error(
         "this replay is too big to share ({:.1} MB; the server takes 4 MB)",
         megabytes(.bytes)
     )]
     ReplayTooBig { bytes: usize },
-    #[error("the osu! Scans server takes no new pictures right now; try again later")]
+    #[error("the osu!Scans server takes no new pictures right now; try again later")]
     PicturesPaused { retry_after: u64 },
-    #[error("the osu! Scans server takes no more pictures from you this month")]
+    #[error("the osu!Scans server takes no more pictures from you this month")]
     PictureQuota,
-    #[error("the osu! Scans server takes no pictures from your account")]
+    #[error("the osu!Scans server takes no pictures from your account")]
     PicturesBlocked,
     #[error("make a scan while you are logged in first")]
     NoScan,
@@ -126,9 +126,9 @@ pub enum ApiError {
         megabytes(.bytes)
     )]
     PictureTooBig { bytes: usize },
-    #[error("the osu! Scans server answered {status} for {url}")]
+    #[error("the osu!Scans server answered {status} for {url}")]
     ServerStatus { status: u16, url: String },
-    #[error("unexpected answer from the osu! Scans server for {url}")]
+    #[error("unexpected answer from the osu!Scans server for {url}")]
     ServerFormat {
         url: String,
         source: serde_json::Error,
@@ -1060,7 +1060,7 @@ mod tests {
         let maps = api.maps(&[1], &[]).unwrap_err();
         assert_eq!(
             maps.to_string(),
-            "cannot reach the osu! Scans server: refused"
+            "cannot reach the osu!Scans server: refused"
         );
         let user = api.user_by(UserKey::Id, "7").unwrap_err();
         assert!(matches!(user, ApiError::Server(_)));
@@ -1110,7 +1110,7 @@ mod tests {
         assert!(matches!(today, ApiError::BusyToday));
         assert_eq!(
             today.to_string(),
-            "the osu! Scans server is busy today; add your own API keys to scan now"
+            "the osu!Scans server is busy today; add your own API keys to scan now"
         );
     }
 
@@ -1348,7 +1348,7 @@ mod tests {
         assert!(matches!(gone, ApiError::NotOnServer));
         assert_eq!(
             gone.to_string(),
-            "this scan is no longer on the osu! Scans server"
+            "this scan is no longer on the osu!Scans server"
         );
         assert!(matches!(
             api.delete_submission("abc"),
@@ -1406,7 +1406,7 @@ mod tests {
         ));
         assert_eq!(
             paused.to_string(),
-            "the osu! Scans server takes no new pictures right now; try again later"
+            "the osu!Scans server takes no new pictures right now; try again later"
         );
         assert!(matches!(next(), ApiError::LoginRequired));
         assert!(matches!(next(), ApiError::PictureQuota));
@@ -1415,7 +1415,7 @@ mod tests {
         assert!(matches!(blocked, ApiError::PicturesBlocked));
         assert_eq!(
             blocked.to_string(),
-            "the osu! Scans server takes no pictures from your account"
+            "the osu!Scans server takes no pictures from your account"
         );
         let without_scan = next();
         assert!(matches!(without_scan, ApiError::NoScan));
@@ -1460,7 +1460,7 @@ mod tests {
         ));
         assert_eq!(
             paused.to_string(),
-            "the osu! Scans server takes no new replays right now; they will go out later"
+            "the osu!Scans server takes no new replays right now; they will go out later"
         );
         assert!(matches!(next(), ApiError::ReplayTooBig { bytes: 4 }));
         assert!(matches!(next(), ApiError::NotOnServer));
@@ -1516,15 +1516,15 @@ mod tests {
         let mut api = server(fake).with_session("tok");
         assert_eq!(
             api.submit(b"{}").unwrap_err().to_string(),
-            "the osu! Scans server refused this scan"
+            "the osu!Scans server refused this scan"
         );
         assert_eq!(
             api.publish("abc").unwrap_err().to_string(),
-            "the osu! Scans server answered 500 for https://api.test/api/v1/submissions/abc/publish"
+            "the osu!Scans server answered 500 for https://api.test/api/v1/submissions/abc/publish"
         );
         assert_eq!(
             api.submissions().unwrap_err().to_string(),
-            "unexpected answer from the osu! Scans server for https://api.test/api/v1/submissions"
+            "unexpected answer from the osu!Scans server for https://api.test/api/v1/submissions"
         );
     }
 

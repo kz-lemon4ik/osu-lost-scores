@@ -43,7 +43,7 @@ impl fmt::Display for LoginError {
             LoginError::Cancelled => f.write_str("the login was cancelled on osu!"),
             LoginError::Expired => f.write_str("the login expired; try again"),
             LoginError::Refused => f.write_str("osu! did not confirm the login; try again"),
-            LoginError::Busy => f.write_str("the osu! Scans server is busy; try again in a minute"),
+            LoginError::Busy => f.write_str("the osu!Scans server is busy; try again in a minute"),
             LoginError::TimedOut => {
                 f.write_str("the browser did not finish the login in time; try again")
             }
@@ -398,7 +398,7 @@ mod tests {
         assert!(matches!(error, LoginError::Busy));
         assert_eq!(
             error.to_string(),
-            "the osu! Scans server is busy; try again in a minute"
+            "the osu!Scans server is busy; try again in a minute"
         );
         assert!(
             browser.join().unwrap()[0].contains(&format!("\r\nLocation: {SITE}?error=busy\r\n"))

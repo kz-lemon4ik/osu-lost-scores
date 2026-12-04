@@ -20,7 +20,7 @@ const WORK: &str = ".osu-scans-update";
 const WINDOW: &str = "osu-scans-gui";
 const CLI: &str = "osu-scans";
 const EARLIER_CLI: &str = "lost-scores";
-const BUNDLE: &str = "osu! Scans.app";
+const BUNDLE: &str = "osu!Scans.app";
 const SIGNED_NAMES: [&str; 2] = ["lost-scores", "osu-scans"];
 
 #[derive(Clone, Debug, PartialEq, Eq)]

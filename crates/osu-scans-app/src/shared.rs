@@ -547,7 +547,7 @@ mod tests {
         let error = api.player("Synthetic").unwrap_err();
         assert_eq!(
             error.to_string(),
-            "the osu! Scans server is busy today; add your own API keys to scan now"
+            "the osu!Scans server is busy today; add your own API keys to scan now"
         );
     }
 

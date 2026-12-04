@@ -459,7 +459,7 @@ fn run_renderer(job: &Job, folder: &Path) -> Result<Vec<String>> {
     Err(anyhow!("{}", failure_line(&lines, &output.status)))
 }
 
-pub const MOVED: &str = "osu! Scans was moved or renamed after it started, so it could not draw the pictures. Start it again from its new place and press Draw pictures";
+pub const MOVED: &str = "osu!Scans was moved or renamed after it started, so it could not draw the pictures. Start it again from its new place and press Draw pictures";
 
 fn start_failure(renderer: &Path, error: &std::io::Error) -> anyhow::Error {
     if error.kind() == std::io::ErrorKind::NotFound && !renderer.exists() {

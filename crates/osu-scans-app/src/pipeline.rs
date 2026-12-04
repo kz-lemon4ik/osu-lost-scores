@@ -448,7 +448,7 @@ fn update_catalog(
         with_id.div_ceil(api.batch_size()) + (wanted.len() - with_id).div_ceil(api.lookup_size());
     events(Event::Log(if api.shared() {
         format!(
-            "asking the osu! Scans server about {} maps, about {requests} requests; maps it has not seen yet wait in its shared queue",
+            "asking the osu!Scans server about {} maps, about {requests} requests; maps it has not seen yet wait in its shared queue",
             wanted.len()
         )
     } else {

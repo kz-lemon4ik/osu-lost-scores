@@ -20,7 +20,7 @@ export { ShareLost, SharePotential, ShareBadge, ShareMilestones, ShareItem, Shar
 export { State, Tip }
 
 export component MainWindow inherits Window {
-    out property <string> product: "osu! Scans";
+    out property <string> product: "osu!Scans";
     in-out property <int> tile-size: 2;
     property <bool> compact: root.tile-size == 0;
     property <bool> signed-in: State.connected;
@@ -180,21 +180,24 @@ export component MainWindow inherits Window {
                 HorizontalLayout {
                     alignment: center;
                     spacing: 10px;
-                    Text {
-                        accessible-role: none;
-                        text: "osu!";
-                        color: T.osu;
-                        font-size: T.text-name;
-                        font-weight: 600;
-                        vertical-alignment: center;
-                    }
-                    Text {
-                        accessible-role: none;
-                        text: "Scans";
-                        color: #ffffff;
-                        font-size: T.text-name;
-                        font-weight: 600;
-                        vertical-alignment: center;
+                    HorizontalLayout {
+                        spacing: 0px;
+                        Text {
+                            accessible-role: none;
+                            text: "osu!";
+                            color: T.osu;
+                            font-size: T.text-name;
+                            font-weight: 600;
+                            vertical-alignment: center;
+                        }
+                        Text {
+                            accessible-role: none;
+                            text: "Scans";
+                            color: #ffffff;
+                            font-size: T.text-name;
+                            font-weight: 600;
+                            vertical-alignment: center;
+                        }
                     }
                     VerticalLayout {
                         alignment: center;

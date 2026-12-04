@@ -5,7 +5,7 @@ use anyhow::{Context, Result};
 
 pub const APP_ID: &str = "moe.scans.OsuScans";
 const EARLIER_ID: &str = "kz.lemon4ik.LostScores";
-const NAME: &str = "osu! Scans";
+const NAME: &str = "osu!Scans";
 const COMMENT: &str = "Milestones, pp history and lost plays from your osu! replays";
 
 pub fn migrate(data: &Path) -> Result<bool> {
@@ -56,7 +56,7 @@ mod tests {
     use super::migrate;
 
     const OLD: &str = "[Desktop Entry]\nType=Application\nName=osu! Lost Scores\nComment=Find the osu!stable plays that ScoreV1 overwrote\nExec=\"/home/someone/.local/bin/lost-scores-gui\"\nIcon=kz.lemon4ik.LostScores\nTerminal=false\nCategories=Utility;\nStartupWMClass=kz.lemon4ik.LostScores\n";
-    const NEW: &str = "[Desktop Entry]\nType=Application\nName=osu! Scans\nComment=Milestones, pp history and lost plays from your osu! replays\nExec=\"/home/someone/.local/bin/lost-scores-gui\"\nIcon=moe.scans.OsuScans\nTerminal=false\nCategories=Utility;\nStartupWMClass=moe.scans.OsuScans\n";
+    const NEW: &str = "[Desktop Entry]\nType=Application\nName=osu!Scans\nComment=Milestones, pp history and lost plays from your osu! replays\nExec=\"/home/someone/.local/bin/lost-scores-gui\"\nIcon=moe.scans.OsuScans\nTerminal=false\nCategories=Utility;\nStartupWMClass=moe.scans.OsuScans\n";
 
     fn entry(data: &Path, name: &str) -> PathBuf {
         data.join("applications").join(format!("{name}.desktop"))

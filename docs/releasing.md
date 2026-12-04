@@ -13,7 +13,7 @@ The files:
 - `osu-scans-<version>-windows-x64.exe`: the window, one portable file. It is linked with the static C runtime, and the workflow fails if it imports the Visual C++ runtime.
 - `osu-scans-cli-<version>-windows-x64.zip`: the command line for Windows.
 - `osu-scans-<version>-linux-x64.tar.gz`: both programs, `install.sh`, the launcher entry and the icons. Built on Ubuntu 22.04, so it needs glibc 2.35 or newer.
-- `osu-scans-<version>-macos-arm64.zip`: osu! Scans.app for Apple Silicon, with an ad-hoc signature only. The workflow runs the tests on macOS first, because CI does not.
+- `osu-scans-<version>-macos-arm64.zip`: osu!Scans.app for Apple Silicon, with an ad-hoc signature only. The workflow runs the tests on macOS first, because CI does not.
 - `osu-scans-cli-<version>-macos-arm64.zip`: the command line for macOS.
 - `lost-scores-<version>-windows-x64.exe`, `lost-scores-<version>-linux-x64.tar.gz` and `lost-scores-<version>-macos-arm64.zip`: the same programs under the names that 0.7.27 looks for when it updates itself. The archives hold the programs, and the app the folder, under the earlier names; the programs inside are the new ones and look for the new names from then on. The notes of a release do not list these files. The signature keeps the comment `lost-scores v<version>` for the same reason.
 - `THIRD-PARTY-LICENSES.txt`: the libraries in the programs and their licenses, written by `scripts/third_party.py` from `Cargo.lock`. It also lies inside every archive and the app; About in the window links to it. The script stops the release when a library carries no license text.
@@ -44,7 +44,7 @@ On a Mac with Apple Silicon, with the zip downloaded from the draft or the test 
 - [ ] Text, icons and pictures stay sharp on the Retina screen and on an external monitor.
 - [ ] The folder button picks an osu! folder inside a Wine wrapper or a copied one; a real scan with your own keys.
 - [ ] Pictures: a click opens a picture in Preview; Copy image pastes into Telegram and Discord; Copy link.
-- [ ] Update from 0.7.27: the app in Applications keeps its old folder name, the window says osu! Scans, and the login, the scans and the settings are there.
+- [ ] Update from 0.7.27: the app in Applications keeps its old folder name, the window says osu!Scans, and the login, the scans and the settings are there.
 - [ ] A cross on an older scan deletes it after the confirmation, and its folder is gone from disk.
 - [ ] The command line from its zip in Terminal, after `xattr -d com.apple.quarantine osu-scans`.
 
@@ -66,7 +66,7 @@ On a real Windows 10 or 11 machine with osu!stable, with the exe downloaded from
 
 ### Update from 0.7.27
 - [ ] An installed 0.7.27 finds the release, installs it and asks for a restart; the exe keeps its name and place.
-- [ ] After the restart the window says osu! Scans, the login and the earlier scans are there, and `%APPDATA%\lost-scores` and `%LOCALAPPDATA%\lost-scores` are now `osu-scans`.
+- [ ] After the restart the window says osu!Scans, the login and the earlier scans are there, and `%APPDATA%\lost-scores` and `%LOCALAPPDATA%\lost-scores` are now `osu-scans`.
 - [ ] The same while another program keeps a file of those folders open, so that Windows cannot rename the folder: the program works from the old folder and moves it at a later start.
 - [ ] A shortcut on the desktop and a pinned taskbar icon still start the program.
 

@@ -82,7 +82,7 @@ component PicturesButton inherits VerticalLayout {
         ta := TipArea {
             accessible-role: AccessibleRole.button;
             accessible-label: State.pictures-label != "" ? State.pictures-label : "Copy link";
-            tip: State.pictures-error != "" ? State.pictures-error : "Copies the link to your pictures on the osu! Scans site";
+            tip: State.pictures-error != "" ? State.pictures-error : "Copies the link to your pictures on the osu!Scans site";
             anchor: button.absolute-position;
             anchor-height: button.height;
             mouse-cursor: State.pictures-busy ? MouseCursor.default : MouseCursor.pointer;
