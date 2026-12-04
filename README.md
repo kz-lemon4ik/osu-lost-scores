@@ -12,7 +12,7 @@
   <a href="LICENSE"><img alt="License" src="https://img.shields.io/github/license/kz-lemon4ik/osu-scans?color=a28aea"></a>
   <a href="https://github.com/kz-lemon4ik/osu-scans/actions/workflows/ci.yml"><img alt="CI" src="https://img.shields.io/github/actions/workflow/status/kz-lemon4ik/osu-scans/ci.yml?branch=main&label=CI"></a>
   <a href="https://osu.scans.moe"><img alt="Website" src="https://img.shields.io/badge/website-osu.scans.moe-ff66aa"></a>
-  <a href="https://discord.gg/bAs5wr9Skv"><img alt="Discord" src="https://img.shields.io/badge/Discord-join-5865f2?logo=discord&logoColor=white"></a>
+  <a href="https://osu.scans.moe/discord"><img alt="Discord" src="https://img.shields.io/badge/Discord-join-5865f2?logo=discord&logoColor=white"></a>
 </p>
 
 <p align="center">
@@ -20,7 +20,7 @@
   <a href="https://osu.scans.moe/download">Download</a> ·
   <a href="https://osu.scans.moe/rankings">Hall of Copium</a> ·
   <a href="https://osu.scans.moe/faq">FAQ</a> ·
-  <a href="https://discord.gg/bAs5wr9Skv">Discord</a> ·
+  <a href="https://osu.scans.moe/discord">Discord</a> ·
   <a href="https://osu.scans.moe/privacy">Privacy</a> ·
   <a href="https://osu.scans.moe/terms">Terms</a>
 </p>
