@@ -1007,10 +1007,18 @@ impl Session {
                     .map(|(index, _)| entries[*index].folder.clone());
                 *app.entries.borrow_mut() = entries;
                 if let Some((index, scan)) = newest.loaded {
-                    app.show_scan(index, folder, &scan);
+                    app.open_newest(index, folder, &scan);
                 }
             });
         });
+    }
+
+    fn open_newest(&self, index: usize, folder: Option<PathBuf>, scan: &history::SavedScan) {
+        self.show_scan(index, folder, scan);
+        let state = self.window.global::<State>();
+        if scan.timeline.is_some() && self.window.get_two_columns() && state.get_feature() == 1 {
+            state.set_feature(2);
+        }
     }
 
     fn select_scan(self: &Rc<Self>, index: usize) {
@@ -4390,6 +4398,31 @@ mod tests {
             profile: None,
             potential: None,
         }
+    }
+
+    #[test]
+    fn the_window_opens_on_the_milestones_of_the_newest_scan() {
+        let (window, session, _root) = session(1600.0);
+        let mut scan = saved_scan();
+        scan.timeline = Some(small_timeline());
+        session.open_newest(0, None, &scan);
+        assert_eq!(window.global::<State>().get_feature(), 2);
+    }
+
+    #[test]
+    fn a_newest_scan_without_milestones_opens_on_the_lost_scores() {
+        let (window, session, _root) = session(1600.0);
+        session.open_newest(0, None, &saved_scan());
+        assert_eq!(window.global::<State>().get_feature(), 1);
+    }
+
+    #[test]
+    fn the_window_in_one_column_starts_on_its_tiles() {
+        let (window, session, _root) = session(650.0);
+        let mut scan = saved_scan();
+        scan.timeline = Some(small_timeline());
+        session.open_newest(0, None, &scan);
+        assert_eq!(window.global::<State>().get_feature(), 1);
     }
 
     #[test]
