@@ -1006,8 +1006,9 @@ impl Session {
                     .as_ref()
                     .map(|(index, _)| entries[*index].folder.clone());
                 *app.entries.borrow_mut() = entries;
-                if let Some((index, scan)) = newest.loaded {
-                    app.open_newest(index, folder, &scan);
+                match newest.loaded {
+                    Some((index, scan)) => app.open_newest(index, folder, &scan),
+                    None => app.start_on_milestones(),
                 }
             });
         });
@@ -1015,8 +1016,14 @@ impl Session {
 
     fn open_newest(&self, index: usize, folder: Option<PathBuf>, scan: &history::SavedScan) {
         self.show_scan(index, folder, scan);
+        if scan.timeline.is_some() {
+            self.start_on_milestones();
+        }
+    }
+
+    fn start_on_milestones(&self) {
         let state = self.window.global::<State>();
-        if scan.timeline.is_some() && self.window.get_two_columns() && state.get_feature() == 1 {
+        if self.window.get_two_columns() && state.get_feature() == 1 {
             state.set_feature(2);
         }
     }
@@ -4406,6 +4413,13 @@ mod tests {
         let mut scan = saved_scan();
         scan.timeline = Some(small_timeline());
         session.open_newest(0, None, &scan);
+        assert_eq!(window.global::<State>().get_feature(), 2);
+    }
+
+    #[test]
+    fn the_first_start_without_scans_opens_on_the_milestones() {
+        let (window, session, _root) = session(1600.0);
+        session.start_on_milestones();
         assert_eq!(window.global::<State>().get_feature(), 2);
     }
 
